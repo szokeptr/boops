@@ -177,7 +177,7 @@ it.effect(
         const started = yield* calls.start({ projectId: botId, threadId, sdpOffer: "offer" });
         assert.deepStrictEqual(started, { callId: "live_1", sdpAnswer: "answer-for:offer" });
         const session = sessions[0]!;
-        assert.strictEqual(session.model, "gpt-live-1");
+        assert.strictEqual(session.model, "gpt-live-1.1");
         assert.deepStrictEqual(session.audio, { output: { voice: "stone" } });
         assert.include(String(session.instructions), "Always speak Hungarian");
         assert.include(String(session.instructions), "Wren: dry humour");

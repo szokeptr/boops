@@ -7,7 +7,7 @@
 
 import type { BotCallLanguage } from "@t3tools/contracts";
 
-const LIVE_MODEL = "gpt-live-1";
+const LIVE_MODEL = "gpt-live-1.1";
 
 export interface CallContext {
   readonly name: string;
