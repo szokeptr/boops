@@ -340,7 +340,6 @@ const MEMBER_RPC_POLICY = {
   [WS_METHODS.vcsCreateRef]: "deny",
   [WS_METHODS.vcsSwitchRef]: "deny",
   [WS_METHODS.vcsInit]: "deny",
-  [WS_METHODS.serverPrepareTriage]: "deny",
   [WS_METHODS.scheduledTasksUpsert]: "deny",
   [WS_METHODS.scheduledTasksSetEnabled]: "deny",
   [WS_METHODS.scheduledTasksDelete]: "deny",
