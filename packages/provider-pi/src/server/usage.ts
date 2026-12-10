@@ -136,7 +136,7 @@ export const piUsageReader: ProviderUsageReader<PiSettings, Path.Path> = {
 };
 
 /** Where Pi stores session JSONL files for a provider environment, matching Pi's own lookup. */
-export function resolvePiSessionsDir(
+function resolvePiSessionsDir(
   environment: NodeJS.ProcessEnv,
   home: string,
   path: Path.Path,
