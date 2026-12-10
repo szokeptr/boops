@@ -53,7 +53,9 @@ import type {
 import {
   IDLE_COMPACTION_TEXT,
   idleCompactionOf,
+  isFromAnotherBot,
   isQueuedProviderThreadPlaceholder,
+  isTellUserToolName,
   OrchestrationV2AppThreadJson as OrchestrationV2AppThreadJsonSchema,
   OrchestrationV2CheckpointJson as OrchestrationV2CheckpointJsonSchema,
   OrchestrationV2CheckpointScopeJson as OrchestrationV2CheckpointScopeJsonSchema,
@@ -1710,8 +1712,8 @@ export function threadShellFromProjection(
         (left, right) =>
           DateTime.toEpochMillis(right.updatedAt) - DateTime.toEpochMillis(left.updatedAt),
       )[0] ?? null;
-  // T3 Code's own idle compactions stay out of the shell unless they fail, so thread lists,
-  // notifications and the relay keep presenting the user's last turn.
+  // T3 Code's own idle compactions and turns other bots started stay out of the shell, so thread
+  // lists, notifications and the relay keep presenting the user's last turn.
   const runs = projection.runs.filter((run) => !isSilentRunForShell(run, projection));
   const latestRun =
     usageLimitRunPresentedAsLatest(
@@ -1928,13 +1930,27 @@ function isSilentRunForShell(
   run: OrchestrationV2ThreadProjection["runs"][number],
   projection: Pick<OrchestrationV2ThreadProjection, "messages" | "turnItems">,
 ): boolean {
+  if (run.status === "failed") return false;
+  const prompt = projection.messages.find((message) => message.id === run.userMessageId);
+  if (prompt === undefined) return false;
+  if (idleCompactionOf(prompt) !== undefined) {
+    return !projection.turnItems.some(
+      (item) => item.runId === run.id && item.type === "compaction" && item.status === "failed",
+    );
+  }
+  // A turn another bot started stays background unless the user wrote into it or it called tell_user.
   return (
-    run.status !== "failed" &&
-    projection.messages.some(
-      (message) => message.id === run.userMessageId && idleCompactionOf(message) !== undefined,
+    isFromAnotherBot(prompt) &&
+    !projection.messages.some(
+      (message) =>
+        message.runId === run.id && message.role === "user" && message.createdBy === "user",
     ) &&
     !projection.turnItems.some(
-      (item) => item.runId === run.id && item.type === "compaction" && item.status === "failed",
+      (item) =>
+        item.runId === run.id &&
+        item.type === "dynamic_tool" &&
+        item.status === "completed" &&
+        isTellUserToolName(item.toolName),
     )
   );
 }
@@ -7722,16 +7738,36 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
       const run = sql.literal(alias);
       return sql`(
         ${run}.status <> 'failed'
-        AND EXISTS (
-          SELECT 1 FROM orchestration_v2_projection_messages prompt
-          WHERE prompt.message_id = json_extract(${run}.payload_json, '$.userMessageId')
-            AND ${isIdleCompactionMessage("prompt")}
-        ) AND NOT EXISTS (
-          SELECT 1 FROM orchestration_v2_projection_turn_items compaction
-          WHERE compaction.thread_id = ${run}.thread_id AND compaction.run_id = ${run}.run_id
-            AND compaction.type = 'compaction'
-            AND compaction.status = 'failed'
-        )
+        AND ((
+          EXISTS (
+            SELECT 1 FROM orchestration_v2_projection_messages prompt
+            WHERE prompt.message_id = json_extract(${run}.payload_json, '$.userMessageId')
+              AND ${isIdleCompactionMessage("prompt")}
+          ) AND NOT EXISTS (
+            SELECT 1 FROM orchestration_v2_projection_turn_items compaction
+            WHERE compaction.thread_id = ${run}.thread_id AND compaction.run_id = ${run}.run_id
+              AND compaction.type = 'compaction'
+              AND compaction.status = 'failed'
+          )
+        ) OR (
+          EXISTS (
+            SELECT 1 FROM orchestration_v2_projection_messages prompt
+            WHERE prompt.message_id = json_extract(${run}.payload_json, '$.userMessageId')
+              AND json_extract(prompt.payload_json, '$.context.bot.relation')
+                IN ('parent', 'child', 'peer')
+          ) AND NOT EXISTS (
+            SELECT 1 FROM orchestration_v2_projection_messages steered
+            WHERE steered.thread_id = ${run}.thread_id AND steered.run_id = ${run}.run_id
+              AND steered.role = 'user'
+              AND json_extract(steered.payload_json, '$.createdBy') = 'user'
+          ) AND NOT EXISTS (
+            SELECT 1 FROM orchestration_v2_projection_turn_items told
+            WHERE told.thread_id = ${run}.thread_id AND told.run_id = ${run}.run_id
+              AND told.type = 'dynamic_tool'
+              AND told.status = 'completed'
+              AND lower(substr(json_extract(told.payload_json, '$.toolName'), -9)) = 'tell_user'
+          )
+        ))
       )`;
     };
 

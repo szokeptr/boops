@@ -24,15 +24,16 @@ export function withBotMessageHeader(
   }
   const bot = context?.bot;
   if (bot === undefined) return text;
-  const header =
+  if (bot.relation === "background") {
+    return `[From your background thread "${bot.name}". The user has not seen this; tell them what needs them.]\n\n${text}`;
+  }
+  const from =
     bot.relation === "parent"
-      ? `[From ${bot.name}, your parent bot. Answer with report_to_parent.]`
+      ? `${bot.name}, your parent bot. Answer it with report_to_parent`
       : bot.relation === "child"
-        ? `[From ${bot.name}, a bot you created. Answer with message_child_bot.]`
-        : bot.relation === "peer"
-          ? `[From ${bot.name}, another bot. Answer with message_bot, projectId ${bot.projectId}.]`
-          : `[From your background thread "${bot.name}". The user has not seen this; tell them what needs them.]`;
-  return `${header}\n\n${text}`;
+        ? `${bot.name}, a bot you created. Answer it with message_child_bot`
+        : `${bot.name}, another bot. Answer it with message_bot, projectId ${bot.projectId}`;
+  return `[From ${from}, or not at all if nothing needs saying. This turn is background: the user does not see what you write or get notified. Only if they must decide or act, or are waiting for this answer, call tell_user and write it to them; never tell them what you pass between bots.]\n\n${text}`;
 }
 
 /**

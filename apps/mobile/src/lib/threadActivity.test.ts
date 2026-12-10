@@ -1098,11 +1098,14 @@ describe("buildThreadFeed", () => {
       ["assistant", "Done"],
     ]);
 
-    // Talk with a parent or child bot folds into a pill; the bot's own text is always for the user.
+    // Talk with another bot folds into a pill, with what the bot wrote in a turn that bot started,
+    // unless it called tell_user there. Its other text is for the user.
+    const inRun = <T extends object>(item: T, run: string) => ({ ...item, runId: RunId.make(run) });
     const fromJarvis = (id: string, ordinal: number, at: string) => ({
       ...userMessage(at),
       id: TurnItemId.make(`item-${id}`),
       messageId: MessageId.make(id),
+      runId: RunId.make(`run-${id}`),
       ordinal,
       context: {
         version: 1 as const,
@@ -1120,8 +1123,22 @@ describe("buildThreadFeed", () => {
       buildThreadFeed([
         projected(userMessage(), 0),
         projected(fromJarvis("jarvis-1", 1, "2026-06-20T00:00:02.000Z"), 1),
-        projected(assistantMessage(), 2),
+        projected(inRun(assistantMessage(), "run-jarvis-1"), 2),
         projected(fromJarvis("jarvis-2", 3, "2026-06-20T00:00:04.000Z"), 3),
+        projected(
+          inRun(
+            {
+              ...base("tell-user", "2026-06-20T00:00:04.200Z", 3),
+              type: "dynamic_tool",
+              toolName: "mcp__boops__tell_user",
+              input: {},
+              output: null,
+            },
+            "run-jarvis-2",
+          ),
+          3,
+        ),
+        projected(inRun(reply("told", 3, "2026-06-20T00:00:04.500Z"), "run-jarvis-2"), 3),
         projected(
           {
             ...userMessage("2026-06-20T00:00:05.000Z"),
@@ -1161,9 +1178,8 @@ describe("buildThreadFeed", () => {
       ),
     ).toEqual([
       ["message-user"],
-      ["bot-exchange:jarvis-1", ["jarvis"], ["jarvis-1"]],
-      ["message-assistant"],
-      ["bot-exchange:jarvis-2", ["jarvis"], ["jarvis-2"]],
+      ["bot-exchange:jarvis-1", ["jarvis"], ["jarvis-1", "message-assistant", "jarvis-2"]],
+      ["told"],
       ["again"],
       ["on-it"],
       ["bot-exchange:local:thread-1:ask-jarvis", ["jarvis"], ["sending:File them please"]],

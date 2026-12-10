@@ -2815,7 +2815,8 @@ describe("v2 run and attempt history", () => {
       ],
     ]);
 
-    // Talk with a parent or child bot folds into a pill; the bot's own text is always for the user.
+    // Talk with another bot folds into a pill, with what the bot wrote in a turn that bot started,
+    // unless it called tell_user there. Its other text is for the user.
     const message = (id: string, role: "user" | "assistant", at: string, extra = {}) => ({
       id: `${id}-entry`,
       kind: "message" as const,
@@ -2857,14 +2858,37 @@ describe("v2 run and attempt history", () => {
         } as never,
       },
     };
+    const tellUser = {
+      id: "tell-user-entry",
+      kind: "work" as const,
+      createdAt: "2026-01-01T00:01:12Z",
+      entry: {
+        id: "tell-user",
+        createdAt: "2026-01-01T00:01:12Z",
+        label: "Tell the user",
+        tone: "tool" as const,
+        projectedItem: {
+          item: {
+            type: "dynamic_tool",
+            runId: "bot-run-2",
+            status: "completed",
+            toolName: "mcp__boops__tell_user",
+            input: {},
+          },
+        } as never,
+      },
+    };
     const exchangeRows = deriveMessagesTimelineRows({
       timelineEntries: [
         ...timelineEntries,
-        message("jarvis-1", "user", "2026-01-01T00:01:00Z", fromJarvis),
-        message("reply-1", "assistant", "2026-01-01T00:01:05Z"),
-        message("jarvis-2", "user", "2026-01-01T00:01:10Z", fromJarvis),
-        message("again", "user", "2026-01-01T00:02:00Z"),
-        message("on-it", "assistant", "2026-01-01T00:02:05Z"),
+        message("jarvis-1", "user", "2026-01-01T00:01:00Z", { ...fromJarvis, runId: "bot-run-1" }),
+        message("reply-1", "assistant", "2026-01-01T00:01:05Z", { runId: "bot-run-1" }),
+        message("jarvis-2", "user", "2026-01-01T00:01:10Z", { ...fromJarvis, runId: "bot-run-2" }),
+        tellUser,
+        message("told", "assistant", "2026-01-01T00:01:15Z", { runId: "bot-run-2" }),
+        // Written into Jarvis's first turn, so its answer is the user's.
+        message("again", "user", "2026-01-01T00:02:00Z", { runId: "bot-run-1" }),
+        message("on-it", "assistant", "2026-01-01T00:02:05Z", { runId: "bot-run-1" }),
         askJarvis,
         message("asked", "assistant", "2026-01-01T00:02:20Z"),
       ],
@@ -2888,9 +2912,8 @@ describe("v2 run and attempt history", () => {
             : [row.id],
         ),
     ).toEqual([
-      ["bot-exchange:jarvis-1-entry", ["jarvis"], ["jarvis-1"]],
-      ["reply-1-entry"],
-      ["bot-exchange:jarvis-2-entry", ["jarvis"], ["jarvis-2"]],
+      ["bot-exchange:jarvis-1-entry", ["jarvis"], ["jarvis-1", "reply-1", "jarvis-2"]],
+      ["told-entry"],
       ["again-entry"],
       ["on-it-entry"],
       ["bot-exchange:ask-jarvis-entry", ["jarvis"], ["sending:File them please"]],
