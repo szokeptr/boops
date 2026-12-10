@@ -106,11 +106,12 @@
       "ignoreDependencies": ["@astrojs/check"],
     },
     "apps/mobile": {
-      // Expo loads plugins and the fingerprint config by string; Metro embeds the browser entry in the native WebView.
+      // Expo loads plugins, targets and the fingerprint config by string; Metro embeds the browser entry in the native WebView.
       "entry": [
         "index.ts!",
         "fingerprint.config.js",
         "plugins/*.cjs",
+        "targets/*/expo-target.config.js",
         "scripts/generate-device-stream.mts",
         "src/features/devices/device-stream.browser.ts!",
         "src/features/browser/preview-stream.browser.ts!",
