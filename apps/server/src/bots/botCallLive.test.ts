@@ -143,6 +143,7 @@ it("seeds the session with the conversation and keeps the client to captions", (
       { role: "assistant", text: "Found three." },
       { role: "note", text: "Reminder fired" },
     ],
+    transport: "webrtc",
   });
   expect(session.input.map((item) => [item.role, item.content[0]!.text])).toEqual([
     ["user", "Find me a dentist"],
@@ -150,7 +151,21 @@ it("seeds the session with the conversation and keeps the client to captions", (
     ["developer", "Note: Reminder fired"],
     ["developer", expect.stringContaining("greeting")],
   ]);
-  expect(session.client.data_channel.allowed_client_events).toEqual([]);
+  expect(session.client?.data_channel.allowed_client_events).toEqual([]);
   // Long enough for the pending note to cancel the automatic acknowledgement.
   expect(session.delegation.acknowledgement_delay_ms).toBeGreaterThan(0);
+
+  // The server relays the audio itself: raw PCM, and no client data channel to configure.
+  const relayed = callSessionConfig({
+    instructions: "Be Wren.",
+    voice: "marin",
+    language: null,
+    recent: [],
+    transport: "websocket",
+  });
+  expect(relayed.audio).toEqual({
+    format: { type: "audio/pcm", rate: 24_000 },
+    output: { voice: "marin" },
+  });
+  expect(relayed.client).toBeUndefined();
 });

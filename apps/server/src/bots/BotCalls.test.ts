@@ -9,9 +9,11 @@ import {
 } from "@t3tools/contracts";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as ConfigProvider from "effect/ConfigProvider";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -150,6 +152,7 @@ const harness = Effect.fn(function* (openaiApiKey: string) {
       }),
     ),
     Layer.provide(ServerSettings.layerTest({ voiceCalls: { openaiApiKey } })),
+    Layer.provide(SecureRandom.layerWebCrypto),
     Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
     // The server's own OPENAI_API_KEY is the fallback; tests must not pick up the machine's.
     Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({}))),
@@ -249,6 +252,73 @@ it.effect(
         assert.strictEqual(yield* calls.endForThread(threadId), false);
       }).pipe(Effect.provide(layer));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("a call without WebRTC runs over the server's own session and relays its audio", () =>
+  Effect.gen(function* () {
+    const { layer, sent, socket, messages } = yield* harness("sk-test");
+    yield* Effect.gen(function* () {
+      const calls = yield* BotCalls.BotCalls;
+      const heard = yield* Queue.unbounded<Uint8Array>();
+      const connecting = yield* calls
+        .connect({ projectId: botId, threadId }, (pcm) => Queue.offer(heard, pcm))
+        .pipe(Effect.forkChild);
+      const openai = yield* Deferred.await(socket);
+      assert.isTrue(openai.url.endsWith("/v1/live/sessions"));
+      const start = yield* nextSent(sent, "session.start");
+      const session = start.session as Record<string, unknown>;
+      assert.deepStrictEqual(session.audio, {
+        format: { type: "audio/pcm", rate: 24_000 },
+        output: { voice: "stone" },
+      });
+      assert.include(String(session.instructions), "Wren: dry humour");
+
+      openai.emit({ type: "session.started", session: { id: "live_9" } });
+      const call = yield* Fiber.join(connecting);
+      yield* nextSent(sent, "session.commentary.append");
+
+      openai.emit({
+        type: "session.output_audio.delta",
+        delta: Buffer.from([1, 2]).toString("base64"),
+      });
+      assert.deepStrictEqual([...(yield* Queue.take(heard))], [1, 2]);
+      yield* call.sendAudio(new Uint8Array([3, 4]));
+      const append = yield* nextSent(sent, "session.input_audio.append");
+      assert.strictEqual(append.audio, Buffer.from([3, 4]).toString("base64"));
+      yield* call.setMuted(true);
+      yield* nextSent(sent, "session.input_audio.mute");
+
+      openai.emit({
+        type: "session.input_transcript.delta",
+        delta: "Thanks, bye",
+        start_ms: 0,
+        end_ms: 600,
+      });
+      yield* calls.end({ callId: call.callId });
+      yield* nextSent(sent, "session.close");
+      yield* call.ended;
+      const recap = yield* Queue.take(messages);
+      assert.strictEqual(recap.text, "User: Thanks, bye");
+      assert.strictEqual(recap.call?.callId, call.callId);
+    }).pipe(Effect.provide(layer));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("a relayed call OpenAI refuses fails with its reason", () =>
+  Effect.gen(function* () {
+    const { layer, sent, socket } = yield* harness("sk-test");
+    yield* Effect.gen(function* () {
+      const calls = yield* BotCalls.BotCalls;
+      const connecting = yield* calls
+        .connect({ projectId: botId, threadId }, () => Effect.void)
+        .pipe(Effect.flip, Effect.forkChild);
+      const openai = yield* Deferred.await(socket);
+      yield* nextSent(sent, "session.start");
+      openai.emit({ type: "error", error: { message: "Voice not available." } });
+      const error = yield* Fiber.join(connecting);
+      assert.deepStrictEqual([error.reason, error.message], ["rejected", "Voice not available."]);
+    }).pipe(Effect.provide(layer));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
 it.effect("refuses a call without an OpenAI API key", () =>

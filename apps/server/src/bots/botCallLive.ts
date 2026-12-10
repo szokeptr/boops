@@ -86,6 +86,12 @@ const CLIENT_SERVER_EVENTS = [
   "session.closed",
 ] as const;
 
+/**
+ * `webrtc`: the client streams audio to OpenAI and the server follows over the sideband.
+ * `websocket`: the server holds the session and relays the audio itself.
+ */
+export type CallTransport = "webrtc" | "websocket";
+
 /** The `session` part of the create request. */
 export function callSessionConfig(input: {
   readonly instructions: string;
@@ -93,11 +99,15 @@ export function callSessionConfig(input: {
   readonly language: BotCallLanguage | null;
   /** The conversation's latest messages, oldest first. */
   readonly recent: ReadonlyArray<RecentMessage>;
+  readonly transport: CallTransport;
 }) {
+  const webrtc = input.transport === "webrtc";
   return {
     model: LIVE_MODEL,
     instructions: input.instructions,
-    audio: { output: { voice: input.voice } },
+    audio: webrtc
+      ? { output: { voice: input.voice } }
+      : { format: { type: "audio/pcm", rate: 24_000 }, output: { voice: input.voice } },
     // The automatic spoken acknowledgement waits this long, so the pending note sent on
     // `session.delegation.created` cancels it before the model improvises one.
     delegation: { type: "client", acknowledgement_delay_ms: ACKNOWLEDGEMENT_DELAY_MS },
@@ -127,12 +137,16 @@ export function callSessionConfig(input: {
       },
     ],
     // The client only plays audio and shows captions; the server steers the call.
-    client: {
-      data_channel: {
-        allowed_client_events: [],
-        allowed_server_events: CLIENT_SERVER_EVENTS.map((type) => ({ type })),
-      },
-    },
+    ...(webrtc
+      ? {
+          client: {
+            data_channel: {
+              allowed_client_events: [],
+              allowed_server_events: CLIENT_SERVER_EVENTS.map((type) => ({ type })),
+            },
+          },
+        }
+      : {}),
   };
 }
 

@@ -14,7 +14,9 @@ import {
 import { subagentResultForRun } from "@t3tools/provider-core/server/subagentProjection";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Clock from "effect/Clock";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FiberMap from "effect/FiberMap";
@@ -36,6 +38,7 @@ import { openaiApiKey } from "./openaiApiKey.ts";
 import {
   type CallEffect,
   type CallState,
+  type CallTransport,
   type RecentMessage,
   appendEvent,
   callInstructions,
@@ -49,6 +52,7 @@ import {
 } from "./botCallLive.ts";
 
 const OPENAI_LIVE_SESSIONS = "https://api.openai.com/v1/live/sessions";
+const LIVE_SOCKET = OPENAI_LIVE_SESSIONS.replace(/^https:/, "wss:");
 // Only frees a call whose end never arrived; OpenAI expires sessions well before this.
 const MAX_CALL = "65 minutes";
 const RECENT_MESSAGES = 16;
@@ -61,6 +65,31 @@ const TRANSCRIPT_GRACE = "1500 millis";
 // How long hanging up waits for OpenAI to confirm the session closed.
 const CLOSE_GRACE = "5 seconds";
 
+type LiveEvent = Readonly<Record<string, unknown>>;
+
+/** A call with no WebRTC on the client: its audio runs through the server's own Live session. */
+interface AudioBridge {
+  readonly session: ReturnType<typeof callSessionConfig>;
+  /** The bot's speech, as it arrives. */
+  readonly onAudio: (pcm: Uint8Array) => Effect.Effect<void>;
+  /** Succeeds with the session's writer once OpenAI starts it. */
+  readonly ready: Deferred.Deferred<(event: LiveEvent) => Effect.Effect<void>, BotCallError>;
+}
+
+export interface BotCallConnectInput {
+  readonly projectId: ProjectId;
+  readonly threadId: ThreadId;
+}
+
+/** A call whose audio the server carries, as 24 kHz mono 16-bit PCM both ways. */
+export interface ServerAudioCall {
+  readonly callId: string;
+  readonly sendAudio: (pcm: Uint8Array) => Effect.Effect<void>;
+  readonly setMuted: (muted: boolean) => Effect.Effect<void>;
+  /** Completes once the call is over, whoever ended it. */
+  readonly ended: Effect.Effect<void>;
+}
+
 export class BotCalls extends Context.Service<
   BotCalls,
   {
@@ -71,6 +100,14 @@ export class BotCalls extends Context.Service<
      * the conversation. A new call to the same bot ends the one before it.
      */
     readonly start: (input: BotCallStartInput) => Effect.Effect<BotCallStartResult, BotCallError>;
+    /**
+     * Opens a call for a client without WebRTC, such as the watch: the server holds the Live
+     * session and relays its audio, `onAudio` getting the bot's speech. End it with `end`.
+     */
+    readonly connect: (
+      input: BotCallConnectInput,
+      onAudio: (pcm: Uint8Array) => Effect.Effect<void>,
+    ) => Effect.Effect<ServerAudioCall, BotCallError>;
     /** Hangs up. The conversation gets the call's transcript. */
     readonly end: (input: BotCallEndInput) => Effect.Effect<void>;
     /** Hangs up the call this conversation is on, for the bot itself; false when none is live. */
@@ -102,6 +139,7 @@ const make = Effect.gen(function* () {
   const settings = yield* ServerSettings.ServerSettingsService;
   const secrets = yield* SecretResolver.SecretResolver;
   const makeWebSocket = yield* Socket.WebSocketConstructor;
+  const random = yield* SecureRandom.SecureRandom;
   const sessions = yield* FiberMap.make<string>();
   const ownerOfCall = new Map<
     string,
@@ -155,7 +193,11 @@ const make = Effect.gen(function* () {
     },
   );
 
-  const start: BotCalls["Service"]["start"] = Effect.fn("BotCalls.start")(function* (input) {
+  // The bot, its conversation and the Live session a call to it opens with.
+  const prepare = Effect.fn("BotCalls.prepare")(function* (
+    input: BotCallConnectInput,
+    transport: CallTransport,
+  ) {
     const key = yield* apiKey;
     const bot = Option.getOrUndefined(
       yield* projects
@@ -207,8 +249,50 @@ const make = Effect.gen(function* () {
       voice: bot.callSettings?.voice ?? defaultBotCallVoice(bot.id),
       language,
       recent,
+      transport,
     });
+    return {
+      key,
+      session,
+      call: {
+        projectId: bot.id,
+        threadId: input.threadId,
+        botName: bot.title,
+        language,
+        activeRunId: thread.activeRunId,
+      },
+    };
+  });
 
+  // Hangs up the bot's other call, then follows this one until it ends.
+  const follow = Effect.fn("BotCalls.follow")(function* (
+    callId: string,
+    call: Omit<Parameters<typeof followCall>[0], "callId">,
+  ) {
+    for (const [otherCall, owner] of ownerOfCall) {
+      if (owner.projectId === call.projectId) yield* end({ callId: otherCall });
+    }
+    ownerOfCall.set(callId, { projectId: call.projectId, threadId: call.threadId });
+    return yield* FiberMap.run(
+      sessions,
+      callId,
+      followCall({ ...call, callId }).pipe(
+        Effect.timeout(MAX_CALL),
+        Effect.catchCause((cause) =>
+          Effect.logWarning("Voice call ended with an error", { cause }),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            ownerOfCall.delete(callId);
+            closers.delete(callId);
+          }),
+        ),
+      ),
+    );
+  });
+
+  const start: BotCalls["Service"]["start"] = Effect.fn("BotCalls.start")(function* (input) {
+    const { key, session, call } = yield* prepare(input, "webrtc");
     const response = yield* http
       .execute(
         HttpClientRequest.post(OPENAI_LIVE_SESSIONS).pipe(
@@ -240,40 +324,51 @@ const make = Effect.gen(function* () {
       return yield* callError("rejected", "OpenAI did not return a call.");
     }
 
-    for (const [otherCall, owner] of ownerOfCall) {
-      if (owner.projectId === bot.id) yield* end({ callId: otherCall });
-    }
-    ownerOfCall.set(callId, { projectId: bot.id, threadId: input.threadId });
-    yield* FiberMap.run(
-      sessions,
-      callId,
-      followCall({
-        callId,
-        key,
-        projectId: bot.id,
-        threadId: input.threadId,
-        botName: bot.title,
-        language,
-        activeRunId: thread.activeRunId,
-      }).pipe(
-        Effect.timeout(MAX_CALL),
-        Effect.catchCause((cause) =>
-          Effect.logWarning("Voice call ended with an error", { cause }),
-        ),
-        Effect.ensuring(
-          Effect.sync(() => {
-            ownerOfCall.delete(callId);
-            closers.delete(callId);
-          }),
-        ),
-      ),
-    );
+    yield* follow(callId, {
+      ...call,
+      key,
+      url: `${LIVE_SOCKET}/${encodeURIComponent(callId)}/attach`,
+      bridge: null,
+    });
     return { callId, sdpAnswer };
   });
+
+  const connect: BotCalls["Service"]["connect"] = Effect.fn("BotCalls.connect")(
+    function* (input, onAudio) {
+      const { key, session, call } = yield* prepare(input, "websocket");
+      const callId = `server-audio:${yield* random.uuidV4()}`;
+      const ready = yield* Deferred.make<(event: LiveEvent) => Effect.Effect<void>, BotCallError>();
+      const fiber = yield* follow(callId, {
+        ...call,
+        key,
+        url: LIVE_SOCKET,
+        bridge: { session, onAudio, ready },
+      });
+      const send = yield* Deferred.await(ready).pipe(
+        Effect.timeoutOrElse({
+          duration: "20 seconds",
+          orElse: () => Effect.fail(callError("unavailable", "OpenAI did not start the call.")),
+        }),
+        Effect.tapError(() => end({ callId })),
+      );
+      return {
+        callId,
+        sendAudio: (pcm: Uint8Array) =>
+          send({ type: "session.input_audio.append", audio: Buffer.from(pcm).toString("base64") }),
+        setMuted: (muted: boolean) =>
+          send({ type: muted ? "session.input_audio.mute" : "session.input_audio.unmute" }),
+        ended: Fiber.await(fiber).pipe(Effect.asVoid),
+      };
+    },
+  );
 
   const followCall = Effect.fn("BotCalls.followCall")(function* (call: {
     readonly callId: string;
     readonly key: string;
+    /** OpenAI's socket for the call: the sideband of a WebRTC call, or the server's own session. */
+    readonly url: string;
+    /** Set when the server carries the call's audio over its own session. */
+    readonly bridge: AudioBridge | null;
     readonly projectId: ProjectId;
     readonly threadId: ThreadId;
     readonly botName: string;
@@ -284,10 +379,10 @@ const make = Effect.gen(function* () {
     const state = yield* Ref.make(initialCallState(call.language));
     // Requests and run watchers end with the call.
     const tasks = yield* FiberSet.make();
-    const socket = yield* Socket.makeWebSocket(
-      `${OPENAI_LIVE_SESSIONS.replace(/^https:/, "wss:")}/${encodeURIComponent(call.callId)}/attach`,
-      { openTimeout: "10 seconds", headers: { Authorization: `Bearer ${call.key}` } },
-    ).pipe(Effect.provideService(Socket.WebSocketConstructor, makeWebSocket));
+    const socket = yield* Socket.makeWebSocket(call.url, {
+      openTimeout: "10 seconds",
+      headers: { Authorization: `Bearer ${call.key}` },
+    }).pipe(Effect.provideService(Socket.WebSocketConstructor, makeWebSocket));
     const writer = yield* socket.writer;
     const send = (event: Readonly<Record<string, unknown>>) =>
       writer.write(encodeJson(event)).pipe(Effect.ignore);
@@ -443,15 +538,32 @@ const make = Effect.gen(function* () {
       ),
     );
 
+    const bridge = call.bridge;
     if (call.activeRunId !== null) yield* watchRun(call.activeRunId);
     const decoder = new TextDecoder();
     const reader = yield* socket.reader;
+    if (bridge !== null) {
+      yield* send({ type: "session.start", event_id: "start", session: bridge.session });
+    }
     yield* Effect.gen(function* () {
       while (true) {
         for (const frame of yield* reader.pull) {
           const event = parseEvent(typeof frame === "string" ? frame : decoder.decode(frame));
           if (event === null) continue;
           if (event.type === "session.closed") return;
+          if (bridge !== null) {
+            if (event.type === "session.output_audio.delta") {
+              if (typeof event.delta === "string") {
+                yield* bridge.onAudio(Buffer.from(event.delta, "base64"));
+              }
+              continue;
+            }
+            if (event.type === "session.started") yield* Deferred.succeed(bridge.ready, send);
+            if (event.type === "error" && !(yield* Deferred.isDone(bridge.ready))) {
+              const message = openAiErrorMessage(event) ?? "OpenAI refused the call.";
+              return yield* Deferred.fail(bridge.ready, callError("rejected", message));
+            }
+          }
           if (event.type === "error") {
             yield* Effect.logWarning("OpenAI reported a call error", { error: event.error });
             continue;
@@ -465,11 +577,16 @@ const make = Effect.gen(function* () {
     }).pipe(
       // OpenAI may close the socket without a final event; that ends the call too.
       Effect.catchTags({ SocketError: () => Effect.void }),
+      Effect.ensuring(
+        bridge === null
+          ? Effect.void
+          : Deferred.fail(bridge.ready, callError("unavailable", "Could not reach OpenAI.")),
+      ),
       Effect.ensuring(recap),
     );
   }, Effect.scoped);
 
-  return BotCalls.of({ start, end, endForThread });
+  return BotCalls.of({ start, connect, end, endForThread });
 });
 
 function parseEvent(raw: string): Readonly<Record<string, unknown>> | null {

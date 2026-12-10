@@ -449,6 +449,8 @@ const config: ExpoConfig = {
     ],
     "./plugins/withIosCocoaPodsUuidCache.cjs",
     "./plugins/withIosCallKit.cjs",
+    // The watch app in targets/watch, embedded in the iPhone app.
+    ["@bacons/apple-targets", { appleTeamId }],
     ...(isIosPersonalTeamBuild ? [] : [notificationServicePlugin]),
     // Compile out the unused pedometer to avoid an iOS motion purpose string.
     ["expo-sensors", { motionPermission: false }],

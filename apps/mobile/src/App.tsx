@@ -87,6 +87,7 @@ import {
   settingsLinkPage,
 } from "./features/workspace/workspace-selection-store";
 import { workspaceDetailLinkAction } from "./features/workspace/workspace-detail-selection";
+import { installWatchSync } from "./features/watch/watchSync";
 import { NativeLayoutMetricsProvider } from "./native/native-layout-metrics";
 import {
   attachRootNavigation,
@@ -199,6 +200,7 @@ const appServiceDisposers = [
   installAgentNotificationNavigation(linkToAppPath),
   installNotificationPreviewKeySync(),
   installBotAvatarExport(),
+  installWatchSync(),
   installAppShortcuts(linkToAppPath),
   installAppUpdateChecks(),
   installShowcaseCapture(rootPathnameFromState),

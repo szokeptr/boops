@@ -271,6 +271,10 @@
       "types": "./src/state/peerLinks.ts",
       "default": "./src/state/peerLinks.ts"
     },
+    "./state/watch-credential": {
+      "types": "./src/state/watchCredential.ts",
+      "default": "./src/state/watchCredential.ts"
+    },
     "./state/peerPairingCode": {
       "types": "./src/state/peerPairingCode.ts",
       "default": "./src/state/peerPairingCode.ts"
