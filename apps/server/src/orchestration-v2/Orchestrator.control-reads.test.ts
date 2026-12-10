@@ -44,6 +44,7 @@ import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import * as ProjectStore from "./ProjectStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -69,6 +70,7 @@ const layerTest = Layer.mergeAll(
   layerDatabase,
   ProjectionStore.layer.pipe(Layer.provide(layerDatabase)),
   EffectOutbox.layer.pipe(Layer.provide(layerDatabase)),
+  ProjectStore.layer.pipe(Layer.provide(layerDatabase)),
   ProviderReplayHarness.layerWithRegistry(
     { name: "control-reads" },
     ProviderAdapterRegistry.layerFromAdapters([adapter]),
@@ -2048,6 +2050,65 @@ it.effect("explicit settle clears snooze atomically and stays idempotent after r
         unsettledAt: restoreUnsettledAt === null ? null : now,
       });
     }
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("bot threads reject settle", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projects = yield* ProjectStore.ProjectStoreV2;
+    const projectId = ProjectId.make("project:bot-settle");
+    const threadId = ThreadId.make("thread:bot-settle");
+    const at = "2026-03-24T00:00:00.000Z";
+    const event = {
+      aggregateKind: "project",
+      aggregateId: projectId,
+      occurredAt: at,
+      commandId: null,
+      causationEventId: null,
+      correlationId: null,
+      metadata: {},
+    } as const;
+    yield* projects.apply({
+      ...event,
+      sequence: 1,
+      eventId: EventId.make("event:bot-settle-created"),
+      type: "project.created",
+      payload: {
+        projectId,
+        title: "Bot",
+        workspaceRoot: "/tmp/bot-settle",
+        defaultModelSelection: null,
+        scripts: [],
+        createdAt: at,
+        updatedAt: at,
+      },
+    });
+    yield* projects.apply({
+      ...event,
+      sequence: 2,
+      eventId: EventId.make("event:bot-settle-main"),
+      type: "project.meta-updated",
+      payload: { projectId, mainThreadId: threadId, updatedAt: at },
+    });
+    yield* orchestrator.dispatch({
+      type: "thread.create",
+      commandId: CommandId.make("create-bot-settle"),
+      threadId,
+      projectId,
+      title: "Bot",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      createdBy: "user",
+      creationSource: "web",
+    });
+    const failure = yield* orchestrator
+      .dispatch({ type: "thread.settle", commandId: CommandId.make("settle-bot"), threadId })
+      .pipe(Effect.flip);
+    assert.instanceOf(failure, Orchestrator.OrchestratorDispatchError);
   }).pipe(Effect.provide(layerTest)),
 );
 

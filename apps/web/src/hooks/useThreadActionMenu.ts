@@ -29,6 +29,7 @@ import { readEnvironmentScope } from "../state/session";
 import {
   readEnvironmentServerConfigLoaded,
   readEnvironmentSupportsAutoSettleOptOut,
+  readProject,
   readThreadShell,
   useProjects,
 } from "../state/entities";
@@ -119,9 +120,15 @@ export function useThreadActionMenu(input: {
       if (!thread) return;
       const now = new Date();
       const configLoaded = readEnvironmentServerConfigLoaded(threadRef.environmentId);
+      const isBotThread =
+        readProject({ environmentId: threadRef.environmentId, projectId: thread.projectId })
+          ?.mainThreadId != null;
+      const isSettled = thread.settledOverride === "settled";
       const supports = {
-        settlement: configLoaded,
-        autoSettleOptOut: readEnvironmentSupportsAutoSettleOptOut(threadRef.environmentId),
+        // Bot threads never settle; one settled before keeps Un-settle as its way out.
+        settlement: configLoaded && (!isBotThread || isSettled),
+        autoSettleOptOut:
+          !isBotThread && readEnvironmentSupportsAutoSettleOptOut(threadRef.environmentId),
         snooze: configLoaded,
         pinning: configLoaded,
         titleRegeneration: configLoaded,
@@ -134,7 +141,7 @@ export function useThreadActionMenu(input: {
         branch: null,
         projectFilter: null,
         isPinned: thread.pinnedAt != null,
-        isSettled: supports.settlement && thread.settledOverride === "settled",
+        isSettled: supports.settlement && isSettled,
         autoSettleEnabled: thread.autoSettleDisabledAt == null,
         isSnoozed: supports.snooze && effectiveSnoozed(thread, { now: now.toISOString() }),
         canSnoozeNow: canSnooze(thread, { now: now.toISOString() }),
