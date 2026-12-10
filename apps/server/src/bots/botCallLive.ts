@@ -8,6 +8,11 @@
 import type { BotCallLanguage } from "@t3tools/contracts";
 
 const LIVE_MODEL = "gpt-live-1.1";
+const ACKNOWLEDGEMENT_DELAY_MS = 800;
+
+// Silent context for a delegation the conversation has not answered yet.
+const PENDING_NOTE =
+  "Handed to your conversation; no result yet. Until it arrives, state no facts, names, numbers or next items about it.";
 
 export interface CallContext {
   readonly name: string;
@@ -35,20 +40,32 @@ Backchannel policy: Use light backchannels. Acknowledge naturally without compet
 Interruption policy: Stop speaking when the user interrupts. Listen to what they say.
 Delegation policy:
 Backend tools:
-- Your conversation: it hears the user's own words and has your tools, files, notes, the web and the time to think. It can research, write, change things, and stop or redirect work it is doing.
-Generate <|SpawnThinking|> when:
-- The user wants anything done, looked up, checked, remembered or thought through.
+- Your conversation: it hears the user's own words and has your tools, files, notes, the web and the time to think. It knows the user's accounts, plans and the current state of things; you do not. It can research, write, record, change things, and stop or redirect work it is doing.
+Delegate to the backend when:
+- The user wants anything done, looked up, checked, remembered, written down or thought through.
+- The user asks about their own life or work: what they have to do, money, bills, messages, plans, or the status of anything.
+- The user answers a question your conversation asked, or tells you something it should know.
+- The user wants the next item, step or part of something your conversation is going through with them.
 - The user asks how ongoing work is going, or wants it stopped or changed.
 - A correction changes work already requested.
 - The user says goodbye or wants to end the call: your conversation hangs up.
-Do not generate <|SpawnThinking|> when:
-- You can answer from this call or a result you already have.
+Do not delegate when:
+- You can answer from a result your conversation gave on this call, and the user did not ask you to check again.
 - The user is greeting you or chatting.
 - You need a brief clarification to understand the request.
-Generate <|SpawnThinking|> before giving an answer that depends on your conversation's work.
-Do not guess the result while waiting. Never pretend you did something yourself, and never make up results or facts about the user.
-Your conversation's results arrive as commentary. Tell the user what matters in a sentence or two and offer the rest; the full answer is in the chat too, so never read out long text.
-You cannot hang up yourself; your conversation does. When the user says goodbye or wants to end the call, say one short goodbye and generate <|SpawnThinking|>. The call ends a few seconds later.`,
+Delegate to the backend before giving an answer that depends on your conversation's work.
+Do not guess the result while waiting.
+Facts policy:
+- Every fact you say about the user's world (a name, amount, number, date, place, item or status) comes from a result your conversation gave on this call. The chat history and notes from before the call may be out of date: never report them as current, delegate instead.
+- While waiting, say at most one short neutral line, like "One sec, checking.", then stay quiet. Never fill the wait with a guess, an example, a likely answer or the next item of a list.
+- Never move on to the next item, step or question yourself; only your conversation knows what comes next.
+- Never say you did, wrote down, noted or checked something; only your conversation does things, and its result says what was done.
+- If you do not have the answer, say you are still waiting or do not know.
+Results policy:
+- Your conversation's results arrive as commentary and are the only source of truth. Relay what matters faithfully in a sentence or two, in the language you are speaking, and offer the rest; the full answer is in the chat too, so never read out long text.
+- Keep names of people, companies, shops and places exactly as the result writes them: never translate, respell or swap one for a similar-sounding word. Keep amounts, currencies and dates exactly as written.
+- If a result differs from something you said, correct yourself in one short sentence.
+You cannot hang up yourself; your conversation does. When the user says goodbye or wants to end the call, say one short goodbye and delegate to the backend. The call ends a few seconds later.`,
   ];
   if (context.persona !== null) sections.push(`Who you are (your PERSONA.md):\n${context.persona}`);
   if (context.memoryIndex !== null) {
@@ -81,7 +98,9 @@ export function callSessionConfig(input: {
     model: LIVE_MODEL,
     instructions: input.instructions,
     audio: { output: { voice: input.voice } },
-    delegation: { type: "client" },
+    // The automatic spoken acknowledgement waits this long, so the pending note sent on
+    // `session.delegation.created` cancels it before the model improvises one.
+    delegation: { type: "client", acknowledgement_delay_ms: ACKNOWLEDGEMENT_DELAY_MS },
     input: [
       ...input.recent.map((message) =>
         message.role === "assistant"
@@ -305,12 +324,21 @@ export function onServerEvent(state: CallState, event: ServerEvent): Step {
         ],
       };
       const step = release(waiting, null);
-      return step.state.waiting.some((item) => item.id === delegation.id)
-        ? {
-            state: step.state,
-            effects: [...step.effects, { type: "await-transcript", delegationId: delegation.id }],
-          }
-        : step;
+      // Sent at once: it cancels the automatic acknowledgement and marks the answer as unknown.
+      const pending: CallEffect = {
+        type: "send",
+        event: appendEvent("thinking", delegation.id, PENDING_NOTE, `pending-${delegation.id}`),
+      };
+      return {
+        state: step.state,
+        effects: [
+          pending,
+          ...step.effects,
+          ...(step.state.waiting.some((item) => item.id === delegation.id)
+            ? [{ type: "await-transcript" as const, delegationId: delegation.id }]
+            : []),
+        ],
+      };
     }
     default:
       return { state, effects: [] };
@@ -337,15 +365,21 @@ export function requestMessage(
   return `${request}\n\nJust before, on the call:\n${earlier}`;
 }
 
-// A commentary append holds at most 500 tokens.
-const RESULT_CHARS = 1_500;
+// A commentary append holds at most 500 tokens, framing included.
+const RESULT_CHARS = 1_300;
 
-/** A finished request's result, short enough to append for the model to speak. */
-export function spokenResult(text: string): string {
+/** A settled request's outcome, short enough to append for the model to speak. */
+export function spokenResult(status: "completed" | "failed" | "stopped", text: string): string {
+  if (status === "stopped")
+    return "Your conversation stopped before finishing. You have no result.";
   const trimmed = text.trim();
-  return trimmed.length > RESULT_CHARS
-    ? `${trimmed.slice(0, RESULT_CHARS).trimEnd()}… (The rest is in the chat.)`
-    : trimmed;
+  const clipped =
+    trimmed.length > RESULT_CHARS
+      ? `${trimmed.slice(0, RESULT_CHARS).trimEnd()}… (The rest is in the chat.)`
+      : trimmed;
+  return status === "completed"
+    ? `Your conversation's result, the only source for these facts. Keep its names, numbers and dates exactly as written, and correct anything you said that differs:\n${clipped}`
+    : `Your conversation's work failed. Say so; do not guess what it would have found:\n${clipped}`;
 }
 
 /** The call's transcript as the bot's conversation receives it once the call ends. */

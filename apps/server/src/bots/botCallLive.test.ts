@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   type CallEffect,
   type CallState,
+  callInstructions,
   callSessionConfig,
   initialCallState,
   onServerEvent,
@@ -22,6 +23,16 @@ const delegated = (id: string, offsetMs: number) => ({
   type: "session.delegation.created",
   offset_ms: offsetMs,
   delegation: { id, type: "delegation", target: "client" },
+});
+
+// Sent the moment a delegation appears, before its request reaches the conversation.
+const pending = (id: string) => ({
+  type: "send",
+  event: expect.objectContaining({
+    type: "session.thinking.append",
+    delegation_id: id,
+    content: expect.stringContaining("no result yet"),
+  }),
 });
 
 function play(
@@ -60,7 +71,10 @@ describe("onServerEvent", () => {
       said("user", "Book the dentist", 1000, 1800),
       delegated("del_1", 2100),
     ]);
-    expect(first.effects).toEqual([{ type: "await-transcript", delegationId: "del_1" }]);
+    expect(first.effects).toEqual([
+      pending("del_1"),
+      { type: "await-transcript", delegationId: "del_1" },
+    ]);
 
     const second = play(
       [
@@ -78,6 +92,7 @@ describe("onServerEvent", () => {
         request: "Book the dentist for Tuesday.",
         context: [{ speaker: "bot", text: "Hey, what's up?" }],
       },
+      pending("del_2"),
       { type: "await-transcript", delegationId: "del_2" },
     ]);
 
@@ -96,6 +111,7 @@ describe("onServerEvent", () => {
       said("bot", "Sure, one moment.", 700, 1400),
     ]);
     expect(step.effects).toEqual([
+      pending("del_1"),
       { type: "await-transcript", delegationId: "del_1" },
       { type: "delegate", delegationId: "del_1", request: "Book the dentist.", context: [] },
     ]);
@@ -137,4 +153,21 @@ it("seeds the session with the conversation and keeps the client to captions", (
     ["developer", expect.stringContaining("greeting")],
   ]);
   expect(session.client.data_channel.allowed_client_events).toEqual([]);
+  // Long enough for the pending note to cancel the automatic acknowledgement.
+  expect(session.delegation.acknowledgement_delay_ms).toBeGreaterThan(0);
+});
+
+it("briefs the voice in gpt-live-1.1 handoffs and never to fill a wait with facts", () => {
+  const instructions = callInstructions({
+    name: "Wren",
+    persona: null,
+    memoryIndex: null,
+    working: false,
+    language: "Hungarian",
+  });
+  // `<|SpawnThinking|>` is gpt-live-1's handoff token; 1.1 is prompted in plain language.
+  expect(instructions).not.toContain("SpawnThinking");
+  expect(instructions).toContain("Delegate to the backend when:");
+  expect(instructions).toContain("The user answers a question your conversation asked");
+  expect(instructions).toContain("Never move on to the next item");
 });

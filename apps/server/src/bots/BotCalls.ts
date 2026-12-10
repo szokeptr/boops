@@ -359,11 +359,8 @@ const make = Effect.gen(function* () {
           "commentary",
           delegationOfRun.get(runId) ?? null,
           spokenResult(
-            run.status === "completed"
-              ? `Your conversation finished: ${result.text}`
-              : run.status === "failed"
-                ? `Your conversation's work failed: ${result.text}`
-                : `Your conversation stopped (${run.status}) before finishing.`,
+            run.status === "completed" || run.status === "failed" ? run.status : "stopped",
+            result.text,
           ),
         );
       }).pipe(
