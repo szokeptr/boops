@@ -1,26 +1,19 @@
 /**
- * DesktopManagedPolicy - the administrator's managed policy as the desktop app reads it, at most
- * once: every desktop check needs the same answer.
+ * DesktopManagedPolicy - the administrator's managed policy as the desktop app sees it. Boops reads
+ * no policy from the machine, so `layer` never finds one; tests provide one with `layerTest`.
  *
  * @module DesktopManagedPolicy
  */
 import type { ManagedPolicyDocument } from "@t3tools/contracts";
-import {
-  layerWindowsRegistry,
-  ManagedPolicyFileError,
-  readManagedPolicy,
-  WindowsRegistry,
-} from "@t3tools/shared/managedPolicyFile";
+import { ManagedPolicyFileError } from "@t3tools/shared/managedPolicyFile";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { ChildProcessSpawner } from "effect/process";
 
-import * as DesktopEnvironment from "./DesktopEnvironment.ts";
-
-type FoundPolicy = Effect.Success<ReturnType<typeof readManagedPolicy>>;
+type FoundPolicy =
+  | { readonly source: string; readonly document: ManagedPolicyDocument }
+  | undefined;
 const isManagedPolicyFileError = Schema.is(ManagedPolicyFileError);
 
 export class DesktopManagedPolicy extends Context.Service<
@@ -31,23 +24,10 @@ export class DesktopManagedPolicy extends Context.Service<
   }
 >()("@t3tools/desktop/app/DesktopManagedPolicy") {}
 
-export const layer = Layer.effect(
+export const layer = Layer.succeed(
   DesktopManagedPolicy,
-  Effect.gen(function* () {
-    const { platform } = yield* DesktopEnvironment.DesktopEnvironment;
-    const read = yield* Effect.cached(
-      readManagedPolicy(platform).pipe(
-        Effect.provideService(FileSystem.FileSystem, yield* FileSystem.FileSystem),
-        Effect.provideService(
-          ChildProcessSpawner.ChildProcessSpawner,
-          yield* ChildProcessSpawner.ChildProcessSpawner,
-        ),
-        Effect.provideService(WindowsRegistry, yield* WindowsRegistry),
-      ),
-    );
-    return DesktopManagedPolicy.of({ read });
-  }),
-).pipe(Layer.provide(layerWindowsRegistry(() => import("ffi-rs"))));
+  DesktopManagedPolicy.of({ read: Effect.undefined }),
+);
 
 /** A machine with `policy` deployed, one whose policy cannot be used, or none. */
 export const layerTest = (policy?: ManagedPolicyDocument | ManagedPolicyFileError) =>

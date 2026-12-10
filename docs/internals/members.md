@@ -52,9 +52,6 @@ threads. Steps after the session revocation are best effort: the relay call only
 because the environment already refuses the member. Archived threads stay on disk and stay hidden
 from the owner.
 
-A managed policy that turns Boops Connect off also revokes member sessions at startup, since
-members cannot arrive any other way.
-
 ## Push follows the thread's member
 
 The agent-activity state for a member's thread carries `memberId`
