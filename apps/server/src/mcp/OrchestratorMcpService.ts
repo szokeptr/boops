@@ -125,12 +125,7 @@ import {
   runtimeModeRank,
   taskPrompt,
 } from "./delegatedTaskModes.ts";
-import {
-  assertTargetWithinLimits,
-  isLiveCallerShell,
-  threadActsFor,
-  threadNotFound,
-} from "./threadAccess.ts";
+import { assertTargetWithinLimits, isLiveCallerShell, threadNotFound } from "./threadAccess.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as SecretVaults from "../secrets/SecretVaults.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
@@ -2190,8 +2185,7 @@ const make = Effect.gen(function* () {
           "Asking for a secret requires an active run owned by this MCP provider session.",
         );
       }
-      // Vaults are the owner's; a member's conversation neither reads nor offers to keep.
-      const keepAs = parent.thread.linkOrigin?.memberId === undefined ? input.name : undefined;
+      const keepAs = input.name;
       // A secret the user already pasted needs no card: it goes straight to a file.
       if (input.value !== undefined) {
         if (input.name !== undefined) {
@@ -2381,7 +2375,6 @@ const make = Effect.gen(function* () {
 
     listSecrets: Effect.fn("OrchestratorMcpService.listSecrets")(function* (scope) {
       const { parent } = yield* loadThreadCaller(scope, "list_secrets");
-      if (parent.thread.linkOrigin?.memberId !== undefined) return { secrets: [] };
       const secrets = yield* secretVaults
         .forBot(parent.thread.projectId)
         .pipe(Effect.mapError((error) => failure("orchestration_error", error.message)));
@@ -2868,8 +2861,7 @@ const make = Effect.gen(function* () {
           );
         }
         const parentNodeId = parentRun.rootNodeId;
-        // A room turn a member started makes threads that are hers, as her conversation would.
-        const linkOrigin = yield* threadActsFor(parent.thread);
+        const linkOrigin = parent.thread.linkOrigin;
         const providers = yield* loadProviders;
         const key = yield* requestKey(input.clientRequestId);
         const created = yield* Effect.forEach(

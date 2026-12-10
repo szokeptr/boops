@@ -23,19 +23,15 @@ import type { SelectableMarkdownTextProps } from "./SelectableMarkdownText.types
 
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { Menu } from "../components/ui/Menu";
-import { MarkdownMentionNamesContext } from "./MarkdownMentionNamesContext";
 import { MarkdownSelectableContext } from "./MarkdownSelectableContext";
 import { useEnrichedLinkVariants } from "./useEnrichedLinkVariants";
 import { useRetryingImageSource } from "./useRetryingImageSource";
 import { copyTextWithHaptic } from "../lib/copyTextWithHaptic";
 import {
   ENRICHED_INLINE_FILE_LINK_REGEX,
-  enrichedMentionLinkRegex,
-  enrichedMentionTexts,
   enrichedSkillLinkRegex,
   enrichedLinkVariantPattern,
 } from "../lib/enrichedLinkPresentation";
-import { themeColorWithAlpha } from "../lib/mobileTheme";
 
 function enrichedStyle(
   style: SelectableMarkdownTextProps["textStyle"],
@@ -166,28 +162,6 @@ function enrichedStyle(
   };
 }
 
-// A tint of the text's own colour reads on every bubble, a bot's coloured one included.
-function mentionLinkVariants(
-  texts: ReadonlyArray<string>,
-  style: SelectableMarkdownTextProps["textStyle"],
-): NonNullable<MarkdownStyle["linkVariants"]> {
-  const tint = themeColorWithAlpha(style.color, 0.16);
-  const variant = {
-    color: style.color,
-    underline: false,
-    fontFamily: style.fontFamily,
-    backgroundColor: tint === style.color ? "transparent" : tint,
-    pill: {
-      borderRadius: 5,
-      paddingHorizontal: 3,
-      paddingVertical: 0,
-      borderWidth: 0,
-      borderColor: "transparent",
-    },
-  };
-  return Object.fromEntries(texts.map((text) => [enrichedLinkVariantPattern(text), variant]));
-}
-
 export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
   const { renderImage, resolveImageSource, fileEmbedLabel } = props;
   const { themeAppearance, mathRenderingEnabled } = useAppearancePreferences();
@@ -215,12 +189,7 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
     );
   };
   const skillRegex = useMemo(() => enrichedSkillLinkRegex(props.skills), [props.skills]);
-  const mentionNames = useContext(MarkdownMentionNamesContext);
   const selectable = useContext(MarkdownSelectableContext);
-  const mentionTexts = useMemo(
-    () => enrichedMentionTexts(markdown, mentionNames),
-    [markdown, mentionNames],
-  );
   // Skill links come from linkRecognition, which runs as the text is drawn, so
   // onLinksChange never reports them. Joined so a streaming tick keeps the value.
   const skillLinkKey = useMemo(
@@ -234,23 +203,14 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
     ? [...new Set([...parsedLinkUrls, ...skillLinkKey.split("\n")])]
     : parsedLinkUrls;
   const { linkVariants, linkPillContent } = useEnrichedLinkVariants(linkUrls, props, fileHrefs);
-  const linkRecognition = useMemo(() => {
-    const mentionRegex = enrichedMentionLinkRegex(mentionTexts);
-    const text =
-      skillRegex && mentionRegex
-        ? new RegExp(`${skillRegex.source}|${mentionRegex.source}`, "u")
-        : (skillRegex ?? mentionRegex ?? undefined);
-    return { text };
-  }, [skillRegex, mentionTexts]);
+  const linkRecognition = useMemo(() => ({ text: skillRegex ?? undefined }), [skillRegex]);
   const [activeMenu, setActiveMenu] = useState<{
     url: string;
     menu: NonNullable<ReturnType<NonNullable<typeof props.fileContextMenu>>>;
   } | null>(null);
   const { fileContextMenu, onFileContextMenuAction } = props;
-  const onLinkPress = (url: string) => {
-    if (mentionTexts.includes(url)) return;
+  const onLinkPress = (url: string) =>
     (fileHrefs.has(url) ? (props.onImagePress ?? props.onLinkPress) : props.onLinkPress)?.(url);
-  };
   const performMenuAction = (url: string, actionId: string) => {
     if (actionId === "enriched-open-link") onLinkPress(url);
     else if (actionId === "enriched-copy-link") copyTextWithHaptic(url);
@@ -324,12 +284,9 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
       paragraph: props.textAlign
         ? { ...style.paragraph, textAlign: props.textAlign }
         : style.paragraph,
-      linkVariants:
-        mentionTexts.length === 0
-          ? linkVariants
-          : { ...linkVariants, ...mentionLinkVariants(mentionTexts, props.textStyle) },
+      linkVariants,
     };
-  }, [props.textStyle, props.textAlign, themeAppearance, fontScale, linkVariants, mentionTexts]);
+  }, [props.textStyle, props.textAlign, themeAppearance, fontScale, linkVariants]);
   const renderers = renderImage
     ? {
         image: (block: MarkdownImageBlock) => {
@@ -347,7 +304,6 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
     const onLinkLongPress =
       Platform.OS === "android" && props.fileContextMenu
         ? ({ url }: { url: string }) => {
-            if (mentionTexts.includes(url)) return;
             const menu = props.fileContextMenu?.(url) ?? {
               title: url,
               actions: [

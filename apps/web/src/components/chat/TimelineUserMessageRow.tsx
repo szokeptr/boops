@@ -1448,7 +1448,6 @@ const UserMessageBody = memo(function UserMessageBody(props: {
       cwd={props.markdownCwd}
       threadRef={ctx.threadRef ?? undefined}
       skills={props.skills}
-      mentionNames={ctx.mentionNames}
       className="text-message-foreground user-message-markdown"
       lineBreaks
       parseRawHtml={false}

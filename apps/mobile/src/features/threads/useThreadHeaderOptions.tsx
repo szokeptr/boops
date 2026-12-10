@@ -35,7 +35,7 @@ export function useThreadHeaderOptions(props: {
   const navigation = useNavigation();
   const { layout, addBot } = useAdaptiveWorkspaceLayout();
   const sidebarHeaderItem = useWorkspaceSidebarHeaderItem();
-  const call = useBotCallHeaderAction(props.controls.member ? null : (props.bot ?? null));
+  const call = useBotCallHeaderAction(props.bot ?? null);
   const controls: ThreadHeaderControlsProps =
     call === null ? props.controls : { ...props.controls, call };
   const threadCenterHeaderItems = useThreadCenterHeaderItems(controls);
@@ -61,7 +61,7 @@ export function useThreadHeaderOptions(props: {
         ]
       : []),
     ...(sidebarHeaderItem ? [sidebarHeaderItem] : []),
-    ...(!usesDuoHeader && !props.draft && addBot
+    ...(!usesDuoHeader && !props.draft
       ? [
           withNativeGlassHeaderItem({
             accessibilityLabel: "Add bot",

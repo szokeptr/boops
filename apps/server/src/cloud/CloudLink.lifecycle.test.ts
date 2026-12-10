@@ -25,7 +25,6 @@ import {
   type ServiceUpdateRecord,
 } from "./serviceProtocol.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
-import * as Members from "../members/Members.ts";
 import * as AgentAwarenessRelay from "../relay/AgentAwarenessRelay.ts";
 import { CLOUD_CLI_DESIRED_LINK_SECRET } from "./CliState.ts";
 import * as CliTokenManager from "./CliTokenManager.ts";
@@ -63,7 +62,6 @@ const unusedSecretStoreOperation = () => Effect.die("unused secret-store operati
 
 const idleAwarenessRelay = AgentAwarenessRelay.AgentAwarenessRelay.of({
   publishThread: () => Effect.void,
-  publishRoomMessage: () => Effect.void,
   drain: Effect.void,
   requestCatchUp: () => Effect.void,
   start: () => Effect.void,
@@ -167,7 +165,6 @@ describe("releaseManagedTunnelOnShutdown", () => {
         Effect.provide(
           CloudLink.layer.pipe(
             Layer.provide(EnvironmentKeys.layer),
-            Layer.provide(Layer.mock(Members.Members)({})),
             Layer.provide(ManagedPolicy.layerTest()),
           ),
         ),

@@ -12,8 +12,8 @@ export const SidebarSection = Schema.Struct({
   title: TrimmedNonEmptyString.check(Schema.isMaxLength(SIDEBAR_SECTION_TITLE_MAX_LENGTH)),
   collapsed: Schema.Boolean,
   /**
-   * `bot:<environmentId>:<projectId>` or `room:<environmentId>:<roomId>`, in the order shown.
-   * Keys of bots or rooms this client cannot see stay, so a disconnected machine keeps its place.
+   * `bot:<environmentId>:<projectId>`, in the order shown. Keys of bots this client cannot see
+   * stay, so a disconnected machine keeps its place.
    */
   items: Schema.Array(TrimmedNonEmptyString).check(Schema.isMaxLength(1_000)),
 });

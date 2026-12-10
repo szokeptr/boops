@@ -1,11 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { splitPinnedBots, type BotRow } from "@t3tools/client-runtime/state/bot-list";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import {
-  organizeSidebar,
-  sidebarBotKey,
-  sidebarRoomKey,
-} from "@t3tools/client-runtime/state/sidebar-sections";
+import { organizeSidebar, sidebarBotKey } from "@t3tools/client-runtime/state/sidebar-sections";
 import type {
   ContextMenuItem,
   EnvironmentId,
@@ -35,23 +31,9 @@ import {
 import { isTerminalFocused } from "../../lib/terminalFocus";
 import { isModelPickerOpen } from "../../modelPickerVisibility";
 import { useShortcutModifierState } from "../../shortcutModifierState";
-import { useProjects, useQuietThreadShell } from "../../state/entities";
-import {
-  useEnvironmentMachines,
-  useEnvironments,
-  usePrimaryEnvironmentId,
-} from "../../state/environments";
-import { roomLastActivity } from "@t3tools/client-runtime/state/room-list";
-import { useOpenRooms } from "../../state/rooms";
+import { useQuietThreadShell } from "../../state/entities";
+import { useEnvironmentMachines } from "../../state/environments";
 import { useSidebarLayout } from "../../state/sidebarLayout";
-import {
-  botSharedWithLabel,
-  memberEnvironment,
-  useIsMemberOnly,
-  useMembers,
-} from "../../state/members";
-import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { openShareBotDialog } from "../members/ShareBotDialog";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { useThreadRouteRef } from "../../hooks/useThreadRouteTarget";
@@ -62,7 +44,6 @@ import { SidebarContent, SidebarGroup, useSidebar } from "../ui/sidebar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ArchivedBotList } from "./ArchivedBotList";
 import { BotList, BotListRow } from "./BotList";
-import { DraggableRoomRow, RoomSidebarSection } from "../rooms/RoomSidebarSection";
 import { useSidebarEntryDnd } from "./sidebarDnd";
 import {
   moveToSectionMenu,
@@ -111,17 +92,13 @@ function useOpenBot() {
   };
 }
 
-/** Right-click on a bot: pin or unpin it, share it, or open its activity. */
+/** Right-click on a bot: pin or unpin it, open its activity, or move it to a section. */
 function useBotContextMenu(
   onNavigate: (() => void) | undefined,
   sections: SidebarSectionsApi | null,
 ) {
   const router = useRouter();
   const { canPinProjectGroup, setProjectGroupPinned } = useProjectPin();
-  const projects = useProjects();
-  // Names for "Shared with Anna"; other machines' bots fall back to a count.
-  const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const primaryMembers = useMembers(primaryEnvironmentId);
   return async (row: BotRow, event: MouseEvent) => {
     const api = readLocalApi();
     if (!api) return;
@@ -132,31 +109,10 @@ function useBotContextMenu(
       ],
       pinned: row.pinnedAt !== null,
     };
-    const canShare = appAtomRegistry.get(
-      memberEnvironment.setBotAccess.permissionAtom(row.environmentId),
-    );
-    const sharedWith = canShare
-      ? botSharedWithLabel(
-          projects.find(
-            (project) =>
-              project.environmentId === row.environmentId && project.id === row.projectId,
-          ),
-          row.environmentId === primaryEnvironmentId && primaryMembers.loaded
-            ? primaryMembers.members
-            : null,
-        )
-      : null;
     const moveMenu = moveToSectionMenu(sections, sidebarBotKey(row.environmentId, row.projectId));
-    const items: Array<ContextMenuItem> = [];
-    // Disabled rather than a header: native menus drop headers, and this reads as a caption.
-    if (sharedWith !== null) items.push({ id: "shared-with", label: sharedWith, disabled: true });
-    items.push({
-      id: "pin",
-      label: group.pinned ? "Unpin" : "Pin",
-      disabled: !canPinProjectGroup(group),
-      separatorBefore: sharedWith !== null,
-    });
-    if (canShare) items.push({ id: "share", label: "Share…", icon: "user-plus" });
+    const items: Array<ContextMenuItem> = [
+      { id: "pin", label: group.pinned ? "Unpin" : "Pin", disabled: !canPinProjectGroup(group) },
+    ];
     if (row.activityThreadCount > 0) {
       items.push({ id: "activity", label: `Activity (${row.activityThreadCount})` });
     }
@@ -164,13 +120,6 @@ function useBotContextMenu(
     const action = await api.contextMenu.show(items, { x: event.clientX, y: event.clientY });
     if (moveMenu.handle(action)) return;
     if (action === "pin") setProjectGroupPinned(group, !group.pinned);
-    if (action === "share") {
-      openShareBotDialog({
-        environmentId: row.environmentId,
-        projectId: row.projectId,
-        name: row.name,
-      });
-    }
     if (action === "activity") {
       onNavigate?.();
       void router.navigate({
@@ -183,26 +132,17 @@ function useBotContextMenu(
 
 const botKey = (row: BotRow) => sidebarBotKey(row.environmentId, row.projectId);
 
-/** Bots and group chats, in the viewer's own sections first, then the rest by activity. */
+/** Bots, in the viewer's own sections first, then the rest by activity. */
 export function BotListPanel({ onNavigate }: { readonly onNavigate?: () => void }) {
   const botRows = useBotRows();
   const { pinned, unpinned } = splitPinnedBots(botRows);
-  const { environments } = useEnvironments();
-  const rooms = useOpenRooms(environments.map((environment) => environment.environmentId));
   const { layout, loaded: layoutLoaded, update } = useSidebarLayout();
   const [editingSectionId, setEditingSectionId] = useState<SidebarSectionId | null>(null);
   const sectionsApi: SidebarSectionsApi = { layout, update, editingSectionId, setEditingSectionId };
-  const organized = organizeSidebar<SidebarEntry>(layout, [
-    ...botRows.map((row) => ({ kind: "bot" as const, sidebarKey: botKey(row), row })),
-    ...rooms
-      .toSorted((a, b) => roomLastActivity(b.room).localeCompare(roomLastActivity(a.room)))
-      .map(({ environmentId, room }) => ({
-        kind: "room" as const,
-        sidebarKey: sidebarRoomKey(environmentId, room.id),
-        environmentId,
-        room,
-      })),
-  ]);
+  const organized = organizeSidebar<SidebarEntry>(
+    layout,
+    botRows.map((row) => ({ sidebarKey: botKey(row), row })),
+  );
   const placedKeys = new Set(
     organized.sections.flatMap((entry) => entry.items.map((item) => item.sidebarKey)),
   );
@@ -213,18 +153,14 @@ export function BotListPanel({ onNavigate }: { readonly onNavigate?: () => void 
       [
         ...pinned,
         ...organized.sections.flatMap((entry) =>
-          entry.section.collapsed
-            ? []
-            : entry.items.flatMap((item) => (item.kind === "bot" ? [item.row] : [])),
+          entry.section.collapsed ? [] : entry.items.map((item) => item.row),
         ),
         ...unsortedBots,
       ].map((row) => [row.key, row]),
     ).values(),
   ];
   const showBotContextMenu = useBotContextMenu(onNavigate, sectionsApi);
-  const memberOnly = useIsMemberOnly();
   const activeKey = useActiveBotKey();
-  const activeRoomId = useParams({ strict: false, select: (params) => params.roomId });
   const machineKindById = useEnvironmentMachines();
   const openBot = useOpenBot();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
@@ -302,19 +238,9 @@ export function BotListPanel({ onNavigate }: { readonly onNavigate?: () => void 
     },
     onContextMenu: (row: BotRow, event: MouseEvent) => void showBotContextMenu(row, event),
   };
-  const renderEntry = (item: SidebarEntry, sectionId: SidebarSectionId | null) =>
-    item.kind === "bot" ? (
-      <DraggableBotRow key={item.sidebarKey} row={item.row} sectionId={sectionId} {...rowProps} />
-    ) : (
-      <DraggableRoomRow
-        key={item.sidebarKey}
-        environmentId={item.environmentId}
-        room={item.room}
-        active={item.room.id === activeRoomId}
-        sectionId={sectionId}
-        {...(onNavigate ? { onNavigate } : {})}
-      />
-    );
+  const renderEntry = (item: SidebarEntry, sectionId: SidebarSectionId | null) => (
+    <DraggableBotRow key={item.sidebarKey} row={item.row} sectionId={sectionId} {...rowProps} />
+  );
 
   return (
     <SidebarSectionsContext value={sectionsApi}>
@@ -322,14 +248,8 @@ export function BotListPanel({ onNavigate }: { readonly onNavigate?: () => void 
         <div className="flex flex-col">
           {botRows.length === 0 ? (
             <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-sidebar-muted-foreground">
-              {memberOnly ? (
-                <span>No bots are shared with you yet</span>
-              ) : (
-                <>
-                  <span>No bots yet</span>
-                  <AddBotButton />
-                </>
-              )}
+              <span>No bots yet</span>
+              <AddBotButton />
             </div>
           ) : pinned.length > 0 ? (
             <BotList
@@ -356,13 +276,10 @@ export function BotListPanel({ onNavigate }: { readonly onNavigate?: () => void 
             <>
               {organized.sections.length > 0 ? <UnsortedHeader label="Bots" /> : null}
               <ul aria-label="Bots" className="flex flex-col gap-px">
-                {unsortedBots.map((row) =>
-                  renderEntry({ kind: "bot", sidebarKey: botKey(row), row }, null),
-                )}
+                {unsortedBots.map((row) => renderEntry({ sidebarKey: botKey(row), row }, null))}
               </ul>
             </>
           ) : null}
-          <RoomSidebarSection placedKeys={placedKeys} {...(onNavigate ? { onNavigate } : {})} />
           {layoutLoaded ? <NewSectionButton /> : null}
         </div>
       </SidebarDnd>
@@ -414,7 +331,6 @@ function AddBotButton() {
 
 export default function BotSidebar() {
   const { isMobile, setOpenMobile } = useSidebar();
-  const memberOnly = useIsMemberOnly();
   return (
     <>
       <SidebarChromeHeader
@@ -424,11 +340,9 @@ export default function BotSidebar() {
             <SidebarHeaderRoundButton label="Search" onClick={() => openCommandPalette()}>
               <SearchIcon />
             </SidebarHeaderRoundButton>
-            {memberOnly ? null : (
-              <SidebarHeaderRoundButton label="Add bot" onClick={openCreateBotDialog}>
-                <PlusIcon />
-              </SidebarHeaderRoundButton>
-            )}
+            <SidebarHeaderRoundButton label="Add bot" onClick={openCreateBotDialog}>
+              <PlusIcon />
+            </SidebarHeaderRoundButton>
           </>
         }
       />

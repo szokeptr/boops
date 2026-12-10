@@ -1475,8 +1475,6 @@ describe("EnvironmentSupervisor", () => {
         createEnvironmentLinkChallenge: unused,
         linkEnvironment: unused,
         unlinkEnvironment: unused,
-        acceptEnvironmentInvite: unused,
-        declineEnvironmentInvite: unused,
         getManagedTunnelLimit: unused,
         getEnvironmentStatus: unused,
         connectEnvironment: Effect.fn("TestConnectionHttp.connectEnvironment")(function* () {

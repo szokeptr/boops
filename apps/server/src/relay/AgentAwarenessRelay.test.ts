@@ -3,7 +3,6 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
   botHeartbeatThreadId,
   EnvironmentId,
-  EnvironmentMemberId,
   EventId,
   MessageId,
   NotificationDeviceId,
@@ -297,16 +296,10 @@ const makeTestRelay = Effect.fnUntraced(function* (
     },
     { preconnect: () => {} },
   );
-  const deviceKeyAudiences: Array<EnvironmentMemberId | undefined> = [];
   const deviceKeys = NotificationDeviceKeys.NotificationDeviceKeys.of({
     register: unused,
     remove: unused,
-    removeMember: unused,
-    listForAudience: (memberId) =>
-      Effect.sync(() => {
-        deviceKeyAudiences.push(memberId);
-        return options.deviceKeys ?? [];
-      }),
+    list: () => Effect.succeed(options.deviceKeys ?? []),
   });
   const project = {
     mainThreadId: THREAD_ID,
@@ -352,7 +345,6 @@ const makeTestRelay = Effect.fnUntraced(function* (
     shellReads,
     publications,
     catchUp,
-    deviceKeyAudiences,
   };
 });
 
@@ -423,29 +415,21 @@ describe("AgentAwarenessRelay", () => {
 
   it.effect("a bot conversation's reply arrives as a message sealed to each phone", () =>
     Effect.gen(function* () {
-      const anna = EnvironmentMemberId.make("member-anna");
       const phones = [makeDeviceKey(), makeDeviceKey()];
       const deviceIds = [
         NotificationDeviceId.make("phone-1"),
         NotificationDeviceId.make("phone-2"),
       ];
-      const { relay, currentShell, publications, deviceKeyAudiences } = yield* makeTestRelay({
+      const { relay, currentShell, publications } = yield* makeTestRelay({
         project: { title: "Pip", mainThreadId: THREAD_ID },
         deviceKeys: phones.map((phone, index) => ({
           deviceId: deviceIds[index]!,
           publicKey: NotificationDevicePublicKey.make(phone.publicKey),
         })),
       });
-      const linkOrigin = {
-        sessionId: `member:${anna}`,
-        label: "Anna",
-        access: "full-access" as const,
-        memberId: anna,
-      };
       const reply = (id: string, text: string) =>
         shell({
           status: "completed",
-          linkOrigin,
           latestVisibleMessage: {
             id: MessageId.make(id),
             role: "assistant",
@@ -470,7 +454,7 @@ describe("AgentAwarenessRelay", () => {
           }).text;
         });
 
-      yield* Ref.set(currentShell, shell({ linkOrigin }));
+      yield* Ref.set(currentShell, shell());
       yield* relay.publishThread(THREAD_ID);
       assert.isUndefined(publications[0]?.state?.message, "only replies speak as the bot");
       yield* completeWith(reply("message:1", "**Done.**\n\nThe report is ready."));
@@ -480,7 +464,6 @@ describe("AgentAwarenessRelay", () => {
         { senderId: PROJECT_ID, senderName: "Pip", previews: undefined },
       );
       assert.deepEqual(opened(1), ["Done. The report is ready.", "Done. The report is ready."]);
-      assert.deepEqual(deviceKeyAudiences, [anna]);
 
       // Fresh ciphertext must not count as a change, but a new reply does.
       yield* relay.publishThread(THREAD_ID);
@@ -493,7 +476,6 @@ describe("AgentAwarenessRelay", () => {
       yield* completeWith(
         shell({
           status: "completed",
-          linkOrigin,
           latestVisibleMessage: { ...REPLY, role: "user", text: "Thanks" },
         }),
       );
