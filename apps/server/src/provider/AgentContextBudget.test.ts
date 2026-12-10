@@ -13,7 +13,6 @@ import { Bots } from "../bots/Bots.ts";
 import { Rooms } from "../rooms/Rooms.ts";
 import { ServerSecretStore } from "../auth/ServerSecretStore.ts";
 import { ServerConfig } from "../config.ts";
-import { DeviceService } from "../device/DeviceService.ts";
 import { ServerEnvironment } from "../environment/ServerEnvironment.ts";
 import { GitWorkflowService } from "../git/GitWorkflowService.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
@@ -57,7 +56,6 @@ const toolHandlerServices = Layer.mergeAll(
   Layer.mock(BotCalls)({}),
   Layer.mock(Rooms)({}),
   Layer.mock(Bots)({}),
-  Layer.mock(DeviceService)({}),
   Layer.mock(DocumentText)({}),
   Layer.mock(EnvironmentThemeService)({}),
   Layer.mock(GitVcsDriver)({}),
@@ -112,7 +110,7 @@ const codexAdditionalContext = () =>
   Object.values(
     buildCodexAdditionalContext(
       { model: "gpt-6.1-sol", modelName: "GPT-6.1 Sol", reasoningEffort: "high" },
-      { browser: true, device: true },
+      true,
     ),
   )
     .map((entry) => entry.value)

@@ -668,7 +668,7 @@ describe("CursorAdapterV2", () => {
       const instanceId = ProviderInstanceId.make("cursor");
       const threadId = ThreadId.make("cursor-device-thread");
       const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
-      const setDeviceAccess = (device: boolean) =>
+      const setMcpSession = () =>
         mcpSessions.set({
           environmentId: EnvironmentId.make("cursor-device-environment"),
           threadId,
@@ -677,7 +677,6 @@ describe("CursorAdapterV2", () => {
           endpoint: "http://127.0.0.1:43123/mcp",
           authorizationHeader: "Bearer synthetic-cursor-token",
           browserToolsAvailable: true,
-          capabilities: new Set(device ? ["device"] : []),
         });
       const modelSelection = { instanceId, model: "composer-2.5" };
       const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
@@ -782,28 +781,14 @@ describe("CursorAdapterV2", () => {
           Stream.filter((event) => event.type === "turn.terminal"),
           Stream.runHead,
         );
-        const sent = sentMessages.at(-1)!;
-        return {
-          orchestration: sent.includes("## Boops bot"),
-          devices: sent.includes("## Boops devices"),
-        };
+        return sentMessages.at(-1)!.includes("## Boops bot");
       });
-      const told = (orchestration: boolean, devices: boolean) => ({ orchestration, devices });
 
-      yield* setDeviceAccess(true);
-      assert.deepEqual(yield* send(), told(false, true));
-      assert.deepEqual(yield* send(), told(false, false));
+      yield* setMcpSession();
+      assert.isFalse(yield* send());
       yield* send(true);
-      assert.deepEqual(
-        yield* send(),
-        told(true, true),
-        "compaction drops what the conversation was told",
-      );
-      yield* setDeviceAccess(false);
-      assert.deepEqual(yield* send(), told(false, false));
-      yield* setDeviceAccess(true);
-      assert.deepEqual(yield* send(), told(false, true), "device access turned on later");
-      assert.deepEqual(yield* send(), told(false, false));
+      assert.isTrue(yield* send(), "compaction drops what the conversation was told");
+      assert.isFalse(yield* send());
     }).pipe(
       Effect.scoped,
       Effect.provide(

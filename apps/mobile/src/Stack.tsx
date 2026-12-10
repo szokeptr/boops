@@ -40,7 +40,6 @@ import {
 } from "./features/keyboard/HardwareKeyboardCommandProvider";
 import { ThreadTerminalRouteScreen } from "./features/terminal/ThreadTerminalRouteScreen";
 import { BotCallScreen } from "./features/bot-call/BotCallScreen";
-import { DevicePreviewRouteScreen } from "./features/devices/DevicePreviewRouteScreen";
 import { BrowserPreviewRouteScreen } from "./features/browser/BrowserPreviewRouteScreen";
 import { ThreadAgentsSheet } from "./features/threads/ThreadAgentsSheet";
 import { ThreadBackgroundWorkSheet } from "./features/threads/ThreadBackgroundWorkSheet";
@@ -678,17 +677,6 @@ const RootStackConfig = createWorkspaceStackNavigator({
       options: {
         ...THREAD_HEADER_OPTIONS,
         presentation: "fullScreenModal",
-      },
-    }),
-    ThreadDevicePreview: createNativeStackScreen({
-      screen: DevicePreviewRouteScreen,
-      linking: `${THREAD_LINKING_PREFIX}/devices`,
-      options: {
-        presentation: "fullScreenModal",
-        headerShown: false,
-        gestureEnabled: false,
-        autoHideHomeIndicator: true,
-        navigationBarHidden: true,
       },
     }),
     // One app-wide call, so the route has no params; it shows whichever call is on.
