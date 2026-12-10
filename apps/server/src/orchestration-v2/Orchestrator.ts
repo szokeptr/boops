@@ -3627,6 +3627,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
     }
     if (command.type === "thread.settle") {
+      const project = yield* projects.get(thread.projectId).pipe(mapDispatchError(command));
+      if (Option.isSome(project) && project.value.mainThreadId != null) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: `Thread ${command.threadId} belongs to a bot, and bot threads do not settle.`,
+        });
+      }
       const projection = yield* loadProjectionForCommand(command, ["runs", "runtimeRequests"]);
       const queuedMessages = yield* projectionStore
         .getMessagesById(

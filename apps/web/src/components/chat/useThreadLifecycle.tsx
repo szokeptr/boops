@@ -108,6 +108,8 @@ interface ThreadLifecycleInput {
   readonly pendingBackgroundTasks: Parameters<typeof backgroundWorkNowItem>[0]["tasks"];
   /** A bot's helpers report back in the conversation and live in its Activity view. */
   readonly hideBackgroundWork?: boolean;
+  /** Bot threads never settle; only Un-settle stays, for one settled before. */
+  readonly isBotThread?: boolean;
   readonly turnItems: Parameters<typeof backgroundWorkNowItem>[0]["turnItems"];
   readonly activePendingApproval: PendingThreadRequests["activePendingApproval"];
   readonly activePendingUserInput: PendingThreadRequests["activePendingUserInput"];
@@ -660,6 +662,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         void handleUnsettleActiveThread();
         return;
       }
+      if (input.isBotThread) return;
       if (settleAndAdvance(activeThreadRef)) return;
       void settleThread(activeThreadRef).then(toastThreadActionFailure("Failed to settle thread"));
     },
