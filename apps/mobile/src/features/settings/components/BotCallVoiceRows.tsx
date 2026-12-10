@@ -10,7 +10,7 @@ import {
   BOT_CALL_LANGUAGES,
   BOT_CALL_VOICES,
   type BotCallSettings,
-  defaultBotCallVoice,
+  DEFAULT_BOT_CALL_VOICE,
 } from "@t3tools/contracts";
 
 import { Menu } from "../../../components/ui/Menu";
@@ -21,13 +21,11 @@ const MATCH_USER = "match-user";
 
 /** Voice and language for a bot's calls, picked from native menus. Each change keeps the other. */
 export function BotCallVoiceRows(props: {
-  readonly projectId: string;
   readonly settings: BotCallSettings | null;
   readonly disabled: boolean;
   readonly onChange: (settings: BotCallSettings | null) => void;
 }) {
-  const defaultVoice = defaultBotCallVoice(props.projectId);
-  const voice = props.settings?.voice ?? defaultVoice;
+  const voice = props.settings?.voice ?? DEFAULT_BOT_CALL_VOICE;
   const language = props.settings?.language ?? null;
   const change = (patch: Partial<BotCallSettings>) =>
     props.onChange(changeBotCallSettings(props.settings, patch));
@@ -35,7 +33,7 @@ export function BotCallVoiceRows(props: {
   const voiceActions: MenuAction[] = [
     {
       id: DEFAULT_VOICE,
-      title: `Default (${botCallVoiceName(defaultVoice)})`,
+      title: `Default (${botCallVoiceName(DEFAULT_BOT_CALL_VOICE)})`,
       state: props.settings?.voice === undefined ? "on" : "off",
     },
     ...BOT_CALL_VOICE_GROUPS.map((group): MenuAction => ({

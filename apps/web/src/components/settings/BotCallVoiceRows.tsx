@@ -11,7 +11,7 @@ import {
   type BotCallLanguage,
   type BotCallSettings,
   type BotCallVoice,
-  defaultBotCallVoice,
+  DEFAULT_BOT_CALL_VOICE,
 } from "@t3tools/contracts";
 
 import {
@@ -34,12 +34,11 @@ const isLanguage = (value: unknown): value is BotCallLanguage =>
 
 /** Voice and language for a bot's calls. Each change keeps the other setting. */
 export function BotCallVoiceRows(props: {
-  readonly projectId: string;
   readonly settings: BotCallSettings | null;
   readonly disabled: boolean;
   readonly onChange: (settings: BotCallSettings | null) => void;
 }) {
-  const voice = props.settings?.voice ?? defaultBotCallVoice(props.projectId);
+  const voice = props.settings?.voice ?? DEFAULT_BOT_CALL_VOICE;
   const language = props.settings?.language ?? null;
   const change = (patch: Partial<BotCallSettings>) =>
     props.onChange(changeBotCallSettings(props.settings, patch));
