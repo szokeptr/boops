@@ -135,6 +135,19 @@ const TellMainConversationTool = Tool.make("tell_main_conversation", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.OpenWorld, false);
 
+const TellUserTool = Tool.make("tell_user", {
+  description:
+    "In a turn another bot's message started, show the user the reply you write next and notify them. Without it, that turn is background: your reply stays in your talk with that bot. Call it only when the user must decide or act, or is waiting for this answer; never to say what you pass between bots.",
+  success: Schema.Struct({ toldUser: Schema.Boolean }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies,
+})
+  .annotate(Tool.Title, "Tell the user")
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false);
+
 const ReactToMessageTool = Tool.make("react_to_message", {
   description:
     "React with an emoji to the latest message in this conversation, as a tapback. When the message needs no words, the reaction is your whole answer: end your turn without any text. Calling again replaces your reaction.",
@@ -196,6 +209,7 @@ export const BotToolkit = Toolkit.make(
   MessageBotTool,
   ReportToParentTool,
   TellMainConversationTool,
+  TellUserTool,
   EndCallTool,
   ReactToMessageTool,
   ListGroupChatsTool,

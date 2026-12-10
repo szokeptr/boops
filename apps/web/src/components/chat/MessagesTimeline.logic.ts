@@ -55,6 +55,7 @@ import {
 import {
   idleCompactionOf,
   isCompactionCommandMessage,
+  isTellUserToolName,
   type MessageId,
   type OrchestrationV2IdleCompaction,
   type WorktreeSetupSnapshot,
@@ -2257,6 +2258,7 @@ export function deriveMessagesTimelineRows(input: {
     return directMessageRows(
       insertAnsweredQuestions(nextRows, timelineEntries),
       sentBotMessages(timelineEntries, input.botParentProjectId),
+      toldUserRunIds(timelineEntries),
       {
         typing: input.isWorking && !input.pendingApprovalRequestIds?.size,
         startedAt: input.activeTurnStartedAt ?? null,
@@ -2313,15 +2315,33 @@ function sentBotMessages(
   });
 }
 
+/** Turns in which the bot called `tell_user`, so its reply there is for the user. */
+function toldUserRunIds(entries: ReadonlyArray<TimelineEntry>): ReadonlySet<string> {
+  const runIds = new Set<string>();
+  for (const entry of entries) {
+    const item = entry.kind === "work" ? entry.entry.projectedItem?.item : undefined;
+    if (
+      item?.type === "dynamic_tool" &&
+      item.status === "completed" &&
+      item.runId !== null &&
+      isTellUserToolName(item.toolName)
+    ) {
+      runIds.add(item.runId);
+    }
+  }
+  return runIds;
+}
+
 /**
- * Talk with the bot's parent or child bot folds into one exchange row where it starts: a message
- * from that bot, and this bot's messages to it. The bot answers other bots only through tools, so
- * its own text is always for the user: it stays visible and ends the exchange, as does any user
- * message.
+ * Talk with another bot folds into one exchange row where it starts: a message from that bot,
+ * this bot's messages to it, and what this bot wrote in the turn that message started, which is
+ * background unless it called `tell_user`. Its other text is for the user: it stays visible and
+ * ends the exchange, as does any user message.
  */
 function foldBotExchanges(
   rows: ReadonlyArray<MessagesTimelineRow>,
   sent: ReadonlyArray<SentBotMessage>,
+  toldUser: ReadonlySet<string>,
 ): MessagesTimelineRow[] {
   type Exchange = Extract<MessagesTimelineRow, { kind: "bot-exchange" }>;
   type Peer = Exchange["peers"][number];
@@ -2331,6 +2351,7 @@ function foldBotExchanges(
     units.splice(at < 0 ? units.length : at, 0, message);
   }
   const result: MessagesTimelineRow[] = [];
+  const backgroundRuns = new Set<string>();
   let openIndex: number | null = null;
   const add = (unit: BotExchangeEntry, peer: Peer | null, id: string, createdAt: string) => {
     const open = openIndex === null ? null : (result[openIndex] as Exchange);
@@ -2363,6 +2384,17 @@ function foldBotExchanges(
       add(unit, { name: null, projectId: unit.to }, `bot-exchange:${unit.id}`, unit.createdAt);
     } else if (unit.kind !== "message") {
       result.push(unit);
+    } else if (
+      unit.message.role === "assistant" &&
+      unit.message.runId !== null &&
+      backgroundRuns.has(unit.message.runId)
+    ) {
+      add(
+        { kind: "message", message: unit.message },
+        null,
+        `bot-exchange:${unit.id}`,
+        unit.createdAt,
+      );
     } else {
       const bot =
         unit.message.role === "user" ? resolveUserMessagePresentation(unit.message).bot : undefined;
@@ -2370,6 +2402,9 @@ function foldBotExchanges(
         openIndex = null;
         result.push(unit);
       } else {
+        if (unit.message.runId !== null && !toldUser.has(unit.message.runId)) {
+          backgroundRuns.add(unit.message.runId);
+        }
         add(
           { kind: "message", message: unit.message },
           { name: bot.name, projectId: bot.projectId },
@@ -2426,6 +2461,7 @@ const DIRECT_MESSAGE_EVENT_TYPES: ReadonlySet<string> = new Set([
 function directMessageRows(
   rows: ReadonlyArray<MessagesTimelineRow>,
   sent: ReadonlyArray<SentBotMessage>,
+  toldUser: ReadonlySet<string>,
   activity: { readonly typing: boolean; readonly startedAt: string | null },
   reactionsByMessageId: MessageReactionsById,
 ): MessagesTimelineRow[] {
@@ -2467,7 +2503,7 @@ function directMessageRows(
         : resolveUserMessagePresentation(row.message).attribution === null
           ? "user"
           : null;
-  const exchanged = foldBotExchanges(kept, sent);
+  const exchanged = foldBotExchanges(kept, sent, toldUser);
   const last = exchanged.at(-1);
   const replying = last?.kind === "message" && last.message.streaming === true;
   if (activity.typing && !replying) {

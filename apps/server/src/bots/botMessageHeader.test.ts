@@ -16,15 +16,17 @@ const context = (relation: "parent" | "child" | "peer" | "background", name = "W
 });
 
 describe("withBotMessageHeader", () => {
-  it("names the sender and the tool that answers it", () => {
+  it("names the sender and the tool that answers it, and keeps the turn from the user", () => {
+    const quiet =
+      ", or not at all if nothing needs saying. This turn is background: the user does not see what you write or get notified. Only if they must decide or act, or are waiting for this answer, call tell_user and write it to them; never tell them what you pass between bots.]";
     expect(withBotMessageHeader("How was the run?", context("parent"))).toBe(
-      "[From Wren, your parent bot. Answer with report_to_parent.]\n\nHow was the run?",
+      `[From Wren, your parent bot. Answer it with report_to_parent${quiet}\n\nHow was the run?`,
     );
     expect(withBotMessageHeader("Dana ran 14 km.", context("child"))).toBe(
-      "[From Wren, a bot you created. Answer with message_child_bot.]\n\nDana ran 14 km.",
+      `[From Wren, a bot you created. Answer it with message_child_bot${quiet}\n\nDana ran 14 km.`,
     );
     expect(withBotMessageHeader("Rent is paid.", context("peer"))).toBe(
-      "[From Wren, another bot. Answer with message_bot, projectId wren.]\n\nRent is paid.",
+      `[From Wren, another bot. Answer it with message_bot, projectId wren${quiet}\n\nRent is paid.`,
     );
     expect(
       withBotMessageHeader("The visa form is due Friday.", context("background", "Heartbeat")),

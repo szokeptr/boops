@@ -183,6 +183,14 @@ export class Bots extends Context.Service<
       readonly text: string;
     }) => Effect.Effect<BotMcpDelivery, BotFamilyError>;
     /**
+     * Marks the current turn in the bot's main conversation as for the user. A turn another bot
+     * started is otherwise background; the shell reads the call from the turn's items.
+     */
+    readonly tellUser: (input: {
+      readonly projectId: ProjectId;
+      readonly threadId: ThreadId;
+    }) => Effect.Effect<{ readonly toldUser: true }, BotFamilyError>;
+    /**
      * Sets the bot's reaction to the latest message the user or another bot sent into
      * `threadId`, one of its own threads; no emoji takes it back.
      */
@@ -658,6 +666,17 @@ const make = Effect.gen(function* () {
     });
   });
 
+  const tellUser: Bots["Service"]["tellUser"] = Effect.fn("Bots.tellUser")(function* (input) {
+    const bot = yield* requireBot(input.projectId);
+    if (bot.mainThreadId !== input.threadId) {
+      return yield* familyError(
+        "invalid",
+        "Only your main conversation talks to the user. From a background thread, use tell_main_conversation.",
+      );
+    }
+    return { toldUser: true } as const;
+  });
+
   const moveRoutinesOffConversations: Bots["Service"]["moveRoutinesOffConversations"] = Effect.fn(
     "Bots.moveRoutinesOffConversations",
   )(
@@ -792,6 +811,7 @@ const make = Effect.gen(function* () {
     messageBot,
     reportToParent,
     tellMainConversation,
+    tellUser,
     reactToLatestMessage,
     moveRoutinesOffConversations,
     archive,

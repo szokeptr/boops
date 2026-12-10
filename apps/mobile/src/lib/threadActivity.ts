@@ -59,7 +59,13 @@ import type {
   TurnItemId,
   OrchestrationV2RoutineLabel,
 } from "@t3tools/contracts";
-import { idleCompactionOf, isCompactionCommandMessage, RunId, ThreadId } from "@t3tools/contracts";
+import {
+  idleCompactionOf,
+  isCompactionCommandMessage,
+  isTellUserToolName,
+  RunId,
+  ThreadId,
+} from "@t3tools/contracts";
 import {
   classifyToolActivity,
   collectToolFilePaths,
@@ -1855,7 +1861,11 @@ export function deriveDirectMessageFeed(
         return [];
     }
   });
-  const folded = foldBotExchanges(kept, sentBotMessages(feed, parentProjectId));
+  const folded = foldBotExchanges(
+    kept,
+    sentBotMessages(feed, parentProjectId),
+    toldUserRunIds(feed),
+  );
   const last = folded.at(-1);
   const replying = last?.type === "message" && last.message.streaming;
   const userMessageOf = (entry: ThreadFeedEntry) =>
@@ -2103,14 +2113,36 @@ function botExchangeRow({ first, peers, entries }: OpenBotExchange): ThreadFeedB
   return row;
 }
 
+/** Turns in which the bot called `tell_user`, so its reply there is for the user. */
+function toldUserRunIds(feed: ReadonlyArray<ThreadFeedEntry>): ReadonlySet<string> {
+  const runIds = new Set<string>();
+  for (const entry of feed) {
+    if (entry.type !== "activity-group") continue;
+    for (const activity of entry.activities) {
+      const item = activity.projectedItem.item;
+      if (
+        item.type === "dynamic_tool" &&
+        item.status === "completed" &&
+        item.runId !== null &&
+        isTellUserToolName(item.toolName)
+      ) {
+        runIds.add(item.runId);
+      }
+    }
+  }
+  return runIds;
+}
+
 /**
- * Talk with the bot's parent or child bot folds into one exchange where it starts: a message from
- * that bot, and this bot's messages to it. The bot answers other bots only through tools, so its
- * own text is always for the user: it stays visible and ends the exchange, as does any user message.
+ * Talk with another bot folds into one exchange where it starts: a message from that bot, this
+ * bot's messages to it, and what this bot wrote in the turn that message started, which is
+ * background unless it called `tell_user`. Its other text is for the user: it stays visible and
+ * ends the exchange, as does any user message.
  */
 function foldBotExchanges(
   feed: ReadonlyArray<ThreadFeedEntry>,
   sent: ReadonlyArray<ThreadFeedSentBotMessage>,
+  toldUser: ReadonlySet<string>,
 ): ThreadFeedEntry[] {
   const units: Array<ThreadFeedEntry | ThreadFeedSentBotMessage> = [...feed];
   for (const message of sent) {
@@ -2118,6 +2150,7 @@ function foldBotExchanges(
     units.splice(at < 0 ? units.length : at, 0, message);
   }
   const result: Array<ThreadFeedEntry | OpenBotExchange> = [];
+  const backgroundRuns = new Set<string>();
   let open: OpenBotExchange | null = null;
   const add = (
     first: OpenBotExchange["first"],
@@ -2145,6 +2178,12 @@ function foldBotExchanges(
       add(unit, unit, { name: null, projectId: unit.to });
     } else if (unit.type !== "message") {
       result.push(unit);
+    } else if (
+      unit.message.role === "assistant" &&
+      unit.message.runId !== null &&
+      backgroundRuns.has(unit.message.runId)
+    ) {
+      add(unit, { kind: "message", message: unit.message }, null);
     } else {
       const bot =
         unit.message.role === "user" ? resolveUserMessagePresentation(unit.message).bot : undefined;
@@ -2152,6 +2191,9 @@ function foldBotExchanges(
         open = null;
         result.push(unit);
       } else {
+        if (unit.message.runId !== null && !toldUser.has(unit.message.runId)) {
+          backgroundRuns.add(unit.message.runId);
+        }
         add(
           unit,
           { kind: "message", message: unit.message },

@@ -324,6 +324,22 @@ export const BotMessageOrigin = Schema.Struct({
 export type BotMessageOrigin = typeof BotMessageOrigin.Type;
 
 /**
+ * A turn another bot's message starts is background work: what the receiving bot writes stays in
+ * that talk, out of the user's sight and notifications, unless it calls `tell_user`.
+ */
+export function isFromAnotherBot(message: {
+  readonly context?: { readonly bot?: Pick<BotMessageOrigin, "relation"> | undefined } | undefined;
+}): boolean {
+  const relation = message.context?.bot?.relation;
+  return relation !== undefined && relation !== "background";
+}
+
+/** `tell_user` under any provider's MCP prefix. The server's shell SQL matches the same suffix. */
+export function isTellUserToolName(toolName: string | null | undefined): boolean {
+  return toolName != null && /tell_user$/i.test(toolName);
+}
+
+/**
  * Marks a message a voice call put in a bot conversation: a request the bot's voice handed over,
  * or the call's transcript once it ended. Only the server sets it.
  */

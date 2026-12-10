@@ -149,6 +149,13 @@ const handlers = {
       });
     }).pipe(mapBotErrors),
   ),
+  tell_user: McpToolAccess.actsAsCaller(() =>
+    Effect.gen(function* () {
+      const thread = yield* callerThread;
+      const bots = yield* Bots.Bots;
+      return yield* bots.tellUser({ projectId: thread.projectId, threadId: thread.id });
+    }).pipe(mapBotErrors),
+  ),
   react_to_message: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
       const thread = yield* callerThread;

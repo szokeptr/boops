@@ -35,7 +35,10 @@ import * as McpSchema from "effect/ai/McpSchema";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 
 import { taskPrompt } from "../../apps/server/src/mcp/delegatedTaskModes.ts";
-import { withHelperTaskHeader } from "../../apps/server/src/bots/botMessageHeader.ts";
+import {
+  withBotMessageHeader,
+  withHelperTaskHeader,
+} from "../../apps/server/src/bots/botMessageHeader.ts";
 import * as McpInvocationContext from "../../apps/server/src/mcp/McpInvocationContext.ts";
 import { advertisedJsonSchema } from "../../apps/server/src/mcp/advertisedJsonSchema.ts";
 import * as Contracts from "@t3tools/contracts";
@@ -329,6 +332,14 @@ export const McpToolUseCase = Schema.Struct({
   routine: Schema.optional(Schema.Literals(["heartbeat", "check-in"])),
   /** The prompt is a group chat turn nobody @mentioned the bot in, built as the room builds it. */
   groupChat: Schema.optional(Schema.Literals(["unasked-small-talk", "unasked-follow-up"])),
+  /** The prompt is another bot's message, with the routing line Boops adds. Leave `prompt` empty. */
+  botMessage: Schema.optional(
+    Schema.Struct({
+      from: Schema.String,
+      relation: Schema.Literals(["parent", "child", "peer"]),
+      text: Schema.String,
+    }),
+  ),
   /** Records for the context chips `prompt` links, projected as T3 sends them. */
   promptContext: Schema.optional(Schema.Struct({ records: Schema.Array(ComposerContextRecord) })),
   expect: McpToolUseExpect,
@@ -389,12 +400,24 @@ const GROUP_CHAT_PROMPTS = {
 } as const;
 
 /** The user message a case sends. */
-export const casePrompt = (testCase: Pick<McpToolUseCase, "prompt" | "routine" | "groupChat">) =>
+export const casePrompt = (
+  testCase: Pick<McpToolUseCase, "prompt" | "routine" | "groupChat" | "botMessage">,
+) =>
   testCase.routine !== undefined
     ? ROUTINE_PROMPTS[testCase.routine]
     : testCase.groupChat !== undefined
       ? GROUP_CHAT_PROMPTS[testCase.groupChat]
-      : testCase.prompt;
+      : testCase.botMessage !== undefined
+        ? withBotMessageHeader(testCase.botMessage.text, {
+            version: 1,
+            records: [],
+            bot: {
+              projectId: Contracts.ProjectId.make(testCase.botMessage.from.toLowerCase()),
+              name: testCase.botMessage.from,
+              relation: testCase.botMessage.relation,
+            },
+          })
+        : testCase.prompt;
 const AnyBlock = Schema.StructWithRest(
   Schema.Struct({ type: Schema.String, text: Schema.optional(Schema.String) }),
   Rest,
