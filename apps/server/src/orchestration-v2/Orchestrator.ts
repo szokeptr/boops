@@ -3635,8 +3635,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           cause: `Thread ${command.threadId} belongs to a bot, and bot threads do not settle.`,
         });
       }
-    }
-    if (command.type === "thread.settle") {
       const projection = yield* loadProjectionForCommand(command, ["runs", "runtimeRequests"]);
       const queuedMessages = yield* projectionStore
         .getMessagesById(
