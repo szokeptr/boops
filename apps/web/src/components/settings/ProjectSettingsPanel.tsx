@@ -501,7 +501,6 @@ function ProjectDetail({
             }
           />
           <BotCallVoiceRows
-            projectId={representative.id}
             settings={representative.callSettings ?? null}
             disabled={!canEditGroup}
             onChange={(callSettings) =>

@@ -521,7 +521,6 @@ function ProjectOverviewContent(props: {
         ) : null}
         {canOrganize ? (
           <BotCallVoiceRows
-            projectId={representative.id}
             settings={representative.callSettings ?? null}
             disabled={isOrganizing || offline}
             onChange={(callSettings) => void organize({ callSettings })}

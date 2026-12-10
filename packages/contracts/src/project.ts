@@ -208,7 +208,7 @@ export type ProjectAvatar = typeof ProjectAvatar.Type;
 
 const isProjectAvatar = Schema.is(ProjectAvatar);
 
-/** GPT-Live's voices. A bot without one saved gets one picked from its id. */
+/** GPT-Live's voices. A bot without one saved speaks in `DEFAULT_BOT_CALL_VOICE`. */
 export const BOT_CALL_VOICES = [
   "marin",
   "cedar",
@@ -244,13 +244,8 @@ export const BOT_CALL_VOICES = [
 ] as const;
 export type BotCallVoice = (typeof BOT_CALL_VOICES)[number];
 
-/** The voice a bot without a chosen one speaks in: one of the multilingual originals, from its id. */
-export function defaultBotCallVoice(projectId: string): BotCallVoice {
-  const originals = BOT_CALL_VOICES.slice(0, 10);
-  let hash = 0;
-  for (const char of projectId) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-  return originals[hash % originals.length]!;
-}
+/** OpenAI's Live default, and its best-sounding voice. */
+export const DEFAULT_BOT_CALL_VOICE: BotCallVoice = "marin";
 
 /** Languages a bot can be held to on calls. Without one it speaks the user's language. */
 export const BOT_CALL_LANGUAGES = [

@@ -1,7 +1,7 @@
 import {
   type BotCallEndInput,
   type BotCallLanguage,
-  defaultBotCallVoice,
+  DEFAULT_BOT_CALL_VOICE,
   BotCallError,
   type BotCallStartInput,
   type BotCallStartResult,
@@ -246,7 +246,7 @@ const make = Effect.gen(function* () {
         working: thread.activeRunId !== null,
         language,
       }),
-      voice: bot.callSettings?.voice ?? defaultBotCallVoice(bot.id),
+      voice: bot.callSettings?.voice ?? DEFAULT_BOT_CALL_VOICE,
       language,
       recent,
       transport,
