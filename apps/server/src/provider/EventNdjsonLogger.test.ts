@@ -508,7 +508,6 @@ it.layer(NodeServices.layer)("EventNdjsonLogger", (it) => {
           bytes: 6,
         },
       ];
-      const attributed: Array<PendingRecord> = [];
       let writes = 0;
 
       const result = yield* writeBatchedMessages(
@@ -528,10 +527,9 @@ it.layer(NodeServices.layer)("EventNdjsonLogger", (it) => {
         },
         records,
         5,
-        (written) => attributed.push(...written),
       ).pipe(Effect.result);
       assert.equal(result._tag, "Failure");
-      assert.deepEqual(attributed, [records[0]]);
+      assert.equal(writes, 2);
     }),
   );
 

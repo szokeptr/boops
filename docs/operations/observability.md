@@ -68,21 +68,6 @@ far in the future for the environment server's allowed window. It can point to
 a date or time problem on either device, but it can also result from a delayed
 request.
 
-#### Summarize the trace file
-
-`t3 trace summary` reads the trace file and its rotated backups directly, so it works while the
-server is stalled or stopped. It prints counts, rates, and latency percentiles per span name. Use
-it to measure background work or to compare two builds.
-
-```bash
-t3 trace summary --since 30m --limit 40
-```
-
-It reads `T3CODE_TRACE_FILE` if set, else `<home>/userdata/logs/server.trace.ndjson` for
-`--base-dir` or `T3CODE_HOME`, plus the `T3CODE_TRACE_MAX_FILES` rotated backups. For a dev run or
-a copied file, set `T3CODE_TRACE_FILE`. `--since 30m` keeps spans that ended in the last 30
-minutes. The rate is per minute between the first and last span end.
-
 ### Metrics
 
 Metrics are not written to a local file.
@@ -98,8 +83,7 @@ If OTLP is not configured, metrics still exist in-process, but you will not have
 `apps/server/src/observability/EventLoopMonitor.ts` samples the server's event loop every 30 s. When
 the loop stalled for more than 2 s since the previous sample, it records a root
 `server.eventLoop.stall` span with a warning. The span has trace level `Warn`, so it stays when
-`T3CODE_TRACE_MIN_LEVEL` is `Warn`. The warning shows in Settings > Diagnostics unless OTLP logs are
-on. The span time is when the sample ran, not when the stall happened.
+`T3CODE_TRACE_MIN_LEVEL` is `Warn`. It reaches OTLP logs when they are on. The span time is when the sample ran, not when the stall happened.
 
 The trace file rotates in well under an hour on a busy server, so each stall is also appended as one
 NDJSON line to `event-loop-stalls.ndjson`, next to the trace file. A line has `time` and the span

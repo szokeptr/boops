@@ -106,16 +106,10 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.serverDisableAcpRegistryProvider]: AuthProvidersManageScope,
   [WS_METHODS.serverLogoutAcpRegistry]: AuthProvidersManageScope,
   [WS_METHODS.serverDiscoverSourceControl]: AuthOrchestrationReadScope,
-  [WS_METHODS.serverGetTraceDiagnostics]: AuthDiagnosticsReadScope,
-  [WS_METHODS.serverGetProcessDiagnostics]: AuthDiagnosticsReadScope,
   // Thread load balancing reads host load, so it needs thread scope rather than diagnostics scope.
   [WS_METHODS.serverGetHostResources]: AuthOrchestrationReadScope,
-  [WS_METHODS.serverGetProcessResourceHistory]: AuthDiagnosticsReadScope,
-  [WS_METHODS.serverGetResourceTelemetryHistory]: AuthDiagnosticsReadScope,
-  [WS_METHODS.serverRetryResourceTelemetry]: AuthDiagnosticsReadScope,
   [WS_METHODS.serverGetUsageSummary]: AuthDiagnosticsReadScope,
   [WS_METHODS.serverRefreshUsageRates]: AuthDiagnosticsReadScope,
-  [WS_METHODS.serverSignalProcess]: AuthEnvironmentMaintainScope,
   [WS_METHODS.serverReportClientActivity]: AuthOrchestrationReadScope,
   [WS_METHODS.scheduledTasksSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.secretsAnswerRequest]: AuthOrchestrationOperateScope,
@@ -175,7 +169,6 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.subscribeVcsStatus]: AuthOrchestrationReadScope,
   [WS_METHODS.subscribeWorktreeSetup]: AuthOrchestrationReadScope,
   [WS_METHODS.worktreeSetupCancel]: AuthOrchestrationOperateScope,
-  [WS_METHODS.subscribeResourceTelemetry]: AuthDiagnosticsReadScope,
   [WS_METHODS.vcsRefreshStatus]: AuthOrchestrationReadScope,
   [WS_METHODS.gitResolvePullRequest]: AuthOrchestrationReadScope,
   [WS_METHODS.vcsListRefs]: AuthOrchestrationReadScope,
@@ -401,15 +394,9 @@ const MEMBER_RPC_POLICY = {
   [WS_METHODS.serverDisableAcpRegistryProvider]: "deny",
   [WS_METHODS.serverLogoutAcpRegistry]: "deny",
   [WS_METHODS.serverDiscoverSourceControl]: "deny",
-  [WS_METHODS.serverGetTraceDiagnostics]: "deny",
-  [WS_METHODS.serverGetProcessDiagnostics]: "deny",
   [WS_METHODS.serverGetHostResources]: "deny",
-  [WS_METHODS.serverGetProcessResourceHistory]: "deny",
-  [WS_METHODS.serverGetResourceTelemetryHistory]: "deny",
-  [WS_METHODS.serverRetryResourceTelemetry]: "deny",
   [WS_METHODS.serverGetUsageSummary]: "deny",
   [WS_METHODS.serverRefreshUsageRates]: "deny",
-  [WS_METHODS.serverSignalProcess]: "deny",
   [WS_METHODS.scheduledTasksSubscribe]: "deny",
   [WS_METHODS.secretsAnswerRequest]: "deny",
   [WS_METHODS.scheduledTasksListWebhookDeliveries]: "deny",
@@ -463,7 +450,6 @@ const MEMBER_RPC_POLICY = {
   [WS_METHODS.subscribeVcsStatus]: "deny",
   [WS_METHODS.subscribeWorktreeSetup]: "deny",
   [WS_METHODS.worktreeSetupCancel]: "deny",
-  [WS_METHODS.subscribeResourceTelemetry]: "deny",
   [WS_METHODS.vcsRefreshStatus]: "deny",
   [WS_METHODS.gitResolvePullRequest]: "deny",
   [WS_METHODS.vcsListRefs]: "deny",
@@ -546,9 +532,6 @@ const requiredScopesForRpcCall = (
   method: string,
   payload: unknown,
 ): ReadonlyArray<AuthEnvironmentScope> => {
-  if (method === WS_METHODS.serverRetryResourceTelemetry) {
-    return [AuthEnvironmentMaintainScope, AuthDiagnosticsReadScope];
-  }
   if (method === WS_METHODS.assetsCreateUrl) {
     const { resource } = decodeAssetCreateUrlInput(payload);
     return [
