@@ -12,16 +12,8 @@ import desktopConfig from "../vite.config.ts";
 it("keeps lazy Linux imports and worker bundles from executing desktop startup twice", async () => {
   const directory = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-desktop-bundle-"));
   try {
-    const workerEntries = [
-      "src/electron/WindowsForegroundFocusWorker.ts",
-      "src/snapShot/GlobalShiftShortcutWorker.ts",
-      "src/snapShot/RegionSnapShotWorker.ts",
-      "src/snapShot/SnapShotAccessibilityWorker.ts",
-    ];
-    await Promise.all([
-      NodeFSP.mkdir(NodePath.join(directory, "src/electron"), { recursive: true }),
-      NodeFSP.mkdir(NodePath.join(directory, "src/snapShot"), { recursive: true }),
-    ]);
+    const workerEntries = ["src/electron/WindowsForegroundFocusWorker.ts"];
+    await NodeFSP.mkdir(NodePath.join(directory, "src/electron"), { recursive: true });
     await Promise.all([
       NodeFSP.writeFile(
         NodePath.join(directory, "src/main.ts"),
@@ -47,8 +39,11 @@ void import("./linux.ts").then(({ result }) => process.emit("ready", result));`,
     assert.ok(Array.isArray(desktopConfig.pack));
     const fixtureEntries = new Set(["src/main.ts", ...workerEntries]);
     for (const packConfig of desktopConfig.pack) {
-      if (!Array.isArray(packConfig.entry)) continue;
-      if (!packConfig.entry.some((entry) => fixtureEntries.has(entry))) continue;
+      const entries =
+        typeof packConfig.entry === "object" && packConfig.entry !== null
+          ? Object.values(packConfig.entry)
+          : [];
+      if (!entries.some((entry) => fixtureEntries.has(entry))) continue;
       await build({
         ...packConfig,
         config: false,
@@ -104,7 +99,7 @@ void import("./linux.ts").then(({ result }) => process.emit("ready", result));`,
     for (const entry of workerEntries) {
       load(NodePath.join(outputDirectory, entry.replace(/^src\//, "").replace(/\.ts$/, ".cjs")));
     }
-    assert.deepEqual(workers, [42, 42, 42, 42]);
+    assert.deepEqual(workers, [42]);
     assert.deepEqual(startups, [42]);
   } finally {
     await NodeFSP.rm(directory, { recursive: true, force: true });
