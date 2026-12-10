@@ -2,8 +2,7 @@
 
 Boops can run installed ACP commands or coding agents from the official
 [ACP Registry](https://agentclientprotocol.com/get-started/registry). Registry agents bring their
-own models, tools, and sign-in, while Boops provides projects, threads, checkpoints, and task
-delegation.
+own models, tools, and sign-in, while Boops provides projects, threads, and task delegation.
 
 Agents that Boops supports as their own providers, such as Codex, Claude, Cursor, Grok, OpenCode,
 Pi, and [Antigravity](./providers-antigravity.md), don't appear in the Registry list. Enable them in
@@ -125,12 +124,6 @@ reports but does not run or stop their terminals.
 Registry agents can schedule work and use Boops' MCP tools. Child-task presentation depends on what
 the agent exposes: ACP has no portable native subagent-lineage contract, so richer delegation views
 remain agent-specific.
-
-## Checkpoints
-
-Checkpoint rollback restores your files as usual. ACP agents cannot rewind their own conversation,
-so the next turn after a rollback starts a fresh agent session that no longer remembers the
-conversation from before the checkpoint.
 
 Registry instances are not used for Boops' app-owned text generation, such as thread titles, commit
 messages, branch names, or pull request descriptions. Configure a text-generation-capable provider

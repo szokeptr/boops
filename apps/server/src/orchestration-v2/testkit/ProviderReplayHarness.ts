@@ -374,7 +374,19 @@ export function layerWithRegistry<Error>(
     Layer.provide(layerServerConfig),
     Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );
-  const layerCheckpointStore = CheckpointStore.layer.pipe(
+  // Production never captures checkpoints; replays still exercise capture and rollback in git fixtures.
+  const layerCheckpointStore = Layer.effect(
+    CheckpointStore.CheckpointStore,
+    Effect.gen(function* () {
+      const store = yield* CheckpointStore.make;
+      const registry = yield* VcsDriverRegistry.VcsDriverRegistry;
+      return CheckpointStore.CheckpointStore.of({
+        ...store,
+        isGitRepository: (cwd) =>
+          registry.detect({ cwd, requestedKind: "git" }).pipe(Effect.map((repo) => repo !== null)),
+      });
+    }),
+  ).pipe(
     Layer.provide(layerVcsDriverRegistry),
     Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );
