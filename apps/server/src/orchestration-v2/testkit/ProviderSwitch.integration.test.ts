@@ -62,11 +62,7 @@ import * as ProjectionReplay from "./ProjectionReplay.ts";
 import * as ProjectionStore from "../ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
-import {
-  CLAUDE_MODEL_SELECTION,
-  CODEX_MODEL_SELECTION,
-  GROK_MODEL_SELECTION,
-} from "./fixtures/shared.ts";
+import { CLAUDE_MODEL_SELECTION, CODEX_MODEL_SELECTION } from "./fixtures/shared.ts";
 import * as ProviderReplayHarness from "./ProviderReplayHarness.ts";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -77,7 +73,11 @@ const threadId = ThreadId.make("thread:provider-switch");
 const projectId = ProjectId.make("project:provider-switch");
 const CODEX_DRIVER = ProviderDriverKind.make("codex");
 const CLAUDE_DRIVER = ProviderDriverKind.make("claudeAgent");
-const GROK_DRIVER = ProviderDriverKind.make("acp");
+const ACP_DRIVER = ProviderDriverKind.make("acp");
+const ACP_MODEL_SELECTION = {
+  instanceId: ProviderInstanceId.make("acp"),
+  model: "default",
+} satisfies ModelSelection;
 
 interface CapturedTurn {
   readonly driver: ProviderDriverKind;
@@ -2070,7 +2070,7 @@ describe("orchestration v2 provider switching", () => {
     ),
   );
 
-  it.live("hands completed Grok steering context to earlier queued Codex and later Claude", () =>
+  it.live("hands completed ACP steering context to earlier queued Codex and later Claude", () =>
     Effect.scoped(
       Effect.gen(function* () {
         const cwd = yield* checkpointWorkspace("queued-steer-provider-switch");
@@ -2095,11 +2095,11 @@ describe("orchestration v2 provider switching", () => {
             capturedTurns,
           }),
           makeTestAdapter({
-            instanceId: GROK_MODEL_SELECTION.instanceId,
-            driver: GROK_DRIVER,
+            instanceId: ACP_MODEL_SELECTION.instanceId,
+            driver: ACP_DRIVER,
             capabilities: AcpProviderCapabilitiesV2,
-            modelSelection: GROK_MODEL_SELECTION,
-            responseByRunOrdinal: { 1: "Grok steered response" },
+            modelSelection: ACP_MODEL_SELECTION,
+            responseByRunOrdinal: { 1: "ACP steered response" },
             capturedTurns,
           }),
         ]);
@@ -2190,12 +2190,12 @@ describe("orchestration v2 provider switching", () => {
             Stream.runHead,
             Effect.forkScoped,
           );
-          yield* dispatch("grok-steer", GROK_MODEL_SELECTION, {
+          yield* dispatch("acp-steer", ACP_MODEL_SELECTION, {
             type: "steer_active",
             targetRunId: beforeSteer.runs[0]!.id,
           });
           const afterSteer = yield* orchestrator.getThreadProjection(queuedThreadId);
-          assert.deepEqual(afterSteer.thread.modelSelection, GROK_MODEL_SELECTION);
+          assert.deepEqual(afterSteer.thread.modelSelection, ACP_MODEL_SELECTION);
           const interruptedTurn = afterSteer.providerTurns.find(
             (turn) => turn.runAttemptId === beforeSteer.runs[0]?.activeAttemptId,
           )!;
@@ -2261,7 +2261,7 @@ describe("orchestration v2 provider switching", () => {
         assert.deepEqual(
           projection.runs.map((run) => [run.providerInstanceId, run.status]),
           [
-            [GROK_MODEL_SELECTION.instanceId, "completed"],
+            [ACP_MODEL_SELECTION.instanceId, "completed"],
             [CODEX_MODEL_SELECTION.instanceId, "completed"],
             [CLAUDE_MODEL_SELECTION.instanceId, "completed"],
           ],
@@ -2269,10 +2269,10 @@ describe("orchestration v2 provider switching", () => {
         const turns = yield* Ref.get(capturedTurns);
         assert.deepEqual(
           turns.map((turn) => turn.driver),
-          [CODEX_DRIVER, GROK_DRIVER, CODEX_DRIVER, CLAUDE_DRIVER],
+          [CODEX_DRIVER, ACP_DRIVER, CODEX_DRIVER, CLAUDE_DRIVER],
         );
-        assert.include(turns[2]?.text ?? "", "Grok steered response");
-        assert.include(turns[3]?.text ?? "", "Grok steered response");
+        assert.include(turns[2]?.text ?? "", "ACP steered response");
+        assert.include(turns[3]?.text ?? "", "ACP steered response");
         assert.include(turns[3]?.text ?? "", "Codex queued response");
         assert.deepEqual(
           projection.contextHandoffs.map((handoff) => handoff.targetRunId),
@@ -2973,12 +2973,12 @@ describe("orchestration v2 provider switching", () => {
               modelSelection,
               dispatchMode: { type: "queue_after_active" },
             });
-          const selectGrok = (attempt: string) =>
+          const selectAcp = (attempt: string) =>
             orchestrator.dispatch({
               type: "thread.model-selection.set",
               commandId: CommandId.make(`command:retained-session-background:select:${attempt}`),
               threadId,
-              modelSelection: GROK_MODEL_SELECTION,
+              modelSelection: ACP_MODEL_SELECTION,
             });
           yield* orchestrator.dispatch({
             type: "thread.create",
@@ -3013,7 +3013,7 @@ describe("orchestration v2 provider switching", () => {
           );
           assert.equal(codexSession?.status, "ready");
 
-          const refused = yield* selectGrok("busy").pipe(Effect.flip);
+          const refused = yield* selectAcp("busy").pipe(Effect.flip);
           assert.include(String(refused.cause), "still running background agents or commands");
           yield* worker.drain();
           const unchanged = yield* orchestrator.getThreadProjection(threadId);
@@ -3024,10 +3024,10 @@ describe("orchestration v2 provider switching", () => {
           );
 
           yield* Ref.set(codexBackgroundWork, false);
-          yield* selectGrok("idle");
+          yield* selectAcp("idle");
           yield* worker.drain();
           const switched = yield* orchestrator.getThreadProjection(threadId);
-          assert.equal(switched.thread.providerInstanceId, GROK_MODEL_SELECTION.instanceId);
+          assert.equal(switched.thread.providerInstanceId, ACP_MODEL_SELECTION.instanceId);
           assert.notInclude(
             switched.providerSessions.map((session) => session.id),
             codexSession!.id,
@@ -3068,10 +3068,10 @@ describe("orchestration v2 provider switching", () => {
                   capturedTurns,
                 }),
                 makeTestAdapter({
-                  instanceId: GROK_MODEL_SELECTION.instanceId,
-                  driver: GROK_DRIVER,
+                  instanceId: ACP_MODEL_SELECTION.instanceId,
+                  driver: ACP_DRIVER,
                   capabilities: AcpProviderCapabilitiesV2,
-                  modelSelection: GROK_MODEL_SELECTION,
+                  modelSelection: ACP_MODEL_SELECTION,
                   responseByRunOrdinal: {},
                   capturedTurns,
                 }),

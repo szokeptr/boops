@@ -75,14 +75,12 @@ answered; clients show live connection status from `connectors.subscribe`, not f
 
 ## Per-provider limits
 
-| Provider                   | Connectors                            | A changed set reaches the next turn by                    | Provider-native MCP config                                                                    |
-| -------------------------- | ------------------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Claude                     | HTTP servers beside `boops`           | `setMcpServers` on the live query                         | Off: `strictMcpConfig` and `ENABLE_CLAUDEAI_MCP_SERVERS=false`                                |
-| Codex                      | `mcp_servers.<name>` in thread config | Unsubscribe and resume the thread (after background work) | Off: `features.apps=false`, and servers `config/read` reports for the cwd get `enabled=false` |
-| Cursor                     | Sent with every turn                  | Sent every turn                                           | On: no MCP-only switch; dropping `settingSources` would also lose rules and skills            |
-| OpenCode v1                | `mcp.add` per session                 | Add or `mcp.disconnect` at turn start                     | Off: other servers are disconnected at open                                                   |
-| OpenCode v2                | Per-thread servers with allow rules   | Re-added every turn                                       | On: the server is shared across threads                                                       |
-| ACP (Grok, Kiro, registry) | All three MCP transports              | Session reload or resume when the flavor supports it      | On: ACP has no switch                                                                         |
-| Muse, Pi                   | Session config / extension env        | Only the next session; neither updates MCP live           | On: no switch                                                                                 |
+| Provider                    | Connectors                            | A changed set reaches the next turn by                    | Provider-native MCP config                                                                    |
+| --------------------------- | ------------------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Claude                      | HTTP servers beside `boops`           | `setMcpServers` on the live query                         | Off: `strictMcpConfig` and `ENABLE_CLAUDEAI_MCP_SERVERS=false`                                |
+| Codex                       | `mcp_servers.<name>` in thread config | Unsubscribe and resume the thread (after background work) | Off: `features.apps=false`, and servers `config/read` reports for the cwd get `enabled=false` |
+| OpenCode v1                 | `mcp.add` per session                 | Add or `mcp.disconnect` at turn start                     | Off: other servers are disconnected at open                                                   |
+| OpenCode v2                 | Per-thread servers with allow rules   | Re-added every turn                                       | On: the server is shared across threads                                                       |
+| ACP (Antigravity, registry) | All three MCP transports              | Session reload or resume when the flavor supports it      | On: ACP has no switch                                                                         |
 
 Launch-argument MCP servers survive everywhere: the user chose them for T3 itself.

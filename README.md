@@ -22,7 +22,7 @@ A bot's persona and the notes it keeps are plain Markdown in its home folder. Ba
 > - Claude: install [Claude Code](https://claude.com/product/claude-code) and run `claude auth login`
 > - Codex: install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`
 >
-> Cursor, Grok Build, OpenCode, Antigravity and fx work too. See [Install and first run](./docs/user/install.md#providers).
+> OpenCode, Antigravity and ACP agents work too. See [Install and first run](./docs/user/install.md#providers).
 
 ### Command line
 

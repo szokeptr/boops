@@ -1521,7 +1521,7 @@ describe("deriveThreadPendingBackgroundTasks", () => {
   );
 
   it("does not list a live run's child from the provider roster as background", () => {
-    // The roster is not run-tied; Muse keys it by the child session id its rows carry.
+    // The roster is not run-tied; it is keyed by the child session id its rows carry.
     expect(
       deriveThreadPendingBackgroundTasks(
         projection({

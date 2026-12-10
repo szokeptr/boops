@@ -307,14 +307,14 @@ export const SCENARIOS = {
     } satisfies Metrics;
   }, failure),
 
-  /** Types `/eval`, picks the workspace's `eval-notes` skill, and checks the editor keeps focus. */
+  /** Types `/eval`, picks the agent's `eval-notes` skill, and checks the editor keeps focus. */
   skillPick: Effect.fn("scenario.skillPick")(function* (ctx: ScenarioContext) {
     yield* openThread(ctx, yield* freshThread(ctx));
     // Short screens fit one menu row above the keyboard, so filter the menu to one row.
     yield* typeInComposer(ctx, "/eval");
     const composer = yield* composerNode(ctx);
-    // Menu rows read "<icon>, skill:<name>, <description>". Skills arrive with a workspace
-    // snapshot the draft change requests.
+    // Menu rows read "<icon>, skill:<name>, <description>". Skills arrive with the provider
+    // snapshot after its probe session.
     let item: AxNode | undefined;
     for (let attempt = 0; attempt < 10 && !item?.rect; attempt++) {
       yield* Effect.sleep("1 second");

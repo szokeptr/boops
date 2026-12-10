@@ -2004,21 +2004,21 @@ describe("mobile composer drafts", () => {
       schemaVersion: 1,
       drafts: {},
       modelOptionMemory: {
-        pi: {
+        opencode: {
           "xai/grok-4.6": [{ id: "thinking", value: "high" }],
           "openai/gpt-5.4": [{ id: "thinking", value: "medium" }],
         },
       },
     });
     appAtomRegistry.set(modelOptionMemoryAtom, {
-      pi: { "xai/grok-4.6": [{ id: "thinking", value: "xhigh" }] },
+      opencode: { "xai/grok-4.6": [{ id: "thinking", value: "xhigh" }] },
     });
 
     ensureComposerDraftsLoaded();
     await waitForComposerDraftsLoaded();
 
     expect(appAtomRegistry.get(modelOptionMemoryAtom)).toEqual({
-      pi: {
+      opencode: {
         "xai/grok-4.6": [{ id: "thinking", value: "xhigh" }],
         "openai/gpt-5.4": [{ id: "thinking", value: "medium" }],
       },

@@ -41,10 +41,10 @@ import { createModelSelection } from "@t3tools/shared/model";
 const CODEX_INSTANCE = ProviderInstanceId.make("codex");
 const CODEX_SECONDARY_INSTANCE = ProviderInstanceId.make("codex_secondary");
 const CLAUDE_AGENT_INSTANCE = ProviderInstanceId.make("claudeAgent");
-const CURSOR_INSTANCE = ProviderInstanceId.make("cursor");
+const OPENCODE_INSTANCE = ProviderInstanceId.make("opencode");
 const CODEX_DRIVER = ProviderDriverKind.make("codex");
 const CLAUDE_AGENT_DRIVER = ProviderDriverKind.make("claudeAgent");
-const CURSOR_DRIVER = ProviderDriverKind.make("cursor");
+const OPENCODE_DRIVER = ProviderDriverKind.make("opencode");
 
 type ProviderOptionSelectionBag = ReadonlyArray<ProviderOptionSelection>;
 type ProviderOptionSelectionsByProvider = Partial<Record<string, ProviderOptionSelectionBag>>;
@@ -1957,16 +1957,16 @@ describe("composerDraftStore sticky composer settings", () => {
     const store = useComposerDraftStore.getState();
 
     store.setStickyModelSelection(
-      modelSelection(CURSOR_DRIVER, "composer-2", {
+      modelSelection(OPENCODE_DRIVER, "openai/gpt-5", {
         fastMode: false,
       }),
     );
-    store.setStickyModelSelection(modelSelection(CURSOR_DRIVER, "composer-2.5"));
+    store.setStickyModelSelection(modelSelection(OPENCODE_DRIVER, "openai/gpt-5.5"));
 
     expect(
-      useComposerDraftStore.getState().stickyModelSelectionByProvider[CURSOR_INSTANCE],
+      useComposerDraftStore.getState().stickyModelSelectionByProvider[OPENCODE_INSTANCE],
     ).toEqual(
-      modelSelection(CURSOR_DRIVER, "composer-2.5", {
+      modelSelection(OPENCODE_DRIVER, "openai/gpt-5.5", {
         fastMode: false,
       }),
     );

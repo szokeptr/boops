@@ -90,7 +90,7 @@ Claude's fast mode, and is absent when the selection does not set one. `observed
 `mixedModels` appear only when the provider reported the models for the counted
 work (Codex thread settings and reroutes, Claude root messages, OpenCode steps).
 `mixedModels: false` without `reportVersion` was never checked. Model labels
-come from the bundled model manifest and the Cursor and Grok catalogs, also for
+come from the bundled model manifest, also for
 routed ids such as `anthropic/claude-opus-5-5`, and efforts come from a closed
 list, so user-configured names stay out.
 
@@ -123,8 +123,8 @@ itself, with no `surface`.
 Agent tool events report driver kinds, never instance ids: users name
 instances, so an instance id can identify an account or employer.
 [Provider dimensions](../../apps/server/src/telemetry/ProviderDimensions.ts)
-report a model only when it is a non-custom entry in a vendor catalog. OpenCode,
-Pi, and ACP agents list models from user configuration, such as local Ollama
+report a model only when it is a non-custom entry in a vendor catalog. OpenCode
+and ACP agents list models from user configuration, such as local Ollama
 tags, so their models stay out. Handoff settings come from closed enums and
 booleans in tool arguments; prompts, titles, and ids are never read. Thread ids
 are used only to look up the threads on each side and never leave the server,

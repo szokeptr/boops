@@ -1719,9 +1719,9 @@ describe("OrchestratorMcpService provider resolution", () => {
             model: "claude-sonnet-4-6",
           }),
           providerSnapshot({
-            instanceId: ProviderInstanceId.make("pi"),
-            driver: ProviderDriverKind.make("pi"),
-            model: "pi-model",
+            instanceId: ProviderInstanceId.make("acp"),
+            driver: ProviderDriverKind.make("acp"),
+            model: "acp-model",
           }),
           providerSnapshot({
             instanceId: ProviderInstanceId.make("acpRegistry"),
@@ -1760,8 +1760,8 @@ describe("OrchestratorMcpService provider resolution", () => {
           }),
           ServerSettings.layerTest({
             providerInstances: {
-              [ProviderInstanceId.make("pi")]: {
-                driver: ProviderDriverKind.make("pi"),
+              [ProviderInstanceId.make("acp")]: {
+                driver: ProviderDriverKind.make("acp"),
                 enabled: true,
               },
               [ProviderInstanceId.make("acpRegistry")]: {
@@ -1787,7 +1787,7 @@ describe("OrchestratorMcpService provider resolution", () => {
             codexInstanceId,
             projectDisabledInstanceId,
             ProviderInstanceId.make("claudeAgent"),
-            ProviderInstanceId.make("pi"),
+            ProviderInstanceId.make("acp"),
             ProviderInstanceId.make("acpRegistry"),
             antigravityInstanceId,
             disabledAntigravityInstanceId,
@@ -1839,7 +1839,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           for (const instanceId of [
             codexInstanceId,
             ProviderInstanceId.make("claudeAgent"),
-            ProviderInstanceId.make("pi"),
+            ProviderInstanceId.make("acp"),
             ProviderInstanceId.make("acpRegistry"),
             antigravityInstanceId,
           ]) {
@@ -2088,12 +2088,12 @@ describe("OrchestratorMcpService provider resolution", () => {
     "rechecks a delegated model that is %s",
     (availability) =>
       Effect.gen(function* () {
-        const museInstanceId = ProviderInstanceId.make("muse");
-        const model = "muse-wonder-1.0";
+        const acpInstanceId = ProviderInstanceId.make("acp");
+        const model = "acp-wonder-1.0";
         const provider = (advertisedModel: string) =>
           providerSnapshot({
-            instanceId: museInstanceId,
-            driver: ProviderDriverKind.make("muse"),
+            instanceId: acpInstanceId,
+            driver: ProviderDriverKind.make("acp"),
             model: advertisedModel,
           });
         const commands: Array<unknown> = [];
@@ -2103,7 +2103,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           threadId: parentThreadId,
           origin: "app_owned",
           childThreadId,
-          providerInstanceId: museInstanceId,
+          providerInstanceId: acpInstanceId,
           model,
           status: "running",
           result: null,
@@ -2131,15 +2131,15 @@ describe("OrchestratorMcpService provider resolution", () => {
           ServerSettings.layerTest(),
           Layer.mock(ProviderRegistry.ProviderRegistry)({
             getProviders: Effect.succeed([
-              provider(availability === "already advertised" ? model : "muse-spark-1.3"),
+              provider(availability === "already advertised" ? model : "acp-spark-1.3"),
             ]),
             refreshInstance: (instanceId) =>
               Effect.sync(() => {
                 refreshedInstances.push(instanceId);
-                return [provider(availability === "still unavailable" ? "muse-spark-1.3" : model)];
+                return [provider(availability === "still unavailable" ? "acp-spark-1.3" : model)];
               }),
           }),
-          adapterRegistryLayer([museInstanceId]),
+          adapterRegistryLayer([acpInstanceId]),
           Layer.mock(ProjectService.ProjectService)({}),
           Layer.merge(
             Layer.mock(SecretRequests.SecretRequests)({}),
@@ -2152,7 +2152,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           const service = yield* OrchestratorMcpService.OrchestratorMcpService;
           const delegation = service.delegateTask(scope, {
             task: "Review the change.",
-            target: { providerInstanceId: museInstanceId, model },
+            target: { providerInstanceId: acpInstanceId, model },
             mode: "async",
             clientRequestId: availability,
           });
@@ -2165,13 +2165,13 @@ describe("OrchestratorMcpService provider resolution", () => {
             assert.equal(result.model, model);
             assert.equal(commands.length, 1);
             assert.deepEqual((commands[0] as { modelSelection: unknown }).modelSelection, {
-              instanceId: museInstanceId,
+              instanceId: acpInstanceId,
               model,
             });
           }
           assert.deepEqual(
             refreshedInstances,
-            availability === "already advertised" ? [] : [museInstanceId],
+            availability === "already advertised" ? [] : [acpInstanceId],
           );
         }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(dependencies))));
       }),
@@ -3947,14 +3947,14 @@ describe("OrchestratorMcpService provider resolution", () => {
   );
 
   describe("resolveRuntimeMode", () => {
-    const muse = {
-      modelSelection: { instanceId: ProviderInstanceId.make("muse"), model: "muse-model" },
+    const acp = {
+      modelSelection: { instanceId: ProviderInstanceId.make("acp"), model: "acp-model" },
       supportedRuntimeModes: ["approval-required", "full-access"] as const,
     };
 
     it.effect("refuses an explicit mode the target provider does not offer", () =>
       Effect.gen(function* () {
-        const error = yield* resolveRuntimeMode("full-access", "auto-accept-edits", muse).pipe(
+        const error = yield* resolveRuntimeMode("full-access", "auto-accept-edits", acp).pipe(
           Effect.flip,
         );
         assert.equal(error.code, "invalid_request");
@@ -3964,8 +3964,8 @@ describe("OrchestratorMcpService provider resolution", () => {
 
     it.effect("steps an inherited mode down to the broadest one the provider offers", () =>
       Effect.gen(function* () {
-        assert.equal(yield* resolveRuntimeMode("full-access", "inherit", muse), "full-access");
-        assert.equal(yield* resolveRuntimeMode("auto", undefined, muse), "approval-required");
+        assert.equal(yield* resolveRuntimeMode("full-access", "inherit", acp), "full-access");
+        assert.equal(yield* resolveRuntimeMode("auto", undefined, acp), "approval-required");
       }),
     );
   });
