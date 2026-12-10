@@ -7690,16 +7690,11 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         latestVisibleMessage: "Yes, pay it tonight.",
       };
       assert.deepStrictEqual(yield* presented, [userTurn, userTurn]);
+      // A finished turn waits on its checkpoint before it completes.
+      yield* setBotRun("waiting");
+      assert.deepStrictEqual(yield* presented, [userTurn, userTurn]);
       yield* setBotRun("completed");
       assert.deepStrictEqual(yield* presented, [userTurn, userTurn]);
-
-      // A question or approval the turn waits on needs the user.
-      yield* setBotRun("waiting");
-      assert.deepStrictEqual(
-        (yield* presented).map((shell) => shell.latestRunId),
-        [botRunId, botRunId],
-      );
-      yield* setBotRun("completed");
 
       yield* projectionStore.apply({
         id: EventId.make("event:projection-shell-bot-turn:tell-user"),
@@ -7734,6 +7729,35 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         latestVisibleMessage: "I'll tell Domino Chief.",
       };
       assert.deepStrictEqual(yield* presented, [toldUser, toldUser]);
+
+      // The user writing into a bot's turn while it runs gets that turn's answer.
+      const steeredRunId = RunId.make("run:projection-shell-bot-turn:steered");
+      const steeredAt = DateTime.add(later, { seconds: 2 });
+      yield* message("paid", steeredRunId, "user", "He paid.", steeredAt, { relation: "child" });
+      yield* projectionStore.apply({
+        id: EventId.make("event:projection-shell-bot-turn:steered-run"),
+        type: "run.created",
+        threadId,
+        runId: steeredRunId,
+        nodeId: NodeId.make("node:projection-shell-bot-turn:steered"),
+        driver,
+        occurredAt: steeredAt,
+        payload: runPayload(steeredRunId, 3, "paid", "completed", steeredAt),
+      });
+      yield* message("check", steeredRunId, "user", "Did Domino get it?", steeredAt);
+      yield* message(
+        "check-answer",
+        steeredRunId,
+        "assistant",
+        "Yes, Domino has it.",
+        DateTime.add(steeredAt, { seconds: 1 }),
+      );
+      const steered = {
+        latestRunId: steeredRunId,
+        activeRunId: null,
+        latestVisibleMessage: "Yes, Domino has it.",
+      };
+      assert.deepStrictEqual(yield* presented, [steered, steered]);
     }),
   );
 

@@ -2399,6 +2399,9 @@ function foldBotExchanges(
       const bot =
         unit.message.role === "user" ? resolveUserMessagePresentation(unit.message).bot : undefined;
       if (bot === undefined || bot.background) {
+        // The user writing into a bot's turn makes the rest of that turn theirs.
+        if (bot === undefined && unit.message.runId !== null)
+          backgroundRuns.delete(unit.message.runId);
         openIndex = null;
         result.push(unit);
       } else {

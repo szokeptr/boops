@@ -1938,10 +1938,13 @@ function isSilentRunForShell(
       (item) => item.runId === run.id && item.type === "compaction" && item.status === "failed",
     );
   }
-  // A turn another bot started stays background unless it waits on the user or calls tell_user.
+  // A turn another bot started stays background unless the user wrote into it or it called tell_user.
   return (
     isFromAnotherBot(prompt) &&
-    run.status !== "waiting" &&
+    !projection.messages.some(
+      (message) =>
+        message.runId === run.id && message.role === "user" && message.createdBy === "user",
+    ) &&
     !projection.turnItems.some(
       (item) =>
         item.runId === run.id &&
@@ -7747,12 +7750,16 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
               AND compaction.status = 'failed'
           )
         ) OR (
-          ${run}.status <> 'waiting'
-          AND EXISTS (
+          EXISTS (
             SELECT 1 FROM orchestration_v2_projection_messages prompt
             WHERE prompt.message_id = json_extract(${run}.payload_json, '$.userMessageId')
               AND json_extract(prompt.payload_json, '$.context.bot.relation')
                 IN ('parent', 'child', 'peer')
+          ) AND NOT EXISTS (
+            SELECT 1 FROM orchestration_v2_projection_messages steered
+            WHERE steered.thread_id = ${run}.thread_id AND steered.run_id = ${run}.run_id
+              AND steered.role = 'user'
+              AND json_extract(steered.payload_json, '$.createdBy') = 'user'
           ) AND NOT EXISTS (
             SELECT 1 FROM orchestration_v2_projection_turn_items told
             WHERE told.thread_id = ${run}.thread_id AND told.run_id = ${run}.run_id

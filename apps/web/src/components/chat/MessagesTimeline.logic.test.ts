@@ -2886,8 +2886,9 @@ describe("v2 run and attempt history", () => {
         message("jarvis-2", "user", "2026-01-01T00:01:10Z", { ...fromJarvis, runId: "bot-run-2" }),
         tellUser,
         message("told", "assistant", "2026-01-01T00:01:15Z", { runId: "bot-run-2" }),
-        message("again", "user", "2026-01-01T00:02:00Z"),
-        message("on-it", "assistant", "2026-01-01T00:02:05Z"),
+        // Written into Jarvis's first turn, so its answer is the user's.
+        message("again", "user", "2026-01-01T00:02:00Z", { runId: "bot-run-1" }),
+        message("on-it", "assistant", "2026-01-01T00:02:05Z", { runId: "bot-run-1" }),
         askJarvis,
         message("asked", "assistant", "2026-01-01T00:02:20Z"),
       ],
