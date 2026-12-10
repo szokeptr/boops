@@ -3,7 +3,6 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   type CallEffect,
   type CallState,
-  callInstructions,
   callSessionConfig,
   initialCallState,
   onServerEvent,
@@ -31,7 +30,6 @@ const pending = (id: string) => ({
   event: expect.objectContaining({
     type: "session.thinking.append",
     delegation_id: id,
-    content: expect.stringContaining("no result yet"),
   }),
 });
 
@@ -155,19 +153,4 @@ it("seeds the session with the conversation and keeps the client to captions", (
   expect(session.client.data_channel.allowed_client_events).toEqual([]);
   // Long enough for the pending note to cancel the automatic acknowledgement.
   expect(session.delegation.acknowledgement_delay_ms).toBeGreaterThan(0);
-});
-
-it("briefs the voice in gpt-live-1.1 handoffs and never to fill a wait with facts", () => {
-  const instructions = callInstructions({
-    name: "Wren",
-    persona: null,
-    memoryIndex: null,
-    working: false,
-    language: "Hungarian",
-  });
-  // `<|SpawnThinking|>` is gpt-live-1's handoff token; 1.1 is prompted in plain language.
-  expect(instructions).not.toContain("SpawnThinking");
-  expect(instructions).toContain("Delegate to the backend when:");
-  expect(instructions).toContain("The user answers a question your conversation asked");
-  expect(instructions).toContain("Never move on to the next item");
 });

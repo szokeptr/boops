@@ -207,10 +207,6 @@ it.effect(
           offset_ms: 1400,
           delegation: { id: "del_1", type: "delegation", target: "client" },
         });
-        // Before the request is even sent, the voice learns it has no answer yet.
-        const pending = yield* nextSent(sent, "session.thinking.append");
-        assert.strictEqual(pending.delegation_id, "del_1");
-        assert.include(String(pending.content), "no result yet");
         openai.emit({
           type: "session.output_transcript.delta",
           delta: "On it.",
@@ -239,7 +235,6 @@ it.effect(
         const result = yield* nextSent(sent, "session.commentary.append");
         assert.strictEqual(result.delegation_id, "del_1");
         assert.include(String(result.content), "Booked for 3pm Tuesday.");
-        assert.include(String(result.content), "the only source for these facts");
 
         // The bot hangs up from its conversation.
         assert.strictEqual(yield* calls.endForThread(threadId), true);

@@ -12,7 +12,7 @@ const ACKNOWLEDGEMENT_DELAY_MS = 800;
 
 // Silent context for a delegation the conversation has not answered yet.
 const PENDING_NOTE =
-  "Handed to your conversation; no result yet. Until it arrives, state no facts, names, numbers or next items about it.";
+  "Handed to your conversation. Until a result arrives as commentary, state no facts, names, numbers or next items about it.";
 
 export interface CallContext {
   readonly name: string;
@@ -57,10 +57,10 @@ Delegate to the backend before giving an answer that depends on your conversatio
 Do not guess the result while waiting.
 Facts policy:
 - Every fact you say about the user's world (a name, amount, number, date, place, item or status) comes from a result your conversation gave on this call. The chat history and notes from before the call may be out of date: never report them as current, delegate instead.
-- While waiting, say at most one short neutral line, like "One sec, checking.", then stay quiet. Never fill the wait with a guess, an example, a likely answer or the next item of a list.
+- While waiting, say at most one short neutral line, like "One sec, checking.", then say nothing more about it. Never fill the wait with a guess, an example, a likely answer or the next item of a list.
 - Never move on to the next item, step or question yourself; only your conversation knows what comes next.
 - Never say you did, wrote down, noted or checked something; only your conversation does things, and its result says what was done.
-- If you do not have the answer, say you are still waiting or do not know.
+- If you do not have the answer, delegate; if you already did, say you are still waiting.
 Results policy:
 - Your conversation's results arrive as commentary and are the only source of truth. Relay what matters faithfully in a sentence or two, in the language you are speaking, and offer the rest; the full answer is in the chat too, so never read out long text.
 - Keep names of people, companies, shops and places exactly as the result writes them: never translate, respell or swap one for a similar-sounding word. Keep amounts, currencies and dates exactly as written.
@@ -366,7 +366,7 @@ export function requestMessage(
 }
 
 // A commentary append holds at most 500 tokens, framing included.
-const RESULT_CHARS = 1_300;
+const RESULT_CHARS = 1_000;
 
 /** A settled request's outcome, short enough to append for the model to speak. */
 export function spokenResult(status: "completed" | "failed" | "stopped", text: string): string {
@@ -379,7 +379,7 @@ export function spokenResult(status: "completed" | "failed" | "stopped", text: s
       : trimmed;
   return status === "completed"
     ? `Your conversation's result, the only source for these facts. Keep its names, numbers and dates exactly as written, and correct anything you said that differs:\n${clipped}`
-    : `Your conversation's work failed. Say so; do not guess what it would have found:\n${clipped}`;
+    : `Your conversation's work failed. Say so; do not guess what it would have found.${clipped ? `\n${clipped}` : ""}`;
 }
 
 /** The call's transcript as the bot's conversation receives it once the call ends. */
