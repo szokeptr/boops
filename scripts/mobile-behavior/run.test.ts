@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest";
 
-import { scriptOf } from "./fake-fx.ts";
+import { scriptOf } from "./fake-acp.ts";
 import { caseResult, checkFails, feedMotion, frameStats, type SampleRow } from "./grade.ts";
 
 const steady = (count: number, gap: number) =>

@@ -78,7 +78,7 @@ describe("fast mode switch", () => {
         { id: "fastMode", label: "Fast", type: "boolean", currentValue: true } as const,
       ],
     };
-    const selection = { instanceId: ProviderInstanceId.make("cursor"), model: "composer-2.5" };
+    const selection = { instanceId: ProviderInstanceId.make("opencode"), model: "openai/gpt-5.5" };
     const descriptors = resolveProviderOptionDescriptors({ capabilities, selections: undefined });
     const shown = descriptors.find((descriptor) => descriptor.id === "fastMode")?.currentValue;
 

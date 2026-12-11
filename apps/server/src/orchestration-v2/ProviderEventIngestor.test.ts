@@ -237,16 +237,16 @@ it.effect("refreshes the failing instance snapshot after a committed usage_limit
       const adapter = yield* ProviderAdapter.ProviderAdapterV2.pipe(
         Effect.provide(
           Layer.mock(ProviderAdapter.ProviderAdapterV2)({
-            instanceId: ProviderInstanceId.make("cursor-work"),
-            driver: ProviderDriverKind.make("cursor"),
+            instanceId: ProviderInstanceId.make("opencode-work"),
+            driver: ProviderDriverKind.make("opencode"),
           }),
         ),
       );
       const instance: ProviderInstance = {
-        instanceId: ProviderInstanceId.make("cursor-work"),
-        driverKind: ProviderDriverKind.make("cursor"),
+        instanceId: ProviderInstanceId.make("opencode-work"),
+        driverKind: ProviderDriverKind.make("opencode"),
         continuationIdentity: {
-          driverKind: ProviderDriverKind.make("cursor"),
+          driverKind: ProviderDriverKind.make("opencode"),
           continuationKey: "work",
         },
         enabled: true,
