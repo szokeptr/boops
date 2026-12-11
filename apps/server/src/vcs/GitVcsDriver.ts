@@ -9,11 +9,14 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
+import * as Schema from "effect/Schema";
 import { ChildProcessSpawner } from "effect/process";
 
 import {
   GitCommandError,
   VcsProcessExitError,
+  VcsProcessSpawnError,
   VcsUnsupportedOperationError,
   type VcsSwitchRefInput,
   type VcsSwitchRefResult,
@@ -21,12 +24,6 @@ import {
   type VcsCreateRefResult,
   type VcsCreateWorktreeInput,
   type VcsCreateWorktreeResult,
-  type ReviewBranchCommitsInput,
-  type ReviewBranchCommitsResult,
-  type ReviewDiffPreviewInput,
-  type ReviewDiffPreviewResult,
-  type ReviewDiffFileContentsInput,
-  type ReviewDiffFileContentsResult,
   type VcsInitInput,
   type VcsListRefsInput,
   type VcsListRefsResult,
@@ -36,7 +33,6 @@ import {
   type VcsStatusResult,
   type WorktreeSubmodules,
 } from "@t3tools/contracts";
-import { isMissingExecutable } from "@t3tools/source-control-core/server/discovery";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   makeGitVcsDriverCore,
@@ -74,7 +70,6 @@ export interface ExecuteGitResult {
 
 export interface GitStatusDetails {
   isRepo: boolean;
-  sourceControlProvider?: VcsStatusResult["sourceControlProvider"];
   hasOriginRemote: boolean;
   isDefaultBranch: boolean;
   branch: string | null;
@@ -302,6 +297,18 @@ export interface GitRemoteStatusOptions {
   readonly refreshUpstream?: boolean;
 }
 
+const isVcsProcessSpawnError = Schema.is(VcsProcessSpawnError);
+
+/** The spawner checks cwd first, so ChildProcess NotFound identifies the executable. */
+function isMissingExecutable(error: unknown): boolean {
+  return (
+    isVcsProcessSpawnError(error) &&
+    PlatformError.isPlatformError(error.cause) &&
+    error.cause.reason._tag === "NotFound" &&
+    error.cause.reason.module === "ChildProcess"
+  );
+}
+
 export class GitVcsDriver extends Context.Service<
   GitVcsDriver,
   {
@@ -336,15 +343,6 @@ export class GitVcsDriver extends Context.Service<
       cwd: string,
       baseRef: string,
     ) => Effect.Effect<GitRangeContext, GitCommandError>;
-    readonly getReviewBranchCommits: (
-      input: ReviewBranchCommitsInput,
-    ) => Effect.Effect<ReviewBranchCommitsResult, GitCommandError>;
-    readonly getReviewDiffPreview: (
-      input: ReviewDiffPreviewInput,
-    ) => Effect.Effect<ReviewDiffPreviewResult, GitCommandError>;
-    readonly getReviewDiffFileContents: (
-      input: ReviewDiffFileContentsInput,
-    ) => Effect.Effect<ReviewDiffFileContentsResult, GitCommandError>;
     readonly readConfigValue: (
       cwd: string,
       key: string,
@@ -1640,7 +1638,7 @@ export const makeVcsDriver = Effect.gen(function* () {
   return VcsDriver.VcsDriver.of(driver);
 });
 
-export const make = Effect.gen(function* () {
+const make = Effect.gen(function* () {
   const git = yield* makeGitVcsDriverCore();
   return GitVcsDriver.of(git);
 });

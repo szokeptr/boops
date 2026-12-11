@@ -426,8 +426,7 @@ export const authorizeMemberCommand = Effect.fn("memberFence.authorizeMemberComm
         command.worktreePath !== undefined ||
         command.expectedWorktreePath !== undefined ||
         command.expectedBranch !== undefined ||
-        command.limitRecovery !== undefined ||
-        command.linkedPullRequest !== undefined
+        command.limitRecovery !== undefined
       ) {
         return yield* memberDenied();
       }

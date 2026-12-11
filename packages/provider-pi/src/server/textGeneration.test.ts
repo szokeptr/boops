@@ -12,6 +12,12 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { makePiTextGeneration } from "./textGeneration.ts";
 
+const DEFAULT_TITLE_INPUT = {
+  cwd: process.cwd(),
+  message: "Update the README install steps.",
+  modelSelection: createModelSelection(ProviderInstanceId.make("pi"), "default"),
+};
+
 const decodeJsonLine = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
 const encodeJsonLine = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
@@ -71,7 +77,7 @@ const makeFakePi = (
 
 it.effect("runs Pi offline, since the process is stopped as soon as it answers", () =>
   Effect.gen(function* () {
-    const pi = yield* makeFakePi(JSON.stringify({ subject: "Update README", body: "" }));
+    const pi = yield* makeFakePi(JSON.stringify({ title: "Update README" }));
     const launches: Array<ReadonlyArray<string>> = [];
     const spawner = ChildProcessSpawner.make((command) => {
       if (ChildProcess.isStandardCommand(command)) launches.push(command.args.map(String));
@@ -82,15 +88,9 @@ it.effect("runs Pi offline, since the process is stopped as soon as it answers",
       {},
     ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
 
-    const result = yield* textGeneration.generateCommitMessage({
-      cwd: process.cwd(),
-      branch: "main",
-      stagedSummary: "M README.md",
-      stagedPatch: "diff --git a/README.md b/README.md",
-      modelSelection: createModelSelection(ProviderInstanceId.make("pi"), "default"),
-    });
+    const result = yield* textGeneration.generateThreadTitle(DEFAULT_TITLE_INPUT);
 
-    assert.equal(result.subject, "Update README");
+    assert.equal(result.title, "Update README");
     assert.deepEqual(
       launches.map((args) => args.filter((arg) => arg === "--offline")),
       [["--offline"]],
@@ -107,11 +107,8 @@ it.effect("names the model and the disabled extensions when Pi cannot load it", 
     ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, pi.spawner));
 
     const error = yield* textGeneration
-      .generateCommitMessage({
-        cwd: process.cwd(),
-        branch: "main",
-        stagedSummary: "M README.md",
-        stagedPatch: "diff --git a/README.md b/README.md",
+      .generateThreadTitle({
+        ...DEFAULT_TITLE_INPUT,
         modelSelection: createModelSelection(ProviderInstanceId.make("pi"), "demo/demo-model"),
       })
       .pipe(Effect.flip);
@@ -133,25 +130,19 @@ const failedTurn = failedTurnWith(
   '401: {"error":{"message":"Incorrect API key provided: sk-test-SECRET123"}}',
 );
 
-const generateCommitMessage = (turnEvents: ReadonlyArray<Record<string, unknown>>, reply = "") =>
+const generateTitle = (turnEvents: ReadonlyArray<Record<string, unknown>>, reply = "") =>
   Effect.gen(function* () {
     const pi = yield* makeFakePi(reply, undefined, turnEvents);
     const textGeneration = yield* makePiTextGeneration(
       { enabled: true, binaryPath: "pi", launchArgs: "", customModels: [] },
       {},
     ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, pi.spawner));
-    return yield* textGeneration.generateCommitMessage({
-      cwd: process.cwd(),
-      branch: "main",
-      stagedSummary: "M README.md",
-      stagedPatch: "diff --git a/README.md b/README.md",
-      modelSelection: createModelSelection(ProviderInstanceId.make("pi"), "default"),
-    });
+    return yield* textGeneration.generateThreadTitle(DEFAULT_TITLE_INPUT);
   });
 
 it.effect("reports Pi's turn error when the reply is empty", () =>
   Effect.gen(function* () {
-    const error = yield* generateCommitMessage([failedTurn]).pipe(Effect.flip);
+    const error = yield* generateTitle([failedTurn]).pipe(Effect.flip);
 
     assert.equal(error._tag, "TextGenerationError");
     assert.equal(error.detail, "Pi could not generate text: the model provider returned HTTP 401.");
@@ -160,9 +151,9 @@ it.effect("reports Pi's turn error when the reply is empty", () =>
 
 it.effect("keeps Pi's raw error text out of the error", () =>
   Effect.gen(function* () {
-    const error = yield* generateCommitMessage([
-      failedTurnWith("Invalid API key sk-test-SECRET123"),
-    ]).pipe(Effect.flip);
+    const error = yield* generateTitle([failedTurnWith("Invalid API key sk-test-SECRET123")]).pipe(
+      Effect.flip,
+    );
 
     assert.equal(error.detail, "Pi could not generate text: the model provider reported an error.");
     assert.notInclude(error.message, "SECRET123");
@@ -171,18 +162,18 @@ it.effect("keeps Pi's raw error text out of the error", () =>
 
 it.effect("keeps the reply when Pi answers after a failed attempt", () =>
   Effect.gen(function* () {
-    const result = yield* generateCommitMessage(
+    const result = yield* generateTitle(
       [failedTurn, { type: "message_end", message: { role: "assistant", stopReason: "stop" } }],
-      JSON.stringify({ subject: "Update README", body: "" }),
+      JSON.stringify({ title: "Update README" }),
     );
 
-    assert.equal(result.subject, "Update README");
+    assert.equal(result.title, "Update README");
   }),
 );
 
 it.effect("drops an earlier error once a later attempt succeeds", () =>
   Effect.gen(function* () {
-    const error = yield* generateCommitMessage([
+    const error = yield* generateTitle([
       failedTurn,
       { type: "message_end", message: { role: "assistant", stopReason: "stop" } },
     ]).pipe(Effect.flip);

@@ -67,27 +67,16 @@ describe("Antigravity release gates", () => {
     { version: "1.3.0", filter: false, native: false },
     { version: undefined, filter: false, native: false },
     { version: "unknown", filter: false, native: false },
-  ])(
-    "$version: workflow filter $filter, native reads and system prompt $native",
-    ({ version, filter, native }) => {
-      const initialize = {
-        protocolVersion: 1,
-        ...(version === undefined ? {} : { agentInfo: { name: "antigravity-acp", version } }),
-      };
-      // Helpers send no append, so only the workflow filter can apply.
-      expect(antigravitySessionMeta(initialize)).toEqual(
-        filter ? { antigravity: { disabledTools: ["run_workflow"] } } : undefined,
-      );
-      const antigravity = {
-        ...(filter ? { disabledTools: ["run_workflow"] } : {}),
-        ...(native ? { systemPrompt: { append: "<pull_request_linking/>" } } : {}),
-      };
-      expect(antigravitySessionMeta(initialize, "<pull_request_linking/>")).toEqual(
-        filter || native ? { antigravity } : undefined,
-      );
-      expect(isQualifiedAntigravityRelease(version)).toBe(native);
-    },
-  );
+  ])("$version: workflow filter $filter, native reads $native", ({ version, filter, native }) => {
+    const initialize = {
+      protocolVersion: 1,
+      ...(version === undefined ? {} : { agentInfo: { name: "antigravity-acp", version } }),
+    };
+    expect(antigravitySessionMeta(initialize)).toEqual(
+      filter ? { antigravity: { disabledTools: ["run_workflow"] } } : undefined,
+    );
+    expect(isQualifiedAntigravityRelease(version)).toBe(native);
+  });
 });
 
 describe("applyAntigravityAcpModelSelection", () => {

@@ -10,7 +10,6 @@ import { afterEach, vi } from "vite-plus/test";
 
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import { ServerActivation } from "../serverActivation.ts";
@@ -25,10 +24,6 @@ const dependencies = Layer.mergeAll(
   ManagedPolicy.layerTest(),
   Layer.mock(ThreadManagementService.ThreadManagementService)({
     sendToThread: () => Effect.die("synthetic dispatch failure"),
-  }),
-  Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
-    namedProjectsRoot: "/projects",
-    isScratchProject: () => Effect.succeed(false),
   }),
   Layer.mock(SecretRequests.SecretRequests)({}),
 );
@@ -214,21 +209,24 @@ it.effect.each([
   ({ saved, edited, pause, expected }) =>
     Effect.gen(function* () {
       yield* TestClock.setTime(Date.parse("2026-11-01T07:00:00.000Z"));
-      // The project check runs between the save's read and write, so it stands in for
-      // a concurrent write in that gap.
-      const writeMidSave = Layer.unwrap(
-        Effect.gen(function* () {
-          const sql = yield* SqlClient.SqlClient;
-          return Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
-            namedProjectsRoot: "/projects",
-            isScratchProject: () =>
-              sql`UPDATE scheduled_tasks SET next_run_at = ${MOVED}, enabled = ${pause ? 0 : 1}`.pipe(
-                Effect.as(false),
-                Effect.orDie,
-              ),
-          });
-        }),
-      );
+      const sql = yield* SqlClient.SqlClient;
+      // A project with a main thread makes the save read the routine's thread between its
+      // read and write, so that read stands in for a concurrent write in the gap.
+      yield* sql`
+        INSERT INTO projection_projects (
+          project_id, title, workspace_root, scripts_json, main_thread_id, created_at, updated_at
+        ) VALUES (
+          ${onceInput.projectId}, 'Project', '/projects/once', '[]', 'thread-main',
+          '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z'
+        )
+      `;
+      const writeMidSave = Layer.mock(ThreadManagementService.ThreadManagementService)({
+        getThreadShell: () =>
+          sql`UPDATE scheduled_tasks SET next_run_at = ${MOVED}, enabled = ${pause ? 0 : 1}`.pipe(
+            Effect.as(null),
+            Effect.orDie,
+          ),
+      });
       const layer = ScheduledTaskService.layer.pipe(
         Layer.provide(Layer.merge(dependencies, writeMidSave)),
       );

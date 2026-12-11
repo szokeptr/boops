@@ -44,8 +44,6 @@ export interface AntigravityAcpRuntimeInput extends Omit<
   readonly clientFileReads?: boolean;
   /** The installed version, known before `initialize`; it picks the file reader. */
   readonly runtimeVersion?: string | null;
-  /** Conversational sessions only; helpers and probes leave the system prompt untouched. */
-  readonly sessionSystemPromptAppend?: string;
   readonly authMethod?: AntigravityAuthMethod;
 }
 
@@ -83,27 +81,12 @@ export function isQualifiedAntigravityRelease(version: string | null | undefined
   return version?.trim() === "1.4.5";
 }
 
-/**
- * 1.4.5 appends `systemPrompt.append` to its system instructions on new, load and resume, and
- * keeps none of it between processes, so every activation sends it again.
- */
-export const antigravityAppendsSystemPrompt = (
-  initializeResult: EffectAcpSchema.InitializeResponse,
-) => isQualifiedAntigravityRelease(initializeResult.agentInfo?.version);
-
 export function antigravitySessionMeta(
   initializeResult: EffectAcpSchema.InitializeResponse,
-  systemPromptAppend?: string,
 ): EffectAcpSchema.NewSessionRequest["_meta"] | undefined {
-  const antigravity = {
-    ...(antigravityWritesRunWorkflowSkill(initializeResult.agentInfo?.version)
-      ? { disabledTools: ["run_workflow"] }
-      : {}),
-    ...(systemPromptAppend !== undefined && antigravityAppendsSystemPrompt(initializeResult)
-      ? { systemPrompt: { append: systemPromptAppend } }
-      : {}),
-  };
-  return Object.keys(antigravity).length === 0 ? undefined : { antigravity };
+  return antigravityWritesRunWorkflowSkill(initializeResult.agentInfo?.version)
+    ? { antigravity: { disabledTools: ["run_workflow"] } }
+    : undefined;
 }
 
 export const makeAntigravityAcpRuntime = Effect.fn("makeAntigravityAcpRuntime")(function* (
@@ -122,8 +105,7 @@ export const makeAntigravityAcpRuntime = Effect.fn("makeAntigravityAcpRuntime")(
       cancelBehavior: "wait-for-prompt",
       // The agent offers non-Gemini models only to allowlisted clients such as Zed.
       clientInfo: { name: "zed", version: "0.0.0" },
-      sessionMeta: (initializeResult) =>
-        antigravitySessionMeta(initializeResult, input.sessionSystemPromptAppend),
+      sessionMeta: antigravitySessionMeta,
       clientCapabilities: {
         // Advertising writes swaps the agent's diff edits for whole-file client_edit_file.
         fs: {

@@ -191,7 +191,7 @@ interface TokenMatch extends SearchRange {
 /**
  * Mid-word hits need four or more characters and `midWord`, so "del" does not find "model".
  * Typos preserve the first letter except for swaps; short tokens allow fewer edits to limit noise.
- * Numbers never match with a typo because different pull request numbers must stay distinct.
+ * Numbers never match with a typo because different numbers must stay distinct.
  */
 function matchToken(
   field: SearchField,
@@ -238,7 +238,7 @@ function matchToken(
     if (joined) return joined;
   }
   if ((best !== null && best.score > MID_WORD) || !typos || token.length < 3) return best;
-  // Numbers skip typos to keep pull requests distinct. Words with digits ("t3code") do not.
+  // Numbers skip typos to stay distinct. Words with digits ("t3code") do not.
   if (LETTER.test(token)) {
     for (let index = 0; index < field.text.length; index++) {
       if (!field.wordStarts[index]) continue;
@@ -802,12 +802,6 @@ export interface ThreadSearchSubject {
   readonly projectTitle?: string | null;
   /** Only set with two or more environments; it tells same-named threads apart. */
   readonly environmentLabel?: string | null;
-  readonly pullRequests?: ReadonlyArray<{
-    readonly number: number;
-    readonly title?: string | null;
-    /** Values such as URLs, matched only by the whole query. */
-    readonly references?: ReadonlyArray<string>;
-  }>;
   /** Latest user activity, in epoch ms. */
   readonly activityAt: number | null;
   readonly opens?: ThreadOpenStats | null;
@@ -829,10 +823,10 @@ function threadUsageBoost(thread: ThreadSearchSubject, now: number): number {
 
 const REFERENCE_PREFIX_MIN = 8;
 
-// A number is never cut short: ".../pull/2288" is not pull request 22889.
+// A number is never cut short: "thread-2288" is not "thread-22889".
 const notCut = (text: string, end: number) => !DIGIT.test(text[end] ?? "");
 
-// IDs and URLs have many word starts, so field matching would let short queries hit every thread.
+// IDs have many word starts, so field matching would let short queries hit every thread.
 // Require a long prefix, or any long part containing a digit. Both are ASCII; lowercasing suffices.
 function matchReference(
   normalizedQuery: string,
@@ -843,16 +837,12 @@ function matchReference(
   const matches = (reference: string) => {
     const folded = reference.toLowerCase();
     const at = folded.indexOf(normalizedQuery);
-    // A pasted link may go on past the reference: ".../pull/22889/files".
     return anywhere
       ? (at !== -1 && notCut(folded, at + normalizedQuery.length)) ||
           (normalizedQuery.startsWith(folded) && notCut(normalizedQuery, folded.length))
       : at === 0;
   };
-  return (thread.id && matches(thread.id)) ||
-    thread.pullRequests?.some((pullRequest) => pullRequest.references?.some(matches))
-    ? { quality: 0.6, strong: true, primaryRanges: [] }
-    : null;
+  return thread.id && matches(thread.id) ? { quality: 0.6, strong: true, primaryRanges: [] } : null;
 }
 
 // Picks expire from the pick time; opening a thread another way must not extend their priority.
@@ -923,8 +913,8 @@ function searchableBranch(branch: string | null | undefined): string | null {
 /**
  * The field that explains a match whose title shows none: the first that holds
  * the whole query, else, past the words the project or environment holds, the
- * first that holds the rest ("lakebed perf" in project "lakebed" with the PR
- * title "perf: …").
+ * first that holds the rest ("lakebed perf" in project "lakebed" on the branch
+ * "perf-fix").
  */
 function matchHint(
   normalizedQuery: string,
@@ -932,10 +922,6 @@ function matchHint(
   typos: boolean,
 ): SearchMatchHint | undefined {
   const candidates: Array<{ readonly label: string; readonly text: string | null | undefined }> = [
-    ...(thread.pullRequests ?? []).map((pullRequest) => ({
-      label: "PR",
-      text: `#${pullRequest.number}${pullRequest.title ? ` ${pullRequest.title}` : ""}`,
-    })),
     { label: "Branch", text: searchableBranch(thread.branch) },
     { label: "Project", text: thread.projectTitle },
     { label: "Environment", text: thread.environmentLabel },
@@ -968,10 +954,6 @@ function threadSearchFields(thread: ThreadSearchSubject): ReadonlyArray<Weighted
   const cached = threadFieldsCache.get(thread);
   if (cached) return cached;
   const fields: WeightedSearchField[] = [{ value: thread.title, weight: 1, midWord: true }];
-  for (const pullRequest of thread.pullRequests ?? []) {
-    fields.push({ value: `#${pullRequest.number}`, weight: 1 });
-    if (pullRequest.title) fields.push({ value: pullRequest.title, weight: 0.5 });
-  }
   const branch = searchableBranch(thread.branch);
   if (branch) fields.push({ value: branch, weight: 0.6 });
   if (thread.projectTitle) {
@@ -986,15 +968,12 @@ function threadSearchFields(thread: ThreadSearchSubject): ReadonlyArray<Weighted
 
 let lastFieldQuery: { readonly query: string; readonly fieldQuery: string } | undefined;
 
-// Strip pull request prefixes and the worktree prefix so queries match the stored fields.
+// Strip the worktree prefix so queries match the stored fields.
 function threadFieldQuery(normalizedQuery: string): string {
   if (lastFieldQuery?.query !== normalizedQuery) {
     lastFieldQuery = {
       query: normalizedQuery,
-      fieldQuery: normalizedQuery
-        .replace(/^(?:pr|pull request|pull)\s*(?=#?\d)/, "")
-        .replace(/^#\s*/, "")
-        .replace(WORKTREE_BRANCH_PREFIX_PATTERN, ""),
+      fieldQuery: normalizedQuery.replace(WORKTREE_BRANCH_PREFIX_PATTERN, ""),
     };
   }
   return lastFieldQuery.fieldQuery;
@@ -1002,8 +981,7 @@ function threadFieldQuery(normalizedQuery: string): string {
 
 /**
  * Scores a thread for a normalized query, or null when it does not match.
- * Titles and pull request numbers count fully, pull request titles and
- * branches less, project and environment names least.
+ * Titles count fully, branches less, project and environment names least.
  */
 export function scoreThreadSearch(
   normalizedQuery: string,
@@ -1212,7 +1190,7 @@ export interface SearchTermsMatch {
 
 const KEYWORD_QUALITY = 0.65;
 // Below this, keyword prefixes match too much: "co" or "pro" would list most
-// settings. A short query still matches a keyword it equals ("pr").
+// settings. A short query still matches a keyword it equals.
 const KEYWORD_QUERY_MIN_LENGTH = 4;
 
 /**
@@ -1235,7 +1213,7 @@ export function scoreSearchTerms(
     terms.map((value, index) =>
       index === 0
         ? { value, weight: 1 }
-        : // An alias typed in full ("pr") is deliberate, above a mere name prefix.
+        : // An alias typed in full is deliberate, above a mere name prefix.
           { value, weight: short ? 0.8 : 0.6, wholeWords: short, keyword: true },
     ),
     options,
@@ -1246,7 +1224,7 @@ export function scoreSearchTerms(
       quality: match.quality,
       // Below the word-start class: a match only in hidden keywords must not put
       // its group above a result whose name matches. Inside the group an exact
-      // alias still beats a name prefix ("pr" lists "Open pull requests" first).
+      // alias still beats a name prefix.
       ...(match.primaryRanges.length > 0
         ? {}
         : { groupQuality: Math.min(match.quality, KEYWORD_QUALITY) }),

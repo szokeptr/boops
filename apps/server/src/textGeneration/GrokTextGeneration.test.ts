@@ -78,23 +78,17 @@ it.layer(layerGrokTextGenerationTest)("GrokTextGeneration", (it) => {
     return withFakeAcpGrok(
       {
         T3_ACP_REQUEST_LOG_PATH: requestLogPath,
-        T3_ACP_PROMPT_RESPONSE_TEXT: JSON.stringify({
-          subject: "Add Grok provider",
-          body: "Wire up the ACP runtime and headless text generation path.",
-        }),
+        T3_ACP_PROMPT_RESPONSE_TEXT: JSON.stringify({ title: "Add Grok provider" }),
       },
       (textGeneration) =>
         Effect.gen(function* () {
-          const generated = yield* textGeneration.generateCommitMessage({
+          const generated = yield* textGeneration.generateThreadTitle({
             cwd: process.cwd(),
-            branch: "feature/grok",
-            stagedSummary: "M apps/server/src/provider/Drivers/GrokDriver.ts",
-            stagedPatch: "diff --git a/.../GrokDriver.ts b/.../GrokDriver.ts",
+            message: "Wire up the Grok ACP runtime.",
             modelSelection: createModelSelection(ProviderInstanceId.make("grok"), "grok-mock-alt"),
           });
 
-          expect(generated.subject).toBe("Add Grok provider");
-          expect(generated.body).toBe("Wire up the ACP runtime and headless text generation path.");
+          expect(generated.title).toBe("Add Grok provider");
 
           const requests = readJsonRpcRequests(requestLogPath);
           expect(

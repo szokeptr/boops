@@ -22,8 +22,7 @@ const cursorSdkMock = vi.hoisted(() => ({
   prompt: vi.fn<(prompt: string, options: unknown) => Promise<RunResult>>(async () => ({
     id: "run-cursor-text-generation-test",
     status: "finished",
-    result:
-      '{"subject":"Add generated commit message","body":"- verify cursor sdk text generation"}',
+    result: '{"title":"Add generated thread title"}',
   })),
 }));
 
@@ -44,6 +43,12 @@ const layerTest = Layer.merge(layerFs, CursorSdk.layer);
 
 const decodeCursorSettings = Schema.decodeSync(CursorSettings);
 const cursorSettings = decodeCursorSettings({ enabled: true });
+
+const DEFAULT_TITLE_INPUT = {
+  cwd: process.cwd(),
+  message: "Fix the reconnect spinner after a resumed session.",
+  modelSelection: createModelSelection(ProviderInstanceId.make("cursor"), "composer-2"),
+};
 
 beforeEach(() => {
   hasCustomPolicy = false;
@@ -72,8 +77,7 @@ beforeEach(() => {
   cursorSdkMock.prompt.mockResolvedValue({
     id: "run-cursor-text-generation-test",
     status: "finished",
-    result:
-      '{"subject":"Add generated commit message","body":"- verify cursor sdk text generation"}',
+    result: '{"title":"Add generated thread title"}',
   });
 });
 
@@ -87,18 +91,15 @@ describe("CursorTextGeneration", () => {
         Effect.sync(() => apiKey),
       );
       const input = {
-        cwd: process.cwd(),
-        branch: "feature/cursor",
-        stagedSummary: "M file.ts",
-        stagedPatch: "diff",
+        ...DEFAULT_TITLE_INPUT,
         modelSelection: createModelSelection(ProviderInstanceId.make("cursor"), "auto"),
       };
-      yield* generation.generateCommitMessage(input);
+      yield* generation.generateThreadTitle(input);
       expect(cursorSdkMock.create).toHaveBeenLastCalledWith(
         expect.objectContaining({ apiKey: "first-browser-key" }),
       );
       apiKey = "second-browser-key";
-      yield* generation.generateCommitMessage(input);
+      yield* generation.generateThreadTitle(input);
       expect(cursorSdkMock.create).toHaveBeenLastCalledWith(
         expect.objectContaining({ apiKey: "second-browser-key" }),
       );
@@ -116,15 +117,9 @@ describe("CursorTextGeneration", () => {
         CURSOR_API_KEY: "test-cursor-key",
       });
 
-      const generated = yield* textGeneration.generateCommitMessage({
-        cwd: process.cwd(),
-        branch: "feature/cursor-text-generation",
-        stagedSummary: "M apps/server/src/textGeneration/CursorTextGeneration.ts",
-        stagedPatch: "diff --git a/apps/server/src/textGeneration/CursorTextGeneration.ts",
-        modelSelection: createModelSelection(ProviderInstanceId.make("cursor"), "composer-2"),
-      });
+      const generated = yield* textGeneration.generateThreadTitle(DEFAULT_TITLE_INPUT);
 
-      expect(generated.subject).toBe("Add generated commit message");
+      expect(generated.title).toBe("Add generated thread title");
       expect(cursorSdkMock.create).toHaveBeenCalledTimes(2);
       expect(cursorSdkMock.create.mock.calls[0]?.[0]).toMatchObject({
         local: { sandboxOptions: { enabled: true } },
@@ -148,25 +143,15 @@ describe("CursorTextGeneration", () => {
         id: "run-cursor-text-generation-test",
         status: "finished",
         result:
-          'Sure, here is the JSON:\n```json\n{\n  "subject": "Update README dummy comment with attribution and date",\n  "body": ""\n}\n```\nDone.',
+          'Sure, here is the JSON:\n```json\n{\n  "title": "Update README dummy comment with attribution"\n}\n```\nDone.',
       });
       const textGeneration = yield* makeCursorTextGeneration(cursorSettings, {
         CURSOR_API_KEY: "test-cursor-key",
       });
 
-      const generated = yield* textGeneration.generateCommitMessage({
-        cwd: process.cwd(),
-        branch: "feature/cursor-noisy-json",
-        stagedSummary: "M README.md",
-        stagedPatch: "diff --git a/README.md b/README.md",
-        modelSelection: {
-          instanceId: ProviderInstanceId.make("cursor"),
-          model: "composer-2",
-        },
-      });
+      const generated = yield* textGeneration.generateThreadTitle(DEFAULT_TITLE_INPUT);
 
-      expect(generated.subject).toBe("Update README dummy comment with attribution and date");
-      expect(generated.body).toBe("");
+      expect(generated.title).toBe("Update README dummy comment with attribution");
     }).pipe(Effect.provide(layerTest)),
   );
 
@@ -181,14 +166,7 @@ describe("CursorTextGeneration", () => {
         CURSOR_API_KEY: "test-cursor-key",
       });
 
-      const generated = yield* textGeneration.generateThreadTitle({
-        cwd: process.cwd(),
-        message: "Fix the reconnect spinner after a resumed session.",
-        modelSelection: {
-          instanceId: ProviderInstanceId.make("cursor"),
-          model: "composer-2",
-        },
-      });
+      const generated = yield* textGeneration.generateThreadTitle(DEFAULT_TITLE_INPUT);
 
       expect(generated.title).toBe("Trim reconnect spinner status after resume.");
     }).pipe(Effect.provide(layerTest)),
@@ -221,16 +199,7 @@ describe("CursorTextGeneration", () => {
         const generation = yield* makeCursorTextGeneration(cursorSettings, {
           CURSOR_API_KEY: "test-cursor-key",
         });
-        const failure = yield* Effect.flip(
-          generation.generateThreadTitle({
-            cwd: process.cwd(),
-            message: "Fix the reconnect spinner after a resumed session.",
-            modelSelection: {
-              instanceId: ProviderInstanceId.make("cursor"),
-              model: "composer-2",
-            },
-          }),
-        );
+        const failure = yield* Effect.flip(generation.generateThreadTitle(DEFAULT_TITLE_INPUT));
         expect(failure).toBeInstanceOf(TextGenerationError);
         expect(failure.operation).toBe("generateThreadTitle");
         expect(failure.detail).toBe(detail);
@@ -260,18 +229,7 @@ describe("CursorTextGeneration", () => {
     Effect.gen(function* () {
       const textGeneration = yield* makeCursorTextGeneration(cursorSettings, {});
 
-      const error = yield* Effect.flip(
-        textGeneration.generateCommitMessage({
-          cwd: process.cwd(),
-          branch: "feature/cursor-api-key",
-          stagedSummary: "M README.md",
-          stagedPatch: "diff --git a/README.md b/README.md",
-          modelSelection: {
-            instanceId: ProviderInstanceId.make("cursor"),
-            model: "composer-2",
-          },
-        }),
-      );
+      const error = yield* Effect.flip(textGeneration.generateThreadTitle(DEFAULT_TITLE_INPUT));
 
       expect(error.detail).toBe("Sign in with Cursor or add CURSOR_API_KEY in provider settings.");
       expect(cursorSdkMock.prompt).not.toHaveBeenCalled();

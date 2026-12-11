@@ -1,4 +1,3 @@
-import { SourceControlProviderKind } from "@t3tools/contracts";
 import type { VcsStatusRemoteResult, VcsStatusResult } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -226,11 +225,6 @@ describe("applyGitStatusStreamEvent", () => {
   it("preserves local-only fields when applying a remote update", () => {
     const current: VcsStatusResult = {
       isRepo: true,
-      sourceControlProvider: {
-        kind: SourceControlProviderKind.make("github"),
-        name: "GitHub",
-        baseUrl: "https://github.com",
-      },
       hasPrimaryRemote: true,
       isDefaultRef: false,
       refName: "feature/demo",
