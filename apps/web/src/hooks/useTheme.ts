@@ -5,18 +5,13 @@ import * as Schema from "effect/Schema";
 import { useSyncExternalStore } from "react";
 import {
   applyThemePalette,
-  CUSTOM_THEMES_STORAGE_KEY,
-  invalidateCustomThemes,
   canonicalThemePreference,
   isKnownThemePreference,
   getThemePreferenceMode,
-  getThemePreviewAppearance,
   parseThemeHalves,
   resolveDesktopTheme,
   resolveThemeAppearance,
   resolveThemeHalf,
-  subscribeToThemePreview,
-  THEME_PREVIEW_ID,
   THEME_APPEARANCE_MODE_STORAGE_KEY,
   THEME_FOLLOW_SYSTEM_STORAGE_KEY,
   THEME_HALVES_STORAGE_KEY,
@@ -303,11 +298,8 @@ export function syncBrowserChromeTheme() {
   }
 }
 
-function applyTheme(theme: Theme, { suppressTransitions = false, preservePreview = true } = {}) {
+function applyTheme(theme: Theme, { suppressTransitions = false } = {}) {
   if (typeof document === "undefined" || typeof window === "undefined") return;
-  if (preservePreview && document.documentElement.dataset?.themeId === THEME_PREVIEW_ID) {
-    return;
-  }
   const appearanceMode = readAppearanceModePreference(theme);
   const followSystem = appearanceMode === "system";
   const systemDark = followSystem ? getSystemDark() : false;
@@ -452,9 +444,8 @@ function handleStorageChange(e: StorageEvent) {
   } else if (e.key === THEME_APPEARANCE_MODE_STORAGE_KEY || e.key === THEME_HALVES_STORAGE_KEY) {
     applyTheme(getStored(), { suppressTransitions: true });
     emitChange();
-  } else if (e.key === CUSTOM_THEMES_STORAGE_KEY || e.key === null) {
-    if (e.key === null) themeStorageReadFailure = null;
-    invalidateCustomThemes();
+  } else if (e.key === null) {
+    themeStorageReadFailure = null;
     lastAppliedTheme = null;
     applyTheme(getStored(), { suppressTransitions: true });
     emitChange();
@@ -493,26 +484,15 @@ export function getThemeSnapshot(): ThemeSnapshot {
 
 /** For code outside React (worker pools) that follows the rendered appearance. */
 export function subscribeRenderedAppearance(listener: () => void): () => void {
-  const unsubscribeTheme = subscribe(listener);
-  const unsubscribePreview = subscribeToThemePreview(listener);
-  return () => {
-    unsubscribeTheme();
-    unsubscribePreview();
-  };
+  return subscribe(listener);
 }
 
 export function getRenderedAppearance(): ThemeAppearance {
-  return getThemePreviewAppearance() ?? getSnapshot().resolvedTheme;
+  return getSnapshot().resolvedTheme;
 }
 
 export function useRenderedAppearance() {
-  const { resolvedTheme } = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
-  const previewAppearance = useSyncExternalStore(
-    subscribeToThemePreview,
-    getThemePreviewAppearance,
-    () => null,
-  );
-  return previewAppearance ?? resolvedTheme;
+  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot).resolvedTheme;
 }
 
 export function setTheme(next: Theme): boolean {
@@ -632,13 +612,6 @@ function clearThemeHalves(): boolean {
   return true;
 }
 
-export function refreshTheme({ preservePreview = false } = {}): void {
-  if (typeof window === "undefined") return;
-  lastAppliedTheme = null;
-  applyTheme(getStored(), { suppressTransitions: true, preservePreview });
-  emitChange();
-}
-
 export function useTheme() {
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const { theme, resolvedTheme } = snapshot;
@@ -660,7 +633,6 @@ export function useTheme() {
     setFollowSystem,
     setThemeHalf,
     clearThemeHalves,
-    refreshTheme,
     followSystem: snapshot.followSystem,
     appearanceMode: snapshot.appearanceMode,
     resolvedTheme,

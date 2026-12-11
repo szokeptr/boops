@@ -2093,25 +2093,6 @@ export function AboutSettingsPanel() {
   return (
     <SettingsPageContainer>
       <SettingsSection id="about" title="App">
-        {primaryPolicy ? (
-          <SettingsRow
-            title="Organization"
-            description={`This environment is managed by ${primaryPolicy.organization}. Some settings and features follow its policy.`}
-            control={
-              primaryPolicy.supportUrl ? (
-                <Button
-                  render={
-                    <a href={primaryPolicy.supportUrl} target="_blank" rel="noreferrer noopener" />
-                  }
-                  size="sm"
-                  variant="outline"
-                >
-                  Get help
-                </Button>
-              ) : null
-            }
-          />
-        ) : null}
         {isElectron || HOSTED_APP_CHANNEL ? (
           <AboutVersionSection />
         ) : (

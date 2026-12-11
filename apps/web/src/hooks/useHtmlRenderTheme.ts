@@ -1,5 +1,4 @@
 import { HTML_RENDER_DEFAULT_FONTS, htmlRenderTheme } from "@t3tools/shared/htmlRender";
-import { useSyncExternalStore } from "react";
 
 import { appearanceFontStack } from "../appearanceFonts";
 import {
@@ -7,7 +6,6 @@ import {
   getThemeColorsForMode,
   getThemeDefinition,
   resolveThemeHalf,
-  subscribeToCustomThemes,
   themeColorToHex,
   type ThemeAppearance,
   type ThemeHalves,
@@ -29,12 +27,7 @@ function resolveActiveThemeColors(
 
 export function useHtmlRenderTheme() {
   const { theme, resolvedTheme, themeHalves } = useTheme();
-  // Custom and published palettes can be edited in place, under an unchanged preference.
-  const colors = useSyncExternalStore(
-    subscribeToCustomThemes,
-    () => resolveActiveThemeColors(theme, themeHalves, resolvedTheme),
-    () => getStandardThemeColors(resolvedTheme),
-  );
+  const colors = resolveActiveThemeColors(theme, themeHalves, resolvedTheme);
   const sans = useClientSettings((settings) => settings.fontFamilySans);
   const mono = useClientSettings((settings) => settings.fontFamilyCode);
   return htmlRenderTheme(

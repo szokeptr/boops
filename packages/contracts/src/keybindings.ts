@@ -83,6 +83,7 @@ export const STATIC_KEYBINDING_COMMANDS = [
   "filePicker.toggle",
   "projectSearch.toggle",
   "usage.open",
+  // No longer bound; kept so keybinding files that synced the old defaults still decode.
   "theme.select",
   "appearance.cycle",
   "themeEditor.toggle",

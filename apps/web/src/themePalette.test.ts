@@ -3,50 +3,27 @@ import { converter } from "culori/fn";
 import { BUILT_IN_THEMES } from "@t3tools/shared/themePalettes";
 
 import { CONTEXT_CHIP_ACCENTS, contextChipColorVariable } from "./lib/contextChipAccents";
-import { appAtomRegistry } from "./rpc/atomRegistry";
 
 import {
   applyThemePalette,
-  canonicalThemePreference,
   contextChipVariables,
   getThemeDefinition,
+  isKnownThemePreference,
   getThemeColorsForMode,
   getThemeModes,
-  getCustomThemes,
   getStandardThemeColors,
-  getStoredCustomThemeCollection,
-  invalidateCustomThemes,
-  installCustomTheme,
-  parseThemeFile,
   parseThemeHalves,
-  publishedThemeDefinitions,
-  removeCustomTheme,
-  replaceCustomThemeCollection,
-  resolveDesktopTheme,
-  resolveThemeAppearance,
-  serializeThemeFile,
-  T3_CHAT_THEME,
   GROVE_THEME,
-  updateCustomTheme,
   updateThemeColorFamily,
-  CUSTOM_THEMES_STORAGE_KEY,
   createVividThemeColors,
   getDefaultThemeColors,
   themeColorToHex,
-  toCanonicalThemeColor,
-  THEME_FILE_VERSION,
 } from "./themePalette";
 
 function asHex(value: string): string {
   const hex = themeColorToHex(value);
   if (!hex) throw new Error(`Expected a theme color, received ${value}`);
   return hex.slice(0, 7);
-}
-
-function canonical(value: string): string {
-  const color = toCanonicalThemeColor(value);
-  if (!color) throw new Error(`Expected a theme color, received ${value}`);
-  return color;
 }
 
 function contrastRatio(first: string, second: string): number {
@@ -66,17 +43,6 @@ function contrastRatio(first: string, second: string): number {
 }
 
 describe("theme files", () => {
-  it("gives non-Latin theme names distinct stable ids", () => {
-    const file = {
-      version: THEME_FILE_VERSION,
-      appearance: "dark",
-      colors: { canvas: "#101820" },
-    };
-    const night = parseThemeFile({ ...file, name: "夜" });
-    expect(parseThemeFile({ ...file, name: "朝" }).id).not.toBe(night.id);
-    expect(parseThemeFile({ ...file, name: " 夜 " }).id).toBe(night.id);
-  });
-
   it("keeps built-in and standard search pairs readable and distinct from inline code", () => {
     const toOklab = converter("oklab");
     const distance = (first: string, second: string) => {
@@ -104,33 +70,6 @@ describe("theme files", () => {
         expect(distance(colors.searchMatchActiveBackground, background)).toBeGreaterThan(0.08);
       }
     }
-  });
-
-  it("round-trips custom search colours and fills them in for older theme files", () => {
-    const legacy = parseThemeFile({
-      version: THEME_FILE_VERSION,
-      name: "Legacy",
-      appearance: "dark",
-      colors: { canvas: "#101010" },
-    });
-    expect(legacy.colors.searchMatchBackground).toBe(
-      getDefaultThemeColors("dark").searchMatchBackground,
-    );
-    const theme = parseThemeFile({
-      version: THEME_FILE_VERSION,
-      name: "Search",
-      appearance: "dark",
-      colors: {
-        searchMatchBackground: "#224466",
-        searchMatchForeground: "#ffffff",
-        searchMatchActiveBackground: "#aaddff",
-        searchMatchActiveForeground: "#112233",
-      },
-      variants: { light: { searchMatchBackground: "#ddeeff", searchMatchForeground: "#112233" } },
-    });
-    const restored = parseThemeFile(JSON.parse(serializeThemeFile(theme)));
-    expect(restored.colors).toEqual(theme.colors);
-    expect(restored.variants).toEqual(theme.variants);
   });
 
   it.each(["searchMatchBackground", "searchMatchActiveBackground"] as const)(
@@ -212,352 +151,6 @@ describe("theme files", () => {
       expect(warnRed).toBeGreaterThan(warnBlue);
       expect(warnGreen).toBeGreaterThan(warnBlue);
     }
-  });
-
-  it("decodes literal CSS color formats into OKLCH without dropping alpha", () => {
-    const theme = parseThemeFile({
-      version: THEME_FILE_VERSION,
-      name: "Translucent",
-      appearance: "light",
-      colors: {
-        canvas: "oklch(62% 0.2 280deg / 50%)",
-        accent: "#abcd",
-        focus: "rgb(10 20 30 / 50%)",
-        error: "hsl(350 80% 50%)",
-        warning: "hwb(45 10% 20%)",
-        update: "lab(60% 40 30)",
-        messageAction: "lch(60% 50 120)",
-        sidebar: "oklab(0.6 0.1 -0.1)",
-        terminalCursor: "color(display-p3 0.8 0.2 0.3)",
-        terminalSelection: "rebeccapurple",
-        terminalScrollbar: "transparent",
-        terminalScrollbarHover: "rgb(10 20 30 / none)",
-      },
-    });
-
-    expect(theme.colors.canvas).toBe("oklch(0.62 0.2 280 / 0.5)");
-    expect(theme.colors.accent).toBe(canonical("#abcd"));
-    expect(themeColorToHex(theme.colors.accent)).toBe("#aabbccdd");
-    expect(themeColorToHex(theme.colors.focus)).toBe("#0a141e80");
-    expect(themeColorToHex(theme.colors.terminalSelection)).toBe("#663399");
-    expect(theme.colors.terminalScrollbar).toBe("oklch(0 0 0 / 0)");
-    expect(themeColorToHex(theme.colors.terminalScrollbarHover)).toBe("#0a141e00");
-    for (const role of [
-      "error",
-      "warning",
-      "update",
-      "messageAction",
-      "sidebar",
-      "terminalCursor",
-    ] as const) {
-      expect(theme.colors[role]).toMatch(/^oklch\(/);
-    }
-  });
-
-  it("gamut maps extreme finite OKLCH chroma from theme files", () => {
-    const theme = parseThemeFile({
-      version: THEME_FILE_VERSION,
-      name: "Extreme chroma",
-      appearance: "light",
-      colors: { accent: "oklch(0.5 1e303 0)" },
-    });
-
-    expect(theme.colors.accent).toBe("oklch(0.5 1e+303 0)");
-    expect(themeColorToHex(theme.colors.accent)).toBe("#b5005e");
-  });
-
-  it("keeps optional light and dark palettes under one theme id", () => {
-    const theme = parseThemeFile({
-      version: THEME_FILE_VERSION,
-      id: "aurora",
-      name: "Aurora",
-      appearance: "light",
-      colors: { canvas: "#f8fbff", text: "#10243d" },
-      variants: {
-        dark: { canvas: "#101827", text: "#eef5ff" },
-      },
-      css: "[data-chat-header] { border-bottom: 1px solid red; }",
-    });
-
-    expect(JSON.parse(serializeThemeFile(theme)).css).toBe(theme.css);
-    expect(getThemeModes(theme)).toEqual(["light", "dark"]);
-    expect(getThemeColorsForMode(theme, "dark")).toMatchObject({
-      canvas: canonical("#101827"),
-      text: canonical("#eef5ff"),
-    });
-    expect(getThemeModes(T3_CHAT_THEME)).toEqual(["light", "dark"]);
-    expect(resolveThemeAppearance(T3_CHAT_THEME.id, true, true)).toBe("dark");
-    expect(resolveDesktopTheme(T3_CHAT_THEME.id, true)).toBe("system");
-    expect(resolveThemeAppearance(T3_CHAT_THEME.id, false, false, "dark")).toBe("dark");
-    expect(resolveDesktopTheme(T3_CHAT_THEME.id, false, "dark")).toBe("dark");
-    expect(JSON.parse(serializeThemeFile(theme)).variants.dark).toMatchObject({
-      canvas: canonical("#101827"),
-      text: canonical("#eef5ff"),
-    });
-  });
-
-  it("preserves valid imported-theme collections and drops malformed metadata", () => {
-    vi.stubGlobal("window", {
-      localStorage: {
-        getItem: (key: string) =>
-          key === CUSTOM_THEMES_STORAGE_KEY
-            ? JSON.stringify([
-                {
-                  id: "github-dark",
-                  label: "GitHub Dark",
-                  appearance: "dark",
-                  colors: { canvas: "#0d1117" },
-                  collection: { id: "open-vsx:github.github-vscode-theme", label: "GitHub Theme" },
-                },
-                {
-                  id: "github-light",
-                  label: "GitHub Light",
-                  appearance: "light",
-                  colors: { canvas: "#ffffff" },
-                  collection: { id: "bad collection id", label: "GitHub Theme" },
-                },
-              ])
-            : null,
-      },
-    });
-
-    invalidateCustomThemes();
-    expect(getCustomThemes()).toMatchObject([
-      { collection: { id: "open-vsx:github.github-vscode-theme", label: "GitHub Theme" } },
-      { id: "github-light" },
-    ]);
-    expect(getCustomThemes()[1]).not.toHaveProperty("collection");
-
-    vi.unstubAllGlobals();
-    invalidateCustomThemes();
-  });
-
-  it("atomically replaces an imported collection and removes stale variants", () => {
-    const collection = { id: "open-vsx:demo.theme", label: "Demo Theme" };
-    const personalTheme = {
-      id: "personal",
-      label: "Personal",
-      appearance: "dark",
-      colors: { canvas: "#111111", futureRole: "hsl(10 20% 30%)" },
-      futureMetadata: { version: 2 },
-    };
-    const stored = new Map<string, string>([
-      [
-        CUSTOM_THEMES_STORAGE_KEY,
-        JSON.stringify([
-          personalTheme,
-          {
-            id: "old-light",
-            label: "Old Light",
-            appearance: "light",
-            colors: { canvas: "#ffffff" },
-            collection,
-          },
-          {
-            id: "removed-dark",
-            label: "Removed Dark",
-            appearance: "dark",
-            colors: { canvas: "#000000" },
-            collection,
-          },
-        ]),
-      ],
-    ]);
-    const setItem = vi.fn((key: string, value: string) => stored.set(key, value));
-    vi.stubGlobal("window", {
-      localStorage: {
-        getItem: (key: string) => stored.get(key) ?? null,
-        setItem,
-      },
-    });
-
-    invalidateCustomThemes();
-    const expectedCollection = getStoredCustomThemeCollection(collection.id);
-    getCustomThemes();
-    const concurrentlyAddedTheme = {
-      id: "other-tab",
-      label: "Other Tab",
-      appearance: "dark",
-      colors: { canvas: "#222222" },
-    };
-    stored.set(
-      CUSTOM_THEMES_STORAGE_KEY,
-      JSON.stringify([
-        ...JSON.parse(stored.get(CUSTOM_THEMES_STORAGE_KEY) ?? "[]"),
-        concurrentlyAddedTheme,
-      ]),
-    );
-    const replacement = [
-      {
-        ...parseThemeFile({
-          version: THEME_FILE_VERSION,
-          id: "old-light",
-          name: "New Light",
-          appearance: "light",
-          colors: { canvas: "#fafafa" },
-        }),
-        collection,
-      },
-      {
-        ...parseThemeFile({
-          version: THEME_FILE_VERSION,
-          id: "new-dark",
-          name: "New Dark",
-          appearance: "dark",
-          colors: { canvas: "#101010" },
-        }),
-        collection,
-      },
-    ];
-
-    expect(
-      replaceCustomThemeCollection(collection.id, replacement, { expectedCollection }),
-    ).toEqual(replacement);
-    expect(getCustomThemes().map((theme) => theme.id)).toEqual([
-      "personal",
-      "old-light",
-      "new-dark",
-      "other-tab",
-    ]);
-    expect(setItem).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(stored.get(CUSTOM_THEMES_STORAGE_KEY) ?? "[]")[0]).toEqual(personalTheme);
-
-    vi.unstubAllGlobals();
-    invalidateCustomThemes();
-  });
-
-  it("canonicalizes explicit writes without migrating untouched themes", () => {
-    const stored = new Map<string, string>();
-    const untouchedTheme = {
-      id: "legacy",
-      label: "Legacy",
-      appearance: "dark",
-      colors: { accent: "#5b6cff", futureRole: "hsl(10 20% 30%)" },
-      futureMetadata: { version: 2 },
-    };
-    stored.set(CUSTOM_THEMES_STORAGE_KEY, JSON.stringify([untouchedTheme]));
-    vi.stubGlobal("window", {
-      localStorage: {
-        getItem: (key: string) => stored.get(key) ?? null,
-        setItem: (key: string, value: string) => stored.set(key, value),
-      },
-    });
-
-    invalidateCustomThemes();
-    const createdTheme = installCustomTheme(
-      parseThemeFile({
-        version: THEME_FILE_VERSION,
-        id: "aurora",
-        name: "Aurora",
-        appearance: "light",
-        colors: { canvas: "#f8fbff", accent: "#5b6cff" },
-        sidebarArtwork: true,
-      }),
-    );
-    const updatedTheme = updateCustomTheme({
-      ...createdTheme,
-      label: "Aurora Night",
-      colors: { ...createdTheme.colors, accent: "hsl(263 70% 58%)" },
-    });
-
-    expect(updatedTheme).toMatchObject({
-      id: "aurora",
-      label: "Aurora Night",
-      colors: { accent: canonical("hsl(263 70% 58%)") },
-    });
-    expect(updatedTheme).not.toHaveProperty("sidebarArtwork");
-    const storedThemes = JSON.parse(stored.get(CUSTOM_THEMES_STORAGE_KEY) ?? "[]");
-    expect(storedThemes[0]).toEqual(untouchedTheme);
-    expect(storedThemes[1]).toMatchObject({
-      id: "aurora",
-      label: "Aurora Night",
-      colors: { accent: canonical("hsl(263 70% 58%)") },
-    });
-    expect(storedThemes[1]).not.toHaveProperty("sidebarArtwork");
-    invalidateCustomThemes();
-    expect(getCustomThemes().find((theme) => theme.id === "aurora")).toMatchObject({
-      id: "aurora",
-      colors: { accent: canonical("hsl(263 70% 58%)") },
-    });
-    removeCustomTheme("aurora");
-    expect(JSON.parse(stored.get(CUSTOM_THEMES_STORAGE_KEY) ?? "[]")).toEqual([untouchedTheme]);
-
-    vi.unstubAllGlobals();
-    invalidateCustomThemes();
-  });
-
-  it("writes from the cached raw snapshot without risking a destructive reread", () => {
-    const legacyTheme = {
-      id: "legacy",
-      label: "Legacy",
-      appearance: "dark",
-      colors: { accent: "#5b6cff" },
-      futureMetadata: true,
-    };
-    let storedThemes = JSON.stringify([legacyTheme]);
-    let readCount = 0;
-    const setItem = vi.fn((_key: string, value: string) => {
-      storedThemes = value;
-    });
-    vi.stubGlobal("window", {
-      localStorage: {
-        getItem: () => {
-          readCount += 1;
-          if (readCount > 1) throw new Error("transient read failure");
-          return storedThemes;
-        },
-        setItem,
-      },
-    });
-
-    invalidateCustomThemes();
-    expect(getCustomThemes()).toHaveLength(1);
-    installCustomTheme(
-      parseThemeFile({
-        version: THEME_FILE_VERSION,
-        id: "aurora",
-        name: "Aurora",
-        appearance: "light",
-        colors: { accent: "hsl(263 70% 58%)" },
-      }),
-    );
-
-    expect(readCount).toBe(1);
-    expect(setItem).toHaveBeenCalledOnce();
-    expect(JSON.parse(storedThemes)[0]).toEqual(legacyTheme);
-
-    vi.unstubAllGlobals();
-    invalidateCustomThemes();
-  });
-
-  it("refuses to overwrite a theme library that could not be read", () => {
-    const setItem = vi.fn();
-    vi.stubGlobal("window", {
-      localStorage: {
-        getItem: () => {
-          throw new Error("storage unavailable");
-        },
-        setItem,
-      },
-    });
-
-    invalidateCustomThemes();
-    expect(getCustomThemes()).toEqual([]);
-    expect(() =>
-      installCustomTheme(
-        parseThemeFile({
-          version: THEME_FILE_VERSION,
-          id: "aurora",
-          name: "Aurora",
-          appearance: "light",
-          colors: { accent: "#5b6cff" },
-        }),
-      ),
-    ).toThrow(`Failed to read the theme library from ${CUSTOM_THEMES_STORAGE_KEY}.`);
-    expect(setItem).not.toHaveBeenCalled();
-
-    vi.unstubAllGlobals();
-    invalidateCustomThemes();
   });
 });
 
@@ -654,7 +247,6 @@ describe("context chip colors", () => {
         },
       },
     });
-    invalidateCustomThemes();
     try {
       for (const appearance of ["light", "dark"] as const) {
         applyThemePalette("system", appearance);
@@ -670,7 +262,6 @@ describe("context chip colors", () => {
       }
     } finally {
       vi.unstubAllGlobals();
-      invalidateCustomThemes();
     }
   });
 
@@ -709,87 +300,25 @@ describe("context chip colors", () => {
 });
 
 describe("stored theme preferences", () => {
-  it("lets built-in and published halves unlock an appearance the base theme lacks", () => {
-    const lightOnly = parseThemeFile({
-      version: THEME_FILE_VERSION,
-      id: "paper",
-      name: "Paper",
-      appearance: "light",
-      colors: { canvas: "#f8fbff" },
-    });
-    const [publishedTheme] = publishedThemeDefinitions([
-      {
-        id: "constructor",
-        name: "Constructor",
-        appearance: "dark",
-        canvas: "#1a1b26",
-        accent: "#7aa2f7",
-      },
-    ]);
-    expect(publishedTheme).toBeDefined();
-    using _environmentThemes = vi.spyOn(appAtomRegistry, "get").mockReturnValue([publishedTheme]);
+  it("treats a custom theme saved by an older version as unknown", () => {
     vi.stubGlobal("window", {
       localStorage: {
         getItem: (key: string) =>
-          key === CUSTOM_THEMES_STORAGE_KEY ? JSON.stringify([lightOnly]) : null,
+          key === "t3code:themes:v1"
+            ? JSON.stringify([
+                { id: "paper", label: "Paper", appearance: "light", colors: { canvas: "#f8fbff" } },
+              ])
+            : null,
       },
     });
-    invalidateCustomThemes();
     try {
-      expect(resolveThemeAppearance("paper", true, true)).toBe("light");
-      const halves = { dark: GROVE_THEME.id };
-      expect(resolveThemeAppearance("paper", true, true, undefined, halves)).toBe("dark");
-      expect(resolveThemeAppearance("paper", false, false, "dark", halves)).toBe("dark");
-      expect(resolveDesktopTheme("paper", true, undefined, halves)).toBe("system");
-
-      expect(getThemeDefinition("constructor")).toEqual(publishedTheme);
-      expect(canonicalThemePreference("constructor")).toBe("constructor");
-      const publishedHalves = parseThemeHalves(JSON.stringify({ dark: "constructor" }));
-      expect(publishedHalves).toEqual({ dark: "constructor" });
-      expect(resolveThemeAppearance("paper", true, true, undefined, publishedHalves)).toBe("dark");
+      expect(getThemeDefinition("paper")).toBeNull();
+      expect(isKnownThemePreference("paper")).toBe(false);
+      expect(parseThemeHalves(JSON.stringify({ light: "paper", dark: GROVE_THEME.id }))).toEqual({
+        dark: GROVE_THEME.id,
+      });
     } finally {
       vi.unstubAllGlobals();
-      invalidateCustomThemes();
     }
-  });
-
-  it("decodes stored colors in memory without writing during reads", () => {
-    const storedThemes = JSON.stringify([
-      {
-        id: "aurora",
-        label: "Aurora",
-        appearance: "light",
-        colors: { canvas: "#f8fbff", futureRole: "#123456", accent: "not-a-color" },
-        variants: { dark: { canvas: "rgb(16 24 39)" } },
-      },
-      { id: "light", label: "Reserved", appearance: "light", colors: {} },
-      { id: "aurora", label: "Duplicate", appearance: "dark", colors: {} },
-    ]);
-    const setItem = vi.fn();
-    vi.stubGlobal("window", {
-      localStorage: {
-        getItem: (key: string) => (key === CUSTOM_THEMES_STORAGE_KEY ? storedThemes : null),
-        setItem,
-      },
-    });
-    invalidateCustomThemes();
-
-    const themes = getCustomThemes();
-    expect(themes).toHaveLength(1);
-    expect(themes[0]).toMatchObject({
-      id: "aurora",
-      colors: { canvas: canonical("#f8fbff"), accent: getDefaultThemeColors("light").accent },
-    });
-    expect(getThemeModes(themes[0]!)).toEqual(["light", "dark"]);
-    expect(getThemeColorsForMode(themes[0]!, "dark")?.canvas).toBe(canonical("rgb(16 24 39)"));
-    expect(setItem).not.toHaveBeenCalled();
-    expect(JSON.parse(storedThemes)[0].colors).toEqual({
-      canvas: "#f8fbff",
-      futureRole: "#123456",
-      accent: "not-a-color",
-    });
-
-    vi.unstubAllGlobals();
-    invalidateCustomThemes();
   });
 });
