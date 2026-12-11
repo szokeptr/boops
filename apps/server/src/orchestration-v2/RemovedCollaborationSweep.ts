@@ -1,4 +1,5 @@
 import { CommandId, type ThreadId } from "@t3tools/contracts";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
@@ -9,6 +10,7 @@ export const sweep = Effect.fn("RemovedCollaborationSweep.sweep")(
   function* () {
     const sql = yield* SqlClient.SqlClient;
     const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const random = yield* SecureRandom.SecureRandom;
     const leftovers = yield* sql<{ readonly threadId: ThreadId }>`
       SELECT thread_id AS "threadId" FROM orchestration_v2_projection_threads
       WHERE deleted_at IS NULL AND (
@@ -20,20 +22,22 @@ export const sweep = Effect.fn("RemovedCollaborationSweep.sweep")(
     yield* Effect.forEach(
       leftovers,
       ({ threadId }) =>
-        orchestrator
-          .dispatch({
-            type: "thread.delete",
-            commandId: CommandId.make(`removed-collaboration:delete:${threadId}`),
-            threadId,
-          })
-          .pipe(
-            Effect.catchCause((cause) =>
-              Effect.logWarning("Failed to delete a leftover group chat or member thread.", {
-                threadId,
-                cause,
-              }),
-            ),
+        random.uuidV4().pipe(
+          // A fixed id would replay an earlier start's rejection instead of retrying.
+          Effect.flatMap((uuid) =>
+            orchestrator.dispatch({
+              type: "thread.delete",
+              commandId: CommandId.make(`removed-collaboration:delete:${threadId}:${uuid}`),
+              threadId,
+            }),
           ),
+          Effect.catchCause((cause) =>
+            Effect.logWarning("Failed to delete a leftover group chat or member thread.", {
+              threadId,
+              cause,
+            }),
+          ),
+        ),
       { discard: true },
     );
   },
