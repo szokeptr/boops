@@ -6,13 +6,13 @@ import {
   type SecretProviderKind,
 } from "@t3tools/contracts";
 import { builtInSecretProviderDefinitions } from "@t3tools/secret-provider-definitions/registry";
+import { OnePasswordSecretProviderConfig } from "@t3tools/secret-provider-onepassword/shared/definition";
 import { useAtomValue } from "@effect/atom-react";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { AlertTriangleIcon, CheckIcon, KeyRoundIcon, RefreshCwIcon, TypeIcon } from "lucide-react";
 import { useState, type ComponentProps, type ComponentType, type ReactNode } from "react";
 
-import { isSecretsFeatureEnabled } from "../../env";
 import { useEnvironmentSettings } from "../../hooks/useSettings";
 import { OnePasswordIcon } from "../Icons";
 import { serverEnvironment } from "../../state/server";
@@ -23,7 +23,6 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SecretInput } from "./SecretInput";
-import { classifySecretProvider } from "./SecretProviderDialog.logic";
 
 export interface SecretSource {
   readonly id: SecretProviderId;
@@ -34,6 +33,10 @@ export interface SecretSource {
 const NO_SECRET_SOURCES: ReadonlyArray<SecretSource> = [];
 const STORED_VALUE = "__stored__";
 const decodeSecretReference = Schema.decodeUnknownOption(SecretReference);
+const decodeOnePasswordConfig = Schema.decodeUnknownOption(OnePasswordSecretProviderConfig);
+
+const isUsableSecretProvider = (provider: SecretProviderConfig) =>
+  provider.kind === "one_password" && Option.isSome(decodeOnePasswordConfig(provider.config));
 
 /** Secret providers a setting can point at; empty when the environment cannot read references. */
 export function useSecretSources(environmentId: EnvironmentId): ReadonlyArray<SecretSource> {
@@ -42,9 +45,9 @@ export function useSecretSources(environmentId: EnvironmentId): ReadonlyArray<Se
     serverEnvironment.configValueAtom(environmentId),
     (config) => config?.secretReferences === true,
   );
-  if (!isSecretsFeatureEnabled || !supported) return NO_SECRET_SOURCES;
+  if (!supported) return NO_SECRET_SOURCES;
   return (Object.entries(providers) as Array<[SecretProviderId, SecretProviderConfig]>)
-    .filter(([, config]) => classifySecretProvider(config).kind !== "unsupported")
+    .filter(([, config]) => isUsableSecretProvider(config))
     .map(([id, config]) => ({ id, kind: config.kind, label: config.label }));
 }
 

@@ -445,7 +445,7 @@ interface RemoteCache {
   readonly token: string;
 }
 
-/** The shared task-cache login (infra/task-cache/install.sh) also authorizes native clients. */
+/** Shared native-client cache, enabled by a `.task-cache.json` endpoint and a matching login. */
 const remoteCache = Effect.fn("nativeClient.remoteCache")(
   function* (home: string) {
     const environment = yield* HostProcess.Environment;
@@ -899,7 +899,7 @@ const reportTelemetry = Effect.fn("nativeClient.reportTelemetry")(
     if (!remote) return;
     const environment = yield* HostProcess.Environment;
     const recordedAt = yield* Clock.currentTimeMillis;
-    // Same machine label as Vite task reports (infra/task-cache/src/telemetry.ts).
+    // Machine label shared with Vite task reports.
     const fs = yield* FileSystem.FileSystem;
     const machine = yield* fs.readFileString(`${home}/.agents/MACHINE`).pipe(
       Effect.map((value) => value.trim()),
