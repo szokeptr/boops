@@ -152,11 +152,11 @@ describe("ApnsClient", () => {
       const request = apns.makePushNotificationRequest({
         token: "push-token",
         notification: {
-          title: "Room",
-          body: "Sent you a message",
+          title: "Boops",
+          body: "Something changed",
           environmentId: "env",
-          threadId: "relay-room-thread",
-          deepLink: "/rooms/env/room",
+          threadId: "relay-other-thread",
+          deepLink: "/settings",
         },
       });
 

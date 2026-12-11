@@ -204,7 +204,6 @@ function TimelineListFooter({
 }
 
 const EMPTY_TIMELINE_SKILLS: ReadonlyArray<ServerProviderSkill> = [];
-const EMPTY_TIMELINE_MENTION_NAMES: ReadonlyArray<string> = [];
 const EMPTY_CONVERSATION_MESSAGES: ReadonlyArray<
   Pick<OrchestrationV2ConversationMessage, "id" | "reactions">
 > = [];
@@ -248,8 +247,6 @@ interface MessagesTimelineProps {
   isWorking: boolean;
   /** A bot's conversation: bubbles and a typing row instead of the work log. */
   directMessage?: boolean;
-  /** Names the typing row, where several bots share the timeline. */
-  typingName?: string | null;
   runlessWorkActive?: boolean;
   activeTurnStartedAt?: string | null;
   /** Replaces "Thinking" while the active run's provider has not started a turn. */
@@ -328,8 +325,6 @@ interface MessagesTimelineProps {
   timestampFormat: TimestampFormat;
   workspaceRoot: string | undefined;
   skills?: ReadonlyArray<ServerProviderSkill>;
-  /** Keep the same array while the names are unchanged; every row reads it. */
-  mentionNames?: ReadonlyArray<string>;
   runs: ReadonlyArray<HandoffTimelineRun>;
   anchorMessageId: MessageId | null;
   onAnchorReady: (messageId: MessageId, anchorIndex: number) => void;
@@ -378,7 +373,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
   onReplyToResponse,
   isWorking,
   directMessage = false,
-  typingName = null,
   runlessWorkActive = false,
   activeTurnStartedAt = null,
   providerStartingLabel = null,
@@ -437,7 +431,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
   timestampFormat,
   workspaceRoot,
   skills = EMPTY_TIMELINE_SKILLS,
-  mentionNames = EMPTY_TIMELINE_MENTION_NAMES,
   runs: runsProp,
   anchorMessageId,
   onAnchorReady,
@@ -1086,16 +1079,12 @@ const ConversationTimeline = memo(function ConversationTimeline({
     routeThreadKey,
     threadRef: citationThreadRef,
     assistantName,
-    typingName,
     typingBot:
-      directMessage && project && typingName === null
-        ? { name: project.title, avatar: project.avatar ?? null }
-        : null,
+      directMessage && project ? { name: project.title, avatar: project.avatar ?? null } : null,
     markdownCwd,
     resolvedTheme,
     workspaceRoot,
     skills,
-    mentionNames,
     runs,
     activeThreadEnvironmentId,
     onRevertToTurnCount,

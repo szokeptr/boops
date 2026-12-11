@@ -51,7 +51,7 @@ export function WorkspaceSectionToolbar({
   onAddBot,
   showCompose = true,
 }: {
-  readonly onAddBot: (() => void) | undefined;
+  readonly onAddBot: () => void;
   readonly showCompose?: boolean;
 }) {
   const sidebarTabs = useSidebarWorkspaceTabs();
@@ -59,11 +59,7 @@ export function WorkspaceSectionToolbar({
   const deviceType = useDeviceType();
   return (
     <>
-      {onAddBot &&
-      showCompose &&
-      sidebarTabs !== "picker" &&
-      deviceType !== "duo-unfolded" &&
-      !compactTabs ? (
+      {showCompose && sidebarTabs !== "picker" && deviceType !== "duo-unfolded" && !compactTabs ? (
         <Toolbar placement="right">
           <Toolbar.Button accessibilityLabel="Add bot" icon="plus" onPress={onAddBot} />
         </Toolbar>

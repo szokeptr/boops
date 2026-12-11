@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import { Atom } from "effect/reactivity";
 import { createArtifactsEnvironmentAtoms } from "@t3tools/client-runtime/state/artifacts";
 import {
   isAtomCommandInterrupted,
@@ -17,21 +16,14 @@ import type {
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { useAtomCommand } from "./use-atom-command";
-import { memberEnvironment } from "./members";
 import { useEnvironmentQuery } from "./query";
 
 const artifactsEnvironment = createArtifactsEnvironmentAtoms(connectionAtomRuntime);
 
 const NO_ARTIFACTS: ReadonlyArray<Artifact> = [];
-const NO_MEMBER_ATOM = Atom.make(null).pipe(Atom.withLabel("artifacts:no-environment-member"));
-
-/** Artifacts are the owner's: a member session is denied them, so it never subscribes. */
 export function useArtifactsAllowed(environmentId: EnvironmentId | null): boolean {
   const canChange = useAtomValue(artifactsEnvironment.saveRender.permissionAtom(environmentId));
-  const member = useAtomValue(
-    environmentId === null ? NO_MEMBER_ATOM : memberEnvironment.sessionMemberAtom(environmentId),
-  );
-  return environmentId !== null && canChange && member === null;
+  return environmentId !== null && canChange;
 }
 
 /** Every bot's artifacts on the environment, most recently changed first. */

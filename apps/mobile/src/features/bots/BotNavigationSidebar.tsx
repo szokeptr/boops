@@ -30,10 +30,8 @@ import { splitVisibleBotRows } from "./BotListScreen";
 import { BotListRow, PinnedBotTiles } from "./BotListRow";
 import { BotListToolbar } from "./BotListToolbar";
 import { useBotNavigation, useSelectedBotKey } from "./useBotNavigation";
-import { useBotShareSheet } from "../members/BotShareSheet";
 import { useBotRows } from "./useBotRows";
 import { useWarmBotThreads } from "./useWarmBotThreads";
-import { RoomListSection } from "../rooms/RoomListSection";
 import { renderBotSidebarItem } from "./BotSidebarItem";
 import { NewSectionRow, SidebarSectionsContext, useBotSidebarItems } from "./sidebarSections";
 
@@ -46,7 +44,7 @@ interface BotNavigationSidebarProps {
   readonly onSearchQueryChange: (query: string) => void;
   readonly onOpenSettings: () => void;
   readonly onOpenEnvironmentSettings: () => void;
-  readonly onAddBot: (() => void) | undefined;
+  readonly onAddBot: () => void;
   readonly onRequestVisibility: () => void;
 }
 
@@ -113,8 +111,7 @@ function BotNavigationSidebarPane(
   const { state: catalogState } = useWorkspaceState();
   const { rows, threads, machineByEnvironmentId, showMachineBadges } = useBotRows();
   useWarmBotThreads(rows);
-  const share = useBotShareSheet();
-  const botActions = { ...useBotNavigation(), onShare: share.onShare };
+  const botActions = useBotNavigation();
   const selectedKey = useSelectedBotKey(rows, threads);
   const { visible: visibleRows, pinned, listed } = splitVisibleBotRows(rows, props.searchQuery);
   const sidebar = useBotSidebarItems({ rows, listed, searchQuery: props.searchQuery });
@@ -171,18 +168,11 @@ function BotNavigationSidebarPane(
         {...botActions}
       />
     ));
-  const listFooter = (
-    <>
-      <RoomListSection searchQuery={props.searchQuery} placedKeys={sidebar.placedKeys} />
-      <NewSectionRow searchQuery={props.searchQuery} />
-    </>
-  );
+  const listFooter = <NewSectionRow searchQuery={props.searchQuery} />;
 
   if (props.nativeChrome) {
     const headerItems = [
-      ...(props.onAddBot
-        ? [headerButton({ label: "Add bot", icon: "plus", onPress: props.onAddBot })]
-        : []),
+      headerButton({ label: "Add bot", icon: "plus", onPress: props.onAddBot }),
       headerButton({ label: "Settings", icon: "gearshape", onPress: props.onOpenSettings }),
     ];
     return (
@@ -234,7 +224,6 @@ function BotNavigationSidebarPane(
           ListFooterComponent={listFooter}
           ListEmptyComponent={pinned.length > 0 ? undefined : listEmpty}
         />
-        {share.sheet}
       </SidebarSectionsContext>
     );
   }
@@ -323,13 +312,11 @@ function BotNavigationSidebarPane(
                 }
               />
               <View className="flex-row items-center gap-2.5">
-                {props.onAddBot ? (
-                  <FallbackHeaderButton
-                    accessibilityLabel="Add bot"
-                    icon="plus"
-                    onPress={props.onAddBot}
-                  />
-                ) : null}
+                <FallbackHeaderButton
+                  accessibilityLabel="Add bot"
+                  icon="plus"
+                  onPress={props.onAddBot}
+                />
                 <FallbackHeaderButton
                   accessibilityLabel="Open settings"
                   icon="gearshape"
@@ -363,7 +350,6 @@ function BotNavigationSidebarPane(
             </View>
           </View>
         )}
-        {share.sheet}
       </View>
     </SidebarSectionsContext>
   );

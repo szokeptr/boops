@@ -17,6 +17,7 @@ export const ClientCacheKind = Schema.Literals([
   "vcs-refs",
   "project-favicon",
   "pull-request",
+  "sidebar-layout",
 ]);
 export type ClientCacheKind = typeof ClientCacheKind.Type;
 

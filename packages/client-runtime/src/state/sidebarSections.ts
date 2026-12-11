@@ -1,7 +1,6 @@
 import {
   type EnvironmentId,
   type ProjectId,
-  type RoomId,
   SIDEBAR_SECTION_TITLE_MAX_LENGTH,
   type SidebarLayout,
   type SidebarSection,
@@ -19,9 +18,6 @@ import {
 export const sidebarBotKey = (environmentId: EnvironmentId, projectId: ProjectId) =>
   `bot:${environmentId}:${projectId}`;
 
-export const sidebarRoomKey = (environmentId: EnvironmentId, roomId: RoomId) =>
-  `room:${environmentId}:${roomId}`;
-
 /** A section's title as typed, trimmed and clipped; null when nothing is left. */
 export function sidebarSectionTitle(input: string): string | null {
   const title = input.trim().slice(0, SIDEBAR_SECTION_TITLE_MAX_LENGTH).trim();
@@ -34,7 +30,7 @@ export interface OrganizedSidebarSection<T> {
 }
 
 /**
- * Sorts the visible bots and rooms into the viewer's sections, in the order they were placed.
+ * Sorts the visible bots into the viewer's sections, in the order they were placed.
  * The rest stay in their given order for the default lists. Keys this client cannot see are
  * skipped, not dropped, so a machine that is offline keeps its place.
  */
@@ -103,7 +99,7 @@ export function setSidebarSectionCollapsed(
   return updateSection(layout, sectionId, (section) => ({ ...section, collapsed }));
 }
 
-/** Its bots and rooms go back to the default lists. */
+/** Its bots go back to the default list. */
 export function removeSidebarSection(
   layout: SidebarLayout,
   sectionId: SidebarSectionId,
@@ -124,8 +120,8 @@ export function moveSidebarSection(
 }
 
 /**
- * Puts a bot or room into a section before `beforeKey`, or at its end, taking it out of any
- * other. A null section sends it back to the default lists.
+ * Puts a bot into a section before `beforeKey`, or at its end, taking it out of any
+ * other. A null section sends it back to the default list.
  */
 export function placeSidebarItem(
   layout: SidebarLayout,

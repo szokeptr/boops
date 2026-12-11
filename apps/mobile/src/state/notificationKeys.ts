@@ -3,7 +3,7 @@ import { WS_METHODS } from "@t3tools/contracts";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 
-/** Lets an environment seal bot reply previews to this phone; owners and members alike. */
+/** Lets an environment seal bot reply previews to this phone. */
 export const notificationKeyEnvironment = {
   registerDeviceKey: createEnvironmentRpcCommand(connectionAtomRuntime, {
     label: "environment-data:notifications:register-device-key",

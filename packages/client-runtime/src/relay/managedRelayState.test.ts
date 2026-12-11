@@ -62,13 +62,11 @@ function resetRegistry() {
 function createClient(overrides?: Partial<ManagedRelay.ManagedRelayClient["Service"]>) {
   return ManagedRelay.ManagedRelayClient.of({
     relayUrl: "https://relay.example.test",
-    listEnvironments: () => Effect.succeed({ environments: [environment], invites: [] }),
+    listEnvironments: () => Effect.succeed([environment]),
     listDevices: () => Effect.succeed([device]),
     createEnvironmentLinkChallenge: () => Effect.die("unused"),
     linkEnvironment: () => Effect.die("unused"),
     unlinkEnvironment: () => Effect.die("unused"),
-    acceptEnvironmentInvite: () => Effect.die("unused"),
-    declineEnvironmentInvite: () => Effect.die("unused"),
     getManagedTunnelLimit: () => Effect.die("unused"),
     getEnvironmentStatus: () =>
       Effect.succeed({

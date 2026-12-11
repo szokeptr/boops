@@ -32,5 +32,3 @@ list names and labels, never values.
   `replace: true`, or in Settings. Delete is the way out.
 - Values live in `ServerSecretStore` (`vault-entry-<id>`) for now. Entries backed by 1Password
   references come later and keep the same model.
-- Only the owner's conversations use vaults for now. Member conversations need a per-bot member
-  grant like `memberConnectionIds` (see ADR 0001) before they can.

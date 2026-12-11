@@ -50,11 +50,6 @@ interface ComposerPrimaryActionsProps {
   onInterrupt: () => void;
   /** A bot's colour in its DM: send wears it, and stop steps back to neutral. */
   accent?: { readonly background: string; readonly foreground: string } | null | undefined;
-  /** Names what stop stops, such as one bot in a group chat. */
-  interruptLabel?: string;
-  /** Several things to stop: the stop control opens a menu of them instead of calling `onInterrupt`. */
-  interruptChoices?: ReadonlyArray<{ readonly key: string; readonly label: string }>;
-  onInterruptChoice?: (key: string) => void;
   onImplementPlanInNewThread: () => void;
   compactBeforeSendTokens?: number | null;
   keepFullHistory?: boolean;
@@ -110,9 +105,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   onPreviousPendingQuestion,
   onInterrupt,
   accent = null,
-  interruptLabel,
-  interruptChoices,
-  onInterruptChoice,
   onImplementPlanInNewThread,
   compactBeforeSendTokens = null,
   keepFullHistory = false,
@@ -150,51 +142,27 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         : "bg-destructive/90 text-white shadow-xs shadow-destructive/24 inset-shadow-control-highlight hover:bg-destructive",
       insidePendingAction ? "size-8 sm:size-7" : "size-8 sm:h-8 sm:w-8",
     );
-  const renderStopGenerationButton = (insidePendingAction: boolean) =>
-    interruptChoices !== undefined && interruptChoices.length > 1 ? (
-      <Menu key="interrupt">
-        <MenuTrigger
-          disabled={!canOperateThread}
-          render={
-            <button
-              type="button"
-              className={stopButtonClassName(insidePendingAction)}
-              {...pointerFocusProps}
-              aria-label={interruptLabel ?? "Stop"}
-            />
-          }
-        >
-          {stopIcon}
-        </MenuTrigger>
-        <MenuPopup align="end" side="top" {...composerFloatingLayerProps}>
-          {interruptChoices.map((choice) => (
-            <MenuItem key={choice.key} onClick={() => onInterruptChoice?.(choice.key)}>
-              {choice.label}
-            </MenuItem>
-          ))}
-        </MenuPopup>
-      </Menu>
-    ) : (
-      <Tooltip key="interrupt">
-        <TooltipTrigger
-          render={
-            <button
-              type="button"
-              className={stopButtonClassName(insidePendingAction)}
-              {...pointerFocusProps}
-              disabled={!canOperateThread}
-              onClick={() => {
-                if (canOperateThread) onInterrupt();
-              }}
-              aria-label={interruptLabel ?? "Stop generation"}
-            />
-          }
-        >
-          {stopIcon}
-        </TooltipTrigger>
-        <TooltipPopup>{interruptLabel ?? "Interrupt"}</TooltipPopup>
-      </Tooltip>
-    );
+  const renderStopGenerationButton = (insidePendingAction: boolean) => (
+    <Tooltip key="interrupt">
+      <TooltipTrigger
+        render={
+          <button
+            type="button"
+            className={stopButtonClassName(insidePendingAction)}
+            {...pointerFocusProps}
+            disabled={!canOperateThread}
+            onClick={() => {
+              if (canOperateThread) onInterrupt();
+            }}
+            aria-label="Stop generation"
+          />
+        }
+      >
+        {stopIcon}
+      </TooltipTrigger>
+      <TooltipPopup>Interrupt</TooltipPopup>
+    </Tooltip>
+  );
 
   if (pendingAction) {
     return (

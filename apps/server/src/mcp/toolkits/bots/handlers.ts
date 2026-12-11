@@ -1,10 +1,9 @@
-import { OrchestratorMcpFailure, RoomId, type RoomsError } from "@t3tools/contracts";
+import { OrchestratorMcpFailure } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
 import * as BotCalls from "../../../bots/BotCalls.ts";
 import type { BotFamilyError } from "../../../bots/botFamily.ts";
 import * as Bots from "../../../bots/Bots.ts";
-import * as Rooms from "../../../rooms/Rooms.ts";
 import { assertNotLinked } from "../../linkOrigin.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { loadCaller } from "../../threadAccess.ts";
@@ -56,15 +55,6 @@ const mapBotErrors = <A, R>(
       error._tag === "OrchestratorMcpFailure" ? error : toFailure(error),
     ),
   );
-
-const roomFailure = (error: RoomsError) =>
-  new OrchestratorMcpFailure({
-    code: error.reason === "not-found" ? "target_required" : "orchestration_error",
-    message:
-      error.reason === "not-found"
-        ? "You are not in that group chat. Call list_group_chats for the ones you are in."
-        : error.message,
-  });
 
 const handlers = {
   create_child_bot: McpToolAccess.actsAsCaller((input) =>
@@ -172,40 +162,6 @@ const handlers = {
       const thread = yield* callerThread;
       const calls = yield* BotCalls.BotCalls;
       return { ended: yield* calls.endForThread(thread.id) };
-    }),
-  ),
-  list_group_chats: McpToolAccess.readsAsCaller(() =>
-    Effect.gen(function* () {
-      const projectId = yield* callerBot;
-      const rooms = yield* Rooms.Rooms;
-      const groupChats = yield* rooms.roomsOfBot(projectId).pipe(Effect.mapError(roomFailure));
-      return { groupChats };
-    }),
-  ),
-  post_to_group_chat: McpToolAccess.actsAsCaller((input) =>
-    Effect.gen(function* () {
-      const from = yield* callerThread;
-      const rooms = yield* Rooms.Rooms;
-      yield* rooms
-        .postAsBot({ from, roomId: RoomId.make(input.roomId), text: input.text })
-        .pipe(Effect.mapError(roomFailure));
-      return { posted: true };
-    }),
-  ),
-  stay_quiet: McpToolAccess.actsAsCaller(() =>
-    Effect.gen(function* () {
-      const thread = yield* callerThread;
-      const rooms = yield* Rooms.Rooms;
-      yield* rooms.stayQuiet(thread).pipe(
-        Effect.mapError(
-          () =>
-            new OrchestratorMcpFailure({
-              code: "invalid_request",
-              message: "There is no group chat turn to end here. Just reply as usual.",
-            }),
-        ),
-      );
-      return { quiet: true };
     }),
   ),
 } satisfies McpToolAccess.Handlers<typeof BotToolkit.tools>;

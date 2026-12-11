@@ -247,8 +247,7 @@ export function ComposerActionButton(props: {
   readonly accessibilityLabel: string;
   readonly disabled?: boolean;
   readonly icon: ComponentProps<typeof SymbolView>["name"];
-  /** Omitted when a Menu wrapping the button opens on tap. */
-  readonly onPress?: () => void;
+  readonly onPress: () => void;
   readonly variant?: "primary" | "danger" | "neutral";
   /** Replaces the primary fill, such as a bot's colour in its DM. */
   readonly accent?: { readonly background: string; readonly foreground: string } | null;

@@ -53,8 +53,6 @@ export * from "./t3ProjectFile.ts";
 export * from "./editor.ts";
 export * from "./project.ts";
 export * from "./bot.ts";
-export * from "./members.ts";
-export * from "./rooms.ts";
 export * from "./sidebarLayout.ts";
 export * from "./artifacts.ts";
 export * from "./notificationKeys.ts";

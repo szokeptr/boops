@@ -74,6 +74,7 @@ import * as SecretCheck from "./secrets/SecretCheck.ts";
 import * as SecretResolver from "./secrets/SecretResolver.ts";
 import * as ProviderInstanceRegistryHydration from "./provider/ProviderInstanceRegistryHydration.ts";
 import * as ProjectSettingsOverrideSweep from "./provider/ProjectSettingsOverrideSweep.ts";
+import * as RemovedCollaborationSweep from "./orchestration-v2/RemovedCollaborationSweep.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
 import * as McpHttpServer from "./mcp/McpHttpServer.ts";
 import * as PeerForwarding from "./peer/PeerForwarding.ts";
@@ -152,8 +153,6 @@ import * as McpOAuth from "./auth/McpOAuth.ts";
 import * as McpOAuthHttp from "./auth/mcpOAuthHttp.ts";
 import * as ConnectorCredentials from "./connectors/ConnectorCredentials.ts";
 import * as Connectors from "./connectors/Connectors.ts";
-import * as Members from "./members/Members.ts";
-import * as Rooms from "./rooms/Rooms.ts";
 import * as SidebarLayouts from "./sidebarLayout/SidebarLayouts.ts";
 import * as Artifacts from "./artifacts/Artifacts.ts";
 import * as HtmlRender from "./htmlRender/HtmlRender.ts";
@@ -916,6 +915,16 @@ const layerMakeServer = Layer.unwrap(
         );
       }),
     );
+    const layerRemovedCollaborationSweep = Layer.effectDiscard(
+      Effect.gen(function* () {
+        const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
+        yield* startup.awaitCommandReady.pipe(
+          Effect.andThen(RemovedCollaborationSweep.sweep()),
+          Effect.ignore,
+          Effect.forkScoped,
+        );
+      }),
+    );
     const layerRuntimeState = Layer.effectDiscard(
       Effect.gen(function* () {
         yield* Deferred.succeed(runtimeStateParked, undefined).pipe(Effect.orDie);
@@ -1297,6 +1306,7 @@ const layerMakeServer = Layer.unwrap(
       layerRoutes,
       layerHttpListening,
       layerDesktopReadySignal,
+      layerRemovedCollaborationSweep,
       layerRuntimeState.pipe(Layer.provide(layerLauncher)),
       layerTailscaleServe,
       layerCloudDesiredLinkReconcile,
@@ -1305,14 +1315,11 @@ const layerMakeServer = Layer.unwrap(
 
     return layerServerApplication.pipe(
       Layer.provide(CloudLink.layer.pipe(Layer.provideMerge(ConnectReachability.layer))),
-      Layer.provide(Rooms.layerLive),
       Layer.provide(SidebarLayouts.layer),
       // Artifacts: from /mcp (agents) and WebSocket (the panel).
       Layer.provide(
         Artifacts.layer.pipe(Layer.provide(HtmlRender.layer), Layer.provide(PreviewBrowser.layer)),
       ),
-      // Members: from WebSocket (the owner, a member leaving) and Connect mints.
-      Layer.provide(Members.layer),
       Layer.provideMerge(layerRuntimeServices),
       Layer.provideMerge(
         McpSessionRegistry.layer.pipe(

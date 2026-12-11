@@ -54,7 +54,6 @@ import {
   ArchiveRestoreIcon,
   ArrowLeftIcon,
   BotIcon,
-  UsersIcon,
   PhoneIcon,
   BugIcon,
   ChartNoAxesColumnIcon,
@@ -82,8 +81,6 @@ import {
   UserPlusIcon,
 } from "lucide-react";
 import { openDeleteBotDialog, useBotArchive, useCanManageBot } from "./bots/BotLifecycle";
-import { openShareBotDialog } from "./members/ShareBotDialog";
-import { useCanManageMembers, useIsMemberOnly } from "../state/members";
 import { useArtifactsAllowed } from "../state/artifacts";
 import { useRightPanelStore } from "../rightPanelStore";
 import { openThreadFind } from "./chat/threadFindStore";
@@ -244,8 +241,6 @@ import {
   sourceControlHostIcon,
 } from "./CommandPaletteAddProject";
 import { openCreateBotDialog } from "./CreateBotDialog";
-import { openCreateRoomDialog } from "./rooms/CreateRoomDialog";
-import { useRoomLists } from "../state/rooms";
 import { useCommandPaletteThreadItems } from "./CommandPaletteThreadItems";
 import { useCommandPaletteThemeItems } from "./CommandPaletteThemeItems";
 import {
@@ -542,11 +537,7 @@ function OpenCommandPaletteDialog(props: {
     handleNewThread,
   });
   const canManageContextualBot = useCanManageBot(contextualProjectRef?.environmentId ?? null);
-  const canShareContextualBot = useCanManageMembers(contextualProjectRef?.environmentId ?? null);
   const artifactsAvailable = useArtifactsAllowed(referenceThreadRef?.environmentId ?? null);
-  const memberOnly = useIsMemberOnly();
-  // Group chats live on each machine with its bots, as threads and bots do.
-  const roomLists = useRoomLists(environments.map((environment) => environment.environmentId));
   const { archiveBot, unarchiveBot } = useBotArchive();
   const projectPickerEntries = buildSidebarProjectPickerEntries({
     groups: pickableProjectGroups(projectGroups),
@@ -1223,9 +1214,8 @@ function OpenCommandPaletteDialog(props: {
     if (firstOption) startNewProject(firstOption.environmentId, null);
   };
 
-  const actionItems: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
-  if (!memberOnly) {
-    actionItems.push({
+  const actionItems: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [
+    {
       kind: "action",
       value: "action:new-bot",
       searchTerms: ["new bot", "create bot", "add bot", "hatch", "assistant"],
@@ -1233,60 +1223,8 @@ function OpenCommandPaletteDialog(props: {
       icon: <BotIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "bot.new",
       run: async () => openCreateBotDialog(),
-    });
-  }
-
-  const creatableRoomLists = roomLists.filter((list) => list.snapshot?.canCreate === true);
-  const labelRoomMachines = roomLists.filter((list) => list.snapshot !== null).length > 1;
-  for (const list of creatableRoomLists) {
-    const label = environmentLabelById.get(list.environmentId) ?? null;
-    const named = creatableRoomLists.length > 1 && label !== null;
-    actionItems.push({
-      kind: "action",
-      value: `action:new-group-chat:${list.environmentId}`,
-      searchTerms: [
-        "new group chat",
-        "group",
-        "room",
-        "people",
-        "together",
-        "chat with",
-        ...(named ? [label] : []),
-      ],
-      title: named ? `New group chat on ${label}` : "New group chat",
-      icon: <UsersIcon className={ITEM_ICON_CLASS} />,
-      run: async () => openCreateRoomDialog(list.environmentId),
-    });
-  }
-  for (const list of roomLists) {
-    const label = labelRoomMachines ? (environmentLabelById.get(list.environmentId) ?? null) : null;
-    for (const room of list.snapshot?.rooms ?? []) {
-      if (!room.joined) continue;
-      const archived = room.archivedAt !== null;
-      const description = [archived ? "Archived" : null, label].filter(Boolean).join(" · ");
-      actionItems.push({
-        kind: "action",
-        value: `room:${list.environmentId}:${room.id}`,
-        searchTerms: [
-          room.title,
-          ...room.participants.map((entry) => entry.name),
-          "group chat",
-          ...(label === null ? [] : [label]),
-        ],
-        title: room.title,
-        searchTitle: room.title,
-        ...(description === "" ? {} : { description }),
-        ...(archived ? { secondary: true } : {}),
-        icon: <UsersIcon className={ITEM_ICON_CLASS} />,
-        run: async () => {
-          await navigate({
-            to: "/rooms/$environmentId/$roomId",
-            params: { environmentId: list.environmentId, roomId: room.id },
-          });
-        },
-      });
-    }
-  }
+    },
+  ];
 
   if (projects.length > 0) {
     const activeProjectTitle =
@@ -1714,18 +1652,6 @@ function OpenCommandPaletteDialog(props: {
       description: currentProjectGroup.displayName,
       icon: <Trash2Icon className={ITEM_ICON_CLASS} />,
       run: async () => openDeleteBotDialog(bot),
-    });
-  }
-  if (currentProjectGroup && contextualProjectRef && canShareContextualBot) {
-    const bot = { ...contextualProjectRef, name: currentProjectGroup.displayName };
-    actionItems.push({
-      kind: "action",
-      value: "action:bot-share",
-      searchTerms: ["share", "invite", "people", "members", "partner", "bot"],
-      title: "Share bot…",
-      description: currentProjectGroup.displayName,
-      icon: <UserPlusIcon className={ITEM_ICON_CLASS} />,
-      run: async () => openShareBotDialog(bot),
     });
   }
   if (referenceThreadRef !== null && artifactsAvailable) {

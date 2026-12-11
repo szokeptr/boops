@@ -2,8 +2,6 @@ import {
   BotCreateResult,
   BotMcpCreateChildInput,
   BotMcpDelivery,
-  BotMcpListGroupChatsResult,
-  BotMcpPostToGroupChatInput,
   BotMcpEndCallResult,
   BotMcpListBotsResult,
   BotMcpMessageBotInput,
@@ -21,7 +19,6 @@ import { Tool, Toolkit } from "effect/ai";
 
 import * as BotCalls from "../../../bots/BotCalls.ts";
 import * as Bots from "../../../bots/Bots.ts";
-import * as Rooms from "../../../rooms/Rooms.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
@@ -162,45 +159,6 @@ const ReactToMessageTool = Tool.make("react_to_message", {
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, false);
 
-const ListGroupChatsTool = Tool.make("list_group_chats", {
-  description:
-    "List the group chats you are in, with the people and other bots in each. Your replies to messages in a group chat reach it on their own; use post_to_group_chat only to speak up unprompted.",
-  success: BotMcpListGroupChatsResult,
-  failure: OrchestratorMcpFailure,
-  failureMode: "return",
-  dependencies: [...dependencies, Rooms.Rooms],
-})
-  .annotate(Tool.Title, "List group chats")
-  .annotate(Tool.Readonly, true)
-  .annotate(Tool.Destructive, false)
-  .annotate(Tool.Idempotent, true);
-
-const PostToGroupChatTool = Tool.make("post_to_group_chat", {
-  description:
-    "Post a message as yourself in a group chat you are in, from a routine or when the user asks you to tell the group something. Everyone in it sees it; @Name another bot to hand it something. Not for replying in the group chat you were asked in: that reply posts itself.",
-  parameters: BotMcpPostToGroupChatInput,
-  success: Schema.Struct({ posted: Schema.Boolean }),
-  failure: OrchestratorMcpFailure,
-  failureMode: "return",
-  dependencies: [...dependencies, Rooms.Rooms],
-})
-  .annotate(Tool.Title, "Post to a group chat")
-  .annotate(Tool.Destructive, false)
-  .annotate(Tool.OpenWorld, true);
-
-const StayQuietTool = Tool.make("stay_quiet", {
-  description:
-    "In a group chat, end this turn without posting anything. Call it when you were woken without an @mention and have nothing specific to add; any text you write instead is posted to everyone.",
-  success: Schema.Struct({ quiet: Schema.Boolean }),
-  failure: OrchestratorMcpFailure,
-  failureMode: "return",
-  dependencies: [...dependencies, Rooms.Rooms],
-})
-  .annotate(Tool.Title, "Stay quiet")
-  .annotate(Tool.Destructive, false)
-  .annotate(Tool.Idempotent, true)
-  .annotate(Tool.OpenWorld, false);
-
 export const BotToolkit = Toolkit.make(
   CreateChildBotTool,
   ListBotsTool,
@@ -212,7 +170,4 @@ export const BotToolkit = Toolkit.make(
   TellUserTool,
   EndCallTool,
   ReactToMessageTool,
-  ListGroupChatsTool,
-  PostToGroupChatTool,
-  StayQuietTool,
 );

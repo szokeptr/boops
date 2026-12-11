@@ -84,7 +84,8 @@ describe("V2 preview upgrade", () => {
         [102, "ProviderTurnAttemptIndex"],
         [103, "TurnItemMessageOrdinalIndex"],
         [104, "TurnItemInlineWorkOutput"],
-        [105, "Artifacts"],
+        [105, "DropCollaboration"],
+        [106, "Artifacts"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);
@@ -212,7 +213,8 @@ describe("V2 preview upgrade", () => {
         [102, "ProviderTurnAttemptIndex"],
         [103, "TurnItemMessageOrdinalIndex"],
         [104, "TurnItemInlineWorkOutput"],
-        [105, "Artifacts"],
+        [105, "DropCollaboration"],
+        [106, "Artifacts"],
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
