@@ -52,6 +52,7 @@ import { appAtomRegistry } from "./state/atom-registry";
 import { subscribeComposerDraftModelReconciliation } from "./state/use-composer-drafts";
 import { environmentThreadShells } from "./state/threads";
 import { environmentShell, shellCachesReadAtom } from "./state/shell";
+import { sidebarLayoutCachesReadAtom } from "./state/sidebarLayout";
 import { OverlayPortalHost } from "./components/ui/OverlayPortal";
 import { shouldHandleAppLink, restoreDraftLinkState } from "./lib/appLinking";
 import { hasCloudPublicConfig } from "./features/cloud/publicConfig";
@@ -216,6 +217,7 @@ const SPLASH_SHELL_CACHE_WAIT_MS = 1_500;
 function SplashScreenCoordinator() {
   const { isReady } = useAppearancePreferences();
   const shellCachesRead = useAtomValue(shellCachesReadAtom);
+  const sidebarLayoutCachesRead = useAtomValue(sidebarLayoutCachesReadAtom);
   const [waitEnded, setWaitEnded] = useState(false);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the limit on how long the native splash screen waits for cached shells
@@ -226,7 +228,7 @@ function SplashScreenCoordinator() {
 
   // The thread list paints every environment's cached rows at once when the splash hides
   // after they are read.
-  const canHide = isReady && (shellCachesRead || waitEnded);
+  const canHide = isReady && ((shellCachesRead && sidebarLayoutCachesRead) || waitEnded);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hides the native splash screen once preferences and cached shells have loaded
   useEffect(() => {
     if (canHide) void SplashScreen.hide();
