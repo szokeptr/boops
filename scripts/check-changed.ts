@@ -466,7 +466,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
   ).pipe(Effect.catch((error) => Effect.succeed({ ok: false, output: error.message })));
 
   // CI's Lint job checks that generated GraphQL operations match their sources.
-  const graphql = ["apps/server", "packages/source-control-github"].filter((dir) =>
+  const graphql = ["packages/source-control-github"].filter((dir) =>
     files.some((file) => file.startsWith(`${dir}/`)),
   );
   const filters = (names: ReadonlyArray<string>) => names.flatMap((name) => ["--filter", name]);
@@ -561,7 +561,6 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
   const ciOnly = Object.entries({
     "full test suites": outputs.test || outputs.test_web || outputs.test_server,
     build: outputs.build,
-    rust: outputs.rust,
     "mobile native lint": outputs.mobile_native,
     "release smoke": outputs.release_smoke,
   }).flatMap(([job, runs]) => (runs ? [job] : []));

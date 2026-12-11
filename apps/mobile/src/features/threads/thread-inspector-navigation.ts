@@ -7,10 +7,9 @@ import { useAdaptiveWorkspaceLayout } from "../layout/AdaptiveWorkspaceLayout";
 export type ThreadInspectorMode = "route" | "files" | "preview";
 
 export type ThreadInspectorTarget = {
-  readonly type: "thread" | "device";
+  readonly type: "thread";
   readonly environmentId: string;
   readonly threadId: string;
-  readonly deviceKey?: string;
 };
 
 export const ThreadInspectorNavigationContext = createContext<

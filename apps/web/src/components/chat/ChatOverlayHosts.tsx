@@ -1,17 +1,8 @@
-import type { DeviceServiceState, MessageId, ScopedThreadRef } from "@t3tools/contracts";
-import { useAtomValue } from "@effect/atom-react";
+import type { MessageId } from "@t3tools/contracts";
 
 import { Atom } from "effect/reactivity";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-
-import { useRightPanelStore } from "~/rightPanelStore";
-
-import { DeviceSetup } from "../device/DeviceSetup";
-
-import { Dialog } from "../ui/dialog";
-
-import { WizardPopup } from "../ui/wizard";
 
 import { registerThreadOverlay } from "./threadOverlayRetention";
 
@@ -37,47 +28,6 @@ function makeThreadOverlayAtom<T>(label: string): ThreadOverlayAtom<T> {
 
 function closeThreadOverlay<T>(atom: ThreadOverlayAtom<T>): void {
   appAtomRegistry.set(atom, null);
-}
-
-function useThreadOverlay<T>(atom: ThreadOverlayAtom<T>, threadKey: string | null): T | null {
-  const entry = useAtomValue(atom);
-  return threadKey !== null && entry?.threadKey === threadKey ? entry.value : null;
-}
-
-const deviceSetupDialogAtom = makeThreadOverlayAtom<true>("device-setup-dialog");
-
-export function openDeviceSetupDialog(threadKey: string): void {
-  appAtomRegistry.set(deviceSetupDialogAtom, { threadKey, value: true });
-}
-
-export function DeviceSetupDialogHost(props: {
-  readonly threadKey: string | null;
-  readonly threadRef: ScopedThreadRef | null;
-  readonly state: DeviceServiceState;
-}) {
-  const open = useThreadOverlay(deviceSetupDialogAtom, props.threadKey) !== null;
-  const { threadRef } = props;
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(nextOpen) => {
-        if (!nextOpen) closeThreadOverlay(deviceSetupDialogAtom);
-      }}
-    >
-      <WizardPopup>
-        {threadRef ? (
-          <DeviceSetup
-            environmentId={threadRef.environmentId}
-            state={props.state}
-            onComplete={() => {
-              useRightPanelStore.getState().open(threadRef, "device");
-              closeThreadOverlay(deviceSetupDialogAtom);
-            }}
-          />
-        ) : null}
-      </WizardPopup>
-    </Dialog>
-  );
 }
 
 interface PendingRevert {

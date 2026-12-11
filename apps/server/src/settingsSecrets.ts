@@ -2,11 +2,9 @@ import {
   AntigravitySettings,
   ClaudeSettings,
   CodexSettings,
-  EasDeviceHostConfig,
   type ProviderInstanceConfig,
   type ServerSettings,
   type SettingsSecretValue,
-  SimlockDeviceHostConfig,
   UsageLimitSourceConfig,
   VoiceCallSettings,
   isSecretReference,
@@ -33,8 +31,6 @@ const providerSecretFields = new Map([
   ),
 ]);
 const usageLimitSecretFields = secretSettingsFields(UsageLimitSourceConfig);
-const easDeviceHostSecretFields = secretSettingsFields(EasDeviceHostConfig);
-const simlockDeviceHostSecretFields = secretSettingsFields(SimlockDeviceHostConfig);
 const voiceCallSecretFields = secretSettingsFields(VoiceCallSettings);
 const encode = (value: string) => Buffer.from(value, "utf8").toString("base64url");
 
@@ -196,29 +192,6 @@ function mapSecretFieldGroups(
     ]),
   ) as ServerSettings["usageLimitSources"];
 
-  const easDeviceHosts = settings.easDeviceHosts.map(
-    (host) =>
-      mapFields(
-        host,
-        easDeviceHostSecretFields,
-        (field, serverHost) =>
-          `device-host-${encode(host.id)}-${encode(field)}` +
-          (serverHost === null ? "" : `-${encode(serverHost)}`),
-      ) as EasDeviceHostConfig,
-  );
-
-  // Its own prefix: an EAS and a Simlock host may share an id.
-  const simlockDeviceHosts = settings.simlockDeviceHosts.map(
-    (host) =>
-      mapFields(
-        host,
-        simlockDeviceHostSecretFields,
-        (field, serverHost) =>
-          `simlock-device-host-${encode(host.id)}-${encode(field)}` +
-          (serverHost === null ? "" : `-${encode(serverHost)}`),
-      ) as SimlockDeviceHostConfig,
-  );
-
   const voiceCalls = mapFields(
     settings.voiceCalls,
     voiceCallSecretFields,
@@ -231,8 +204,6 @@ function mapSecretFieldGroups(
     providerInstances,
     sourceControlHosts,
     usageLimitSources,
-    easDeviceHosts,
-    simlockDeviceHosts,
     voiceCalls,
   };
 }

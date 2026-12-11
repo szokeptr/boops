@@ -125,17 +125,11 @@ const RPC_AGGREGATES = {
   [WS_METHODS.serverLogoutAcpRegistry]: "server",
   [WS_METHODS.serverDiscoverSourceControl]: "server",
   [WS_METHODS.serverCheckSecretSource]: "server",
-  [WS_METHODS.serverGetTraceDiagnostics]: "server",
-  [WS_METHODS.serverGetProcessDiagnostics]: "server",
   [WS_METHODS.serverGetHostResources]: "server",
-  [WS_METHODS.serverGetProcessResourceHistory]: "server",
-  [WS_METHODS.serverGetResourceTelemetryHistory]: "server",
-  [WS_METHODS.serverRetryResourceTelemetry]: "server",
   [WS_METHODS.serverCheckOtlpEndpoint]: "server",
   [WS_METHODS.serverPrepareTriage]: "server",
   [WS_METHODS.serverGetUsageSummary]: "server",
   [WS_METHODS.serverRefreshUsageRates]: "server",
-  [WS_METHODS.serverSignalProcess]: "server",
   [WS_METHODS.serverReportClientActivity]: "server",
   [WS_METHODS.scheduledTasksSubscribe]: "scheduledTasks",
   [WS_METHODS.scheduledTasksUpsert]: "scheduledTasks",
@@ -228,7 +222,6 @@ const RPC_AGGREGATES = {
   [WS_METHODS.subscribeVcsStatus]: "vcs",
   [WS_METHODS.subscribeWorktreeSetup]: "vcs",
   [WS_METHODS.worktreeSetupCancel]: "vcs",
-  [WS_METHODS.subscribeResourceTelemetry]: "server",
   [WS_METHODS.vcsRefreshStatus]: "vcs",
   [WS_METHODS.vcsPull]: "git",
   [WS_METHODS.gitRunStackedAction]: "vcs",
@@ -262,17 +255,6 @@ const RPC_AGGREGATES = {
   [WS_METHODS.subscribePreviewEvents]: "preview",
   [WS_METHODS.subscribeDiscoveredLocalServers]: "preview",
   [WS_METHODS.previewStopLocalServer]: "preview",
-  [WS_METHODS.deviceConfigure]: "device",
-  [WS_METHODS.deviceTestHost]: "device",
-  [WS_METHODS.deviceEasAccount]: "device",
-  [WS_METHODS.deviceSimlockIdentity]: "device",
-  [WS_METHODS.deviceList]: "device",
-  [WS_METHODS.deviceOpen]: "device",
-  [WS_METHODS.deviceClose]: "device",
-  [WS_METHODS.deviceShutdown]: "device",
-  [WS_METHODS.deviceDetail]: "device",
-  [WS_METHODS.deviceAction]: "device",
-  [WS_METHODS.subscribeDeviceState]: "device",
   [WS_METHODS.subscribeServerConfig]: "server",
   [WS_METHODS.subscribeServerLifecycle]: "server",
   [WS_METHODS.subscribeAuthAccess]: "auth",
@@ -283,12 +265,7 @@ const DEFAULT_RPC_SPAN_ATTRIBUTES = {
   "rpc.transport": "websocket",
   "rpc.system": "effect-rpc",
 } as const;
-const RPC_METHODS_WITH_TRACING_DISABLED: ReadonlySet<string> = new Set([
-  WS_METHODS.serverGetTraceDiagnostics,
-  WS_METHODS.serverGetProcessDiagnostics,
-  WS_METHODS.serverGetProcessResourceHistory,
-  WS_METHODS.serverSignalProcess,
-]);
+const RPC_METHODS_WITH_TRACING_DISABLED: ReadonlySet<string> = new Set([]);
 
 /** Add after RpcScopeAuthorization to wrap authorization and record rejected calls. */
 export class RpcInstrumentation extends RpcMiddleware.Service<RpcInstrumentation>()(

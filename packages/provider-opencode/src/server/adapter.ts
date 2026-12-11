@@ -985,10 +985,7 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
 
         const mcpSession = yield* mcpSessions.read(input.threadId);
         const hasT3Mcp = mcpSession !== undefined && !connection.external;
-        const orchestrationSystemPrompt = t3OrchestrationSystemPrompt(
-          hasT3Mcp,
-          mcpSession?.capabilities?.has("device") === true,
-        );
+        const orchestrationSystemPrompt = t3OrchestrationSystemPrompt(hasT3Mcp);
         // A spawned server serves only this session, so its MCP set is the bot's alone.
         // A connector that fails to connect must not fail the session; its tools are just absent.
         let connectorNames: ReadonlyArray<string> = [];

@@ -42,12 +42,7 @@ describe("closedViewStore", () => {
     { id: "bad", kind: "panel-tab", threadRef: {}, surface: { kind: "diff", id: "diff" } },
     { id: "bad", kind: "panel-tab", threadRef: refA, surface: {} },
     { id: "bad", kind: "panel-tab", threadRef: refA, surface: { kind: "file", id: "file:x" } },
-    {
-      id: "bad",
-      kind: "panel-tab",
-      threadRef: refA,
-      surface: { kind: "device", id: "device:x", target: {} },
-    },
+    { id: "bad", kind: "panel-tab", threadRef: refA, surface: { kind: "device", id: "device" } },
     {
       id: "bad",
       kind: "panel-tab",

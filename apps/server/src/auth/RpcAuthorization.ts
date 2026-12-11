@@ -1,6 +1,5 @@
 import {
   CLIENT_GUARDED_RPC_SCOPES,
-  type DeviceListInput,
   clientRpcRequiredScopes,
   authScopeRequiredResponse,
   AssetCreateUrlInput,
@@ -107,16 +106,10 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.serverDisableAcpRegistryProvider]: AuthProvidersManageScope,
   [WS_METHODS.serverLogoutAcpRegistry]: AuthProvidersManageScope,
   [WS_METHODS.serverDiscoverSourceControl]: AuthOrchestrationReadScope,
-  [WS_METHODS.serverGetTraceDiagnostics]: AuthDiagnosticsReadScope,
-  [WS_METHODS.serverGetProcessDiagnostics]: AuthDiagnosticsReadScope,
   // Thread load balancing reads host load, so it needs thread scope rather than diagnostics scope.
   [WS_METHODS.serverGetHostResources]: AuthOrchestrationReadScope,
-  [WS_METHODS.serverGetProcessResourceHistory]: AuthDiagnosticsReadScope,
-  [WS_METHODS.serverGetResourceTelemetryHistory]: AuthDiagnosticsReadScope,
-  [WS_METHODS.serverRetryResourceTelemetry]: AuthDiagnosticsReadScope,
   [WS_METHODS.serverGetUsageSummary]: AuthDiagnosticsReadScope,
   [WS_METHODS.serverRefreshUsageRates]: AuthDiagnosticsReadScope,
-  [WS_METHODS.serverSignalProcess]: AuthEnvironmentMaintainScope,
   [WS_METHODS.serverReportClientActivity]: AuthOrchestrationReadScope,
   [WS_METHODS.scheduledTasksSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.secretsAnswerRequest]: AuthOrchestrationOperateScope,
@@ -176,7 +169,6 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.subscribeVcsStatus]: AuthOrchestrationReadScope,
   [WS_METHODS.subscribeWorktreeSetup]: AuthOrchestrationReadScope,
   [WS_METHODS.worktreeSetupCancel]: AuthOrchestrationOperateScope,
-  [WS_METHODS.subscribeResourceTelemetry]: AuthDiagnosticsReadScope,
   [WS_METHODS.vcsRefreshStatus]: AuthOrchestrationReadScope,
   [WS_METHODS.gitResolvePullRequest]: AuthOrchestrationReadScope,
   [WS_METHODS.vcsListRefs]: AuthOrchestrationReadScope,
@@ -202,17 +194,6 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.previewStopLocalServer]: AuthTerminalOperateScope,
   [WS_METHODS.subscribePreviewEvents]: AuthOrchestrationReadScope,
   [WS_METHODS.subscribeDiscoveredLocalServers]: AuthOrchestrationReadScope,
-  [WS_METHODS.deviceConfigure]: AuthSettingsWriteScope,
-  [WS_METHODS.deviceTestHost]: AuthSettingsWriteScope,
-  [WS_METHODS.deviceEasAccount]: AuthSettingsWriteScope,
-  [WS_METHODS.deviceSimlockIdentity]: AuthSettingsWriteScope,
-  [WS_METHODS.deviceList]: AuthOrchestrationReadScope,
-  [WS_METHODS.deviceOpen]: AuthOrchestrationOperateScope,
-  [WS_METHODS.deviceClose]: AuthOrchestrationOperateScope,
-  [WS_METHODS.deviceShutdown]: AuthOrchestrationOperateScope,
-  [WS_METHODS.deviceDetail]: AuthOrchestrationReadScope,
-  [WS_METHODS.deviceAction]: AuthOrchestrationOperateScope,
-  [WS_METHODS.subscribeDeviceState]: AuthOrchestrationReadScope,
   [WS_METHODS.subscribeServerConfig]: AuthOrchestrationReadScope,
   [WS_METHODS.subscribeServerLifecycle]: AuthOrchestrationReadScope,
   [WS_METHODS.subscribeAuthAccess]: AuthAccessReadScope,
@@ -413,15 +394,9 @@ const MEMBER_RPC_POLICY = {
   [WS_METHODS.serverDisableAcpRegistryProvider]: "deny",
   [WS_METHODS.serverLogoutAcpRegistry]: "deny",
   [WS_METHODS.serverDiscoverSourceControl]: "deny",
-  [WS_METHODS.serverGetTraceDiagnostics]: "deny",
-  [WS_METHODS.serverGetProcessDiagnostics]: "deny",
   [WS_METHODS.serverGetHostResources]: "deny",
-  [WS_METHODS.serverGetProcessResourceHistory]: "deny",
-  [WS_METHODS.serverGetResourceTelemetryHistory]: "deny",
-  [WS_METHODS.serverRetryResourceTelemetry]: "deny",
   [WS_METHODS.serverGetUsageSummary]: "deny",
   [WS_METHODS.serverRefreshUsageRates]: "deny",
-  [WS_METHODS.serverSignalProcess]: "deny",
   [WS_METHODS.scheduledTasksSubscribe]: "deny",
   [WS_METHODS.secretsAnswerRequest]: "deny",
   [WS_METHODS.scheduledTasksListWebhookDeliveries]: "deny",
@@ -475,7 +450,6 @@ const MEMBER_RPC_POLICY = {
   [WS_METHODS.subscribeVcsStatus]: "deny",
   [WS_METHODS.subscribeWorktreeSetup]: "deny",
   [WS_METHODS.worktreeSetupCancel]: "deny",
-  [WS_METHODS.subscribeResourceTelemetry]: "deny",
   [WS_METHODS.vcsRefreshStatus]: "deny",
   [WS_METHODS.gitResolvePullRequest]: "deny",
   [WS_METHODS.vcsListRefs]: "deny",
@@ -499,17 +473,6 @@ const MEMBER_RPC_POLICY = {
   [WS_METHODS.previewReportStatus]: "deny",
   [WS_METHODS.subscribePreviewEvents]: "deny",
   [WS_METHODS.subscribeDiscoveredLocalServers]: "deny",
-  [WS_METHODS.deviceConfigure]: "deny",
-  [WS_METHODS.deviceTestHost]: "deny",
-  [WS_METHODS.deviceEasAccount]: "deny",
-  [WS_METHODS.deviceSimlockIdentity]: "deny",
-  [WS_METHODS.deviceList]: "deny",
-  [WS_METHODS.deviceOpen]: "deny",
-  [WS_METHODS.deviceClose]: "deny",
-  [WS_METHODS.deviceShutdown]: "deny",
-  [WS_METHODS.deviceDetail]: "deny",
-  [WS_METHODS.deviceAction]: "deny",
-  [WS_METHODS.subscribeDeviceState]: "deny",
   [WS_METHODS.subscribeAuthAccess]: "deny",
   [WS_METHODS.membersSubscribe]: "deny",
 } as const satisfies Readonly<Record<WsRpcMethod, "allow" | "deny">>;
@@ -525,7 +488,7 @@ export function requiredScopeForRpcMethod(method: string): AuthEnvironmentScope 
   return requiredScope;
 }
 
-export const rpcAuthorizationError = (requiredScope: AuthEnvironmentScope) =>
+const rpcAuthorizationError = (requiredScope: AuthEnvironmentScope) =>
   new EnvironmentAuthorizationError({
     message: `The authenticated token is missing required scope: ${requiredScope}.`,
     ...authScopeRequiredResponse(requiredScope),
@@ -569,9 +532,6 @@ const requiredScopesForRpcCall = (
   method: string,
   payload: unknown,
 ): ReadonlyArray<AuthEnvironmentScope> => {
-  if (method === WS_METHODS.serverRetryResourceTelemetry) {
-    return [AuthEnvironmentMaintainScope, AuthDiagnosticsReadScope];
-  }
   if (method === WS_METHODS.assetsCreateUrl) {
     const { resource } = decodeAssetCreateUrlInput(payload);
     return [
@@ -612,9 +572,3 @@ export const layer = (
       ? effect
       : Effect.tap(effect, () => onAuthorized(rpc._tag, payload));
   });
-
-/** Retrying can install or restart tools even though ordinary listing is readable. */
-export const requiredScopeForDeviceList = (input: DeviceListInput): AuthEnvironmentScope =>
-  input.retryHostId || input.updateTool
-    ? AuthOrchestrationOperateScope
-    : AuthOrchestrationReadScope;
