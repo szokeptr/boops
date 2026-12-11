@@ -435,6 +435,12 @@ import {
 import { VcsError } from "./vcs.ts";
 import { SidebarLayout, SidebarLayoutError, SidebarLayoutSetInput } from "./sidebarLayout.ts";
 import {
+  Artifact,
+  ArtifactsDeleteInput,
+  ArtifactsError,
+  ArtifactsSaveRenderInput,
+} from "./artifacts.ts";
+import {
   NotificationKeysError,
   NotificationsRegisterDeviceKeyInput,
   NotificationsRemoveDeviceKeyInput,
@@ -588,6 +594,9 @@ export const WS_METHODS = {
   secretVaultsRemoveEntry: "secretVaults.removeEntry",
   sidebarLayoutSubscribe: "sidebarLayout.subscribe",
   sidebarLayoutSet: "sidebarLayout.set",
+  artifactsSubscribe: "artifacts.subscribe",
+  artifactsSaveRender: "artifacts.saveRender",
+  artifactsDelete: "artifacts.delete",
   notificationsRegisterDeviceKey: "notifications.registerDeviceKey",
   notificationsRemoveDeviceKey: "notifications.removeDeviceKey",
   serverUpdateSettings: "server.updateSettings",
@@ -935,6 +944,23 @@ const WsSidebarLayoutSubscribeRpc = Rpc.make(WS_METHODS.sidebarLayoutSubscribe, 
 const WsSidebarLayoutSetRpc = Rpc.make(WS_METHODS.sidebarLayoutSet, {
   payload: SidebarLayoutSetInput,
   error: SidebarLayoutRpcError,
+});
+const ArtifactsRpcError = Schema.Union([ArtifactsError, EnvironmentAuthorizationError]);
+/** Every bot's artifacts, then again whenever one is published, saved or deleted. */
+const WsArtifactsSubscribeRpc = Rpc.make(WS_METHODS.artifactsSubscribe, {
+  payload: Schema.Struct({}),
+  success: Schema.Array(Artifact),
+  stream: true,
+  error: ArtifactsRpcError,
+});
+const WsArtifactsSaveRenderRpc = Rpc.make(WS_METHODS.artifactsSaveRender, {
+  payload: ArtifactsSaveRenderInput,
+  success: Artifact,
+  error: ArtifactsRpcError,
+});
+const WsArtifactsDeleteRpc = Rpc.make(WS_METHODS.artifactsDelete, {
+  payload: ArtifactsDeleteInput,
+  error: ArtifactsRpcError,
 });
 /** Lets this environment seal bot reply previews to the calling phone. */
 const WsNotificationsRegisterDeviceKeyRpc = Rpc.make(WS_METHODS.notificationsRegisterDeviceKey, {
@@ -2403,6 +2429,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsCallEndRpc,
   WsSidebarLayoutSubscribeRpc,
   WsSidebarLayoutSetRpc,
+  WsArtifactsSubscribeRpc,
+  WsArtifactsSaveRenderRpc,
+  WsArtifactsDeleteRpc,
   WsNotificationsRegisterDeviceKeyRpc,
   WsNotificationsRemoveDeviceKeyRpc,
   WsProjectsCreateFromThreadRpc,

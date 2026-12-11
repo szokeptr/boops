@@ -8,6 +8,7 @@ import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
 import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
 import * as Connectors from "./connectors/Connectors.ts";
 import * as SidebarLayouts from "./sidebarLayout/SidebarLayouts.ts";
+import * as Artifacts from "./artifacts/Artifacts.ts";
 import * as NotificationDeviceKeys from "./notifications/NotificationDeviceKeys.ts";
 import * as PeerLinks from "./peer/PeerLinks.ts";
 
@@ -1567,6 +1568,7 @@ export const layerWsRpc = (
       const peerLinkRequests = yield* PeerLinkRequests.PeerLinkRequests;
       const connectors = yield* Connectors.Connectors;
       const sidebarLayouts = yield* SidebarLayouts.SidebarLayouts;
+      const artifacts = yield* Artifacts.Artifacts;
       const notificationDeviceKeys = yield* NotificationDeviceKeys.NotificationDeviceKeys;
       const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
       const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
@@ -2773,6 +2775,9 @@ export const layerWsRpc = (
         [WS_METHODS.connectorsSetBotConnection]: (input) => connectors.setBotConnection(input),
         [WS_METHODS.sidebarLayoutSubscribe]: () => sidebarLayouts.subscribe,
         [WS_METHODS.sidebarLayoutSet]: ({ layout }) => sidebarLayouts.set(layout),
+        [WS_METHODS.artifactsSubscribe]: () => artifacts.subscribe,
+        [WS_METHODS.artifactsSaveRender]: (input) => artifacts.saveRender(input),
+        [WS_METHODS.artifactsDelete]: ({ artifactId }) => artifacts.remove(artifactId),
         [WS_METHODS.notificationsRegisterDeviceKey]: (input) =>
           notificationDeviceKeys.register(input),
         [WS_METHODS.notificationsRemoveDeviceKey]: ({ deviceId }) =>

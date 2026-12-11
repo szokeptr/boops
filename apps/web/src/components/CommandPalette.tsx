@@ -63,6 +63,7 @@ import {
   FileSearchIcon,
   FolderGit2Icon,
   FolderIcon,
+  LibraryIcon,
   FolderPlusIcon,
   MessageSquareDashedIcon,
   LinkIcon,
@@ -80,6 +81,8 @@ import {
   UserPlusIcon,
 } from "lucide-react";
 import { openDeleteBotDialog, useBotArchive, useCanManageBot } from "./bots/BotLifecycle";
+import { useArtifactsAllowed } from "../state/artifacts";
+import { useRightPanelStore } from "../rightPanelStore";
 import { openThreadFind } from "./chat/threadFindStore";
 import {
   useDeferredValue,
@@ -534,6 +537,7 @@ function OpenCommandPaletteDialog(props: {
     handleNewThread,
   });
   const canManageContextualBot = useCanManageBot(contextualProjectRef?.environmentId ?? null);
+  const artifactsAvailable = useArtifactsAllowed(referenceThreadRef?.environmentId ?? null);
   const { archiveBot, unarchiveBot } = useBotArchive();
   const projectPickerEntries = buildSidebarProjectPickerEntries({
     groups: pickableProjectGroups(projectGroups),
@@ -1648,6 +1652,18 @@ function OpenCommandPaletteDialog(props: {
       description: currentProjectGroup.displayName,
       icon: <Trash2Icon className={ITEM_ICON_CLASS} />,
       run: async () => openDeleteBotDialog(bot),
+    });
+  }
+  if (referenceThreadRef !== null && artifactsAvailable) {
+    const threadRef = referenceThreadRef;
+    actionItems.push({
+      kind: "action",
+      value: "action:artifacts",
+      searchTerms: ["artifacts", "pages", "saved", "html", "bot"],
+      title: "Artifacts",
+      description: currentProjectGroup?.displayName ?? "This bot's saved pages",
+      icon: <LibraryIcon className={ITEM_ICON_CLASS} />,
+      run: async () => useRightPanelStore.getState().open(threadRef, "artifacts"),
     });
   }
   const contextualProjectGroup = currentProjectGroup ?? projectGroups[0] ?? null;

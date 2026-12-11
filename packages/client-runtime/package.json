@@ -159,6 +159,10 @@
       "types": "./src/relay/index.ts",
       "default": "./src/relay/index.ts"
     },
+    "./state/artifacts": {
+      "types": "./src/state/artifacts.ts",
+      "default": "./src/state/artifacts.ts"
+    },
     "./state/sidebar-sections": {
       "types": "./src/state/sidebarSections.ts",
       "default": "./src/state/sidebarSections.ts"

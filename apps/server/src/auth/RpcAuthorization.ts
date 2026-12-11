@@ -219,6 +219,9 @@ export const RPC_REQUIRED_SCOPES = {
   // The sidebar layout the owner arranges.
   [WS_METHODS.sidebarLayoutSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.sidebarLayoutSet]: AuthOrchestrationReadScope,
+  [WS_METHODS.artifactsSubscribe]: AuthOrchestrationReadScope,
+  [WS_METHODS.artifactsSaveRender]: AuthOrchestrationOperateScope,
+  [WS_METHODS.artifactsDelete]: AuthOrchestrationOperateScope,
 } as const satisfies Readonly<Record<WsRpcMethod, AuthEnvironmentScope>>;
 
 export function requiredScopeForRpcMethod(method: string): AuthEnvironmentScope {

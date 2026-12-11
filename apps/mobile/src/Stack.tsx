@@ -54,6 +54,8 @@ import { ConnectionsRouteScreen } from "./features/connection/ConnectionsRouteSc
 import { ConnectionsNewRouteScreen } from "./features/connection/ConnectionsNewRouteScreen";
 import { BotActivityRouteScreen } from "./features/bots/BotActivityRouteScreen";
 import { BotProfileRouteScreen } from "./features/bots/BotProfileRouteScreen";
+import { ArtifactRouteScreen } from "./features/artifacts/ArtifactRouteScreen";
+import { BotArtifactsRouteScreen } from "./features/artifacts/BotArtifactsRouteScreen";
 import { AddProjectDestinationRoute } from "./features/projects/AddProjectDestinationRoute";
 import { AddProjectLocalRoute } from "./features/projects/AddProjectLocalRoute";
 import { AddProjectNewRoute } from "./features/projects/AddProjectNewRoute";
@@ -568,6 +570,16 @@ const RootStackConfig = createWorkspaceStackNavigator({
       screen: BotActivityRouteScreen,
       linking: "bots/:environmentId/:projectId/activity",
       options: { ...DETAIL_HEADER_OPTIONS, title: "Activity" },
+    }),
+    Artifact: createNativeStackScreen({
+      screen: ArtifactRouteScreen,
+      linking: "bots/:environmentId/:projectId/artifacts/:artifactId",
+      options: { ...DETAIL_HEADER_OPTIONS, title: "Artifact" },
+    }),
+    BotArtifacts: createNativeStackScreen({
+      screen: BotArtifactsRouteScreen,
+      linking: "bots/:environmentId/:projectId/artifacts",
+      options: { ...DETAIL_HEADER_OPTIONS, title: "Artifacts" },
     }),
     BotProfile: createNativeStackScreen({
       screen: BotProfileRouteScreen,

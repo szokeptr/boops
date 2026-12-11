@@ -54,6 +54,7 @@ export * from "./editor.ts";
 export * from "./project.ts";
 export * from "./bot.ts";
 export * from "./sidebarLayout.ts";
+export * from "./artifacts.ts";
 export * from "./notificationKeys.ts";
 export * from "./filesystem.ts";
 export * from "./agentSessions.ts";

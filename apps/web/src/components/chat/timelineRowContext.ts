@@ -7,6 +7,7 @@ import type {
   WorktreeSetupSnapshot,
 } from "@t3tools/contracts";
 import {
+  type ArtifactId,
   type EnvironmentId,
   type MessageId,
   type OrchestrationV2TurnItem,
@@ -92,6 +93,8 @@ export interface TimelineRowSharedState {
    * loads it through its own route.
    */
   renderHtmlRender: ((row: Extract<TimelineRow, { kind: "html-render" }>) => ReactNode) | undefined;
+  /** Unset where artifacts cannot open, as in the guest view: cards show without acting. */
+  onOpenArtifact: ((artifactId: ArtifactId, version?: number) => void) | undefined;
   /** Unset, expanded rows read detail and command output from the environment. */
   turnItemSource: TurnItemSource | undefined;
   onOpenThread: (threadId: OrchestrationV2TurnItem["threadId"]) => void;

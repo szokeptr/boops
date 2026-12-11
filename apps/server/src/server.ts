@@ -154,6 +154,8 @@ import * as McpOAuthHttp from "./auth/mcpOAuthHttp.ts";
 import * as ConnectorCredentials from "./connectors/ConnectorCredentials.ts";
 import * as Connectors from "./connectors/Connectors.ts";
 import * as SidebarLayouts from "./sidebarLayout/SidebarLayouts.ts";
+import * as Artifacts from "./artifacts/Artifacts.ts";
+import * as HtmlRender from "./htmlRender/HtmlRender.ts";
 import * as ConnectorHttp from "./connectors/ConnectorHttp.ts";
 import {
   relayHookBaseUrl,
@@ -1314,6 +1316,10 @@ const layerMakeServer = Layer.unwrap(
     return layerServerApplication.pipe(
       Layer.provide(CloudLink.layer.pipe(Layer.provideMerge(ConnectReachability.layer))),
       Layer.provide(SidebarLayouts.layer),
+      // Artifacts: from /mcp (agents) and WebSocket (the panel).
+      Layer.provide(
+        Artifacts.layer.pipe(Layer.provide(HtmlRender.layer), Layer.provide(PreviewBrowser.layer)),
+      ),
       Layer.provideMerge(layerRuntimeServices),
       Layer.provideMerge(
         McpSessionRegistry.layer.pipe(

@@ -309,6 +309,7 @@ import { resolveThreadFeedFixedItemSize } from "./thread-feed-item-size";
 import { ThreadTypingRow } from "./thread-typing-row";
 import { htmlRenderFrameHeight } from "@t3tools/shared/htmlRender";
 import { htmlRenderRowHeight, ThreadHtmlRender } from "./HtmlRenderWebView";
+import { ThreadArtifactCard } from "../artifacts/ThreadArtifactCard";
 import { ThreadMcpApp } from "./McpAppWebView";
 import { assetEnvironment, useAssetUrl, useRefreshAssetUrl } from "../../state/assets";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
@@ -2210,6 +2211,17 @@ function renderFeedEntry(
         threadId={props.threadId}
         render={entry.render}
         frameWidth={props.contentWidth}
+        iconColor={iconSubtleColor}
+      />
+    );
+  }
+
+  if (entry.type === "artifact") {
+    return (
+      <ThreadArtifactCard
+        environmentId={props.environmentId}
+        threadId={props.threadId}
+        artifact={entry.artifact}
         iconColor={iconSubtleColor}
       />
     );

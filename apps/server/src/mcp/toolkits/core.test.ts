@@ -8,6 +8,7 @@ import {
   ChatImageAttachment,
   CommandId,
   EnvironmentId,
+  ProjectId,
   NodeId,
   OrchestratorMcpThreadReadResult,
   ProviderDriverKind,
@@ -42,6 +43,7 @@ import * as ServerConfig from "../../config.ts";
 import * as ProviderAdapterRegistry from "../../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ThreadLaunchService from "../../orchestration-v2/ThreadLaunchService.ts";
 import * as GitVcsDriver from "../../vcs/GitVcsDriver.ts";
+import * as Artifacts from "../../artifacts/Artifacts.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import type * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
 import * as ThreadSearch from "../../orchestration-v2/ThreadSearch.ts";
@@ -73,7 +75,7 @@ const declaredFailure = (result: McpSchema.CallToolResult) => {
   const text = result.content[0];
   return result.isError === true && text?.type === "text" ? JSON.parse(text.text) : undefined;
 };
-import { htmlRenderFromToolItem } from "@t3tools/shared/toolOutput";
+import { artifactFromToolItem, htmlRenderFromToolItem } from "@t3tools/shared/toolOutput";
 import * as Connectors from "../../connectors/Connectors.ts";
 
 const decodeMcpAttachmentInput = Schema.decodeUnknownEffect(McpAttachmentInput);
@@ -377,6 +379,55 @@ it.effect("returns an HTML render reference that Codex and Claude tool rows both
                   parentThreadId: null,
                   relationshipToParent: null,
                 },
+                deletedAt: null,
+                archivedAt: null,
+                activeRunId: RunId.make("mcp-core-run"),
+                providerInstanceId: ProviderInstanceId.make("codex"),
+              } as OrchestrationV2ThreadShell),
+          }),
+        ),
+      ),
+    ),
+  ),
+);
+
+it.effect("an artifact call reaches only the calling bot's artifacts and shows its card", () =>
+  Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const open = (artifactId: string) =>
+      server
+        .callTool({ name: "artifact", arguments: { action: "open", artifact_id: artifactId } })
+        .pipe(
+          Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+          Effect.provideService(McpSchema.McpServerClient, client),
+        );
+    const own = yield* open("own");
+    expect(
+      artifactFromToolItem({ toolName: "mcp__boops__artifact", output: own.structuredContent }),
+    ).toEqual({ artifactId: "own", title: "Plan", version: 2 });
+    expect(declaredFailure(yield* open("theirs"))).toMatchObject({ code: "invalid_request" });
+  }).pipe(
+    Effect.provide(
+      McpHttpServer.layerArtifactToolkit.pipe(
+        Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+        Layer.provide(
+          Layer.mock(Artifacts.Artifacts)({
+            get: (artifactId) =>
+              Effect.succeed({
+                id: artifactId,
+                projectId: ProjectId.make(artifactId === "own" ? "mcp-core-bot" : "other-bot"),
+                title: "Plan",
+                versions: [{ version: 1 }, { version: 2 }],
+              } as never),
+          }),
+        ),
+        Layer.provide(
+          Layer.mock(ThreadManagement.ThreadManagementService)({
+            getThreadShell: (id) =>
+              Effect.succeed({
+                id,
+                projectId: ProjectId.make("mcp-core-bot"),
+                lineage: { rootThreadId: id, parentThreadId: null, relationshipToParent: null },
                 deletedAt: null,
                 archivedAt: null,
                 activeRunId: RunId.make("mcp-core-run"),
