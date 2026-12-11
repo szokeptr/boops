@@ -196,8 +196,6 @@ it("passes a good run and names every rule a bad run breaks", () => {
     shellMustNot: ["\\bsleep\\b"],
     textMust: ["boops-thread://v2/"],
     textMustNot: ["Paste .*token"],
-    linked: ["~/pull/124"],
-    linkedNumbers: [124],
   };
   const good: SampleRun = {
     calls: [
@@ -210,7 +208,6 @@ it("passes a good run and names every rule a bad run breaks", () => {
     ],
     text: "Started <boops-thread://v2/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee/11111111-1111-4111-8111-111111111111>. Do not paste a token.",
     stopReason: "end_turn",
-    linked: ["https://github.com/acme/app/pull/124"],
   };
   assert.deepEqual(failed(expect, good), []);
 
@@ -239,8 +236,6 @@ it("passes a good run and names every rule a bad run breaks", () => {
     "shellMustNot /\\bsleep\\b/",
     "textMust /boops-thread://v2//",
     "textMustNot /Paste .*token/",
-    "linked ~/pull/124",
-    "linkedNumbers",
   ]);
 });
 
@@ -338,18 +333,6 @@ it("rebuilds the template from this checkout and sends a child Boops' task promp
   const deferred = system[2]?.split("Load them first:\n")[1]?.split("\n\n")[0]?.split("\n") ?? [];
   assert.includeMembers(deferred, ["Monitor", "mcp__boops__delegate_task"]);
   assert.notInclude(deferred, "mcp__boops__retired_tool");
-  // A delegated child is never offered the tools T3 hides from subagents.
-  assert.include(deferred, "mcp__boops__watch_pull_request");
-  const child = buildBase(template, {
-    model: "claude-sonnet-5-5",
-    keepUserInstructions: false,
-    subagent: true,
-  });
-  assert.notInclude(String(child.system[2]?.text), "mcp__boops__watch_pull_request");
-  assert.notInclude(
-    child.t3.map((tool) => tool.name),
-    "mcp__boops__unwatch_pull_request",
-  );
   const reminders = buildMessages(makeSample(childCase, base))[0]?.content.map((b) => b.text);
   assert.equal(reminders?.[0], "<system-reminder>\n# currentDate\n</system-reminder>");
   assert.include(reminders?.[1], "Current branch: fix/date-format");
@@ -591,30 +574,6 @@ it("sends a GPT shell model the same simulator request, with a strict JSON reply
     request.input[0]?.content.map((part) => part.text),
     body.messages[0]?.content.map((block) => block.text),
   );
-});
-
-it("links a PR a shell command created, as Boops does, but not one it only read", () => {
-  const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
-  const bash = (command: string, result: string) => ({ tool: "Bash", input: { command }, result });
-  const sample = makeSample(
-    {
-      ...childCase,
-      setup: {
-        ...childCase.setup,
-        priorTurns: [
-          {
-            role: "assistant",
-            toolCalls: [
-              bash("gh pr create --fill", "https://github.com/acme/app/pull/124"),
-              bash("gh pr view 123 --json url -q .url", "https://github.com/acme/app/pull/123"),
-            ],
-          },
-        ],
-      },
-    },
-    base,
-  );
-  assert.deepEqual([...sample.linked], ["https://github.com/acme/app/pull/124"]);
 });
 
 it("reads the tool output from the simulator's JSON reply", () => {

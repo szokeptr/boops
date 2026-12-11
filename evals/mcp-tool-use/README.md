@@ -1,6 +1,6 @@
 # MCP tool use
 
-Replays small fake threads on Claude and Codex models and checks how they use Boops' MCP tools: delegation, PR linking, previews, scheduling, and more. Each case reproduces a real mistake an agent made in Boops.
+Replays small fake threads on Claude and Codex models and checks how they use Boops' MCP tools: delegation, previews, scheduling, and more. Each case reproduces a real mistake an agent made in Boops.
 
 The model sees what it sees in Boops. A trimmed capture of a real harness turn supplies the harness prompt and native tools. Boops' instructions, tool descriptions, and schemas come from this checkout. A cheap model plays the shell, so nothing runs on your machine.
 
@@ -28,7 +28,7 @@ Cases are JSON lines in `cases/`, one file per area. The case schema in `run.ts`
 - `experience`: the real mistake, in a sentence. `source`: where it happened.
 - `setup`: the fake thread, its `world` (repo, branch, files, PRs, pages), `priorTurns`, and `mocks` for tool results. With `world.backgroundTasks`, `boops_background_wait` answers from Boops' own handler and ThreadManagementService, so its result and errors are the checkout's; a prior wait with `"result": "default"` gets that result too.
 - `setup.priorTurns[].toolCalls[].resultFile`: load a repository-relative file as the tool result instead of copying its contents into the case. An empty `prompt` resumes a top-level thread after its last prior tool result without adding a user message. Side-chat and subagent setups require a nonempty prompt.
-- `expect`: the checks, such as `calls`, `callsMustNot`, `maxCalls`, `order`, `shellMust`, `textMust`, `finalTextMust` (the last text, once the turn ended), and `linked`. A call's `args` match partially: `~text` is a case-insensitive substring, `"<=N"` / `">=N"` bound a number, `null` matches a missing key, and keys may be dotted paths. Device cases also use `device` to check every child brief, forbid raw UI commands, bound failed device actions per user turn, and require artifact paths in completed final answers. Secrets cases use `secret` (see [Secrets cases](#secrets-cases)).
+- `expect`: the checks, such as `calls`, `callsMustNot`, `maxCalls`, `order`, `shellMust`, `textMust`, and `finalTextMust` (the last text, once the turn ended). A call's `args` match partially: `~text` is a case-insensitive substring, `"<=N"` / `">=N"` bound a number, `null` matches a missing key, and keys may be dotted paths. Device cases also use `device` to check every child brief, forbid raw UI commands, bound failed device actions per user turn, and require artifact paths in completed final answers. Secrets cases use `secret` (see [Secrets cases](#secrets-cases)).
 
 Check that the case builds with `--dry-run --case <id>`. Then run it on the text before your fix, where it must fail, and on the text after, where it must pass.
 
@@ -170,7 +170,7 @@ pnpm mcp-tool-use --cases mcp-tool-use/cases/secrets.ndjson --model claude-sonne
 
 A secrets case is a line in `cases/secrets.ndjson`: cite its finding in `source.finding`, set `expect.secret.chatAsk`, and give consume cases their `consumers` and controls `noCardDemand`. A Sonnet arm of the 5 failing cases at 6 samples and the rest at 3 costs about $3.30 with a GPT shell; GPT models go through the CLIProxyAPI provider and aren't priced here.
 
-The two older secret cases in `cases/pull-requests.ndjson` (`secret-webhook-how-to-send`, `secret-shell-token-how-to-send`) keep their own checks.
+The two older secret cases in `cases/older-secrets.ndjson` (`secret-webhook-how-to-send`, `secret-shell-token-how-to-send`) keep their own checks.
 
 `expect.secret` holds the secret checks. They are plain logic in `secret-grading.ts`, tested in `secret-grading.test.ts`:
 
