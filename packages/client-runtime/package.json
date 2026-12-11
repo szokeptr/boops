@@ -163,6 +163,10 @@
       "types": "./src/state/rooms.ts",
       "default": "./src/state/rooms.ts"
     },
+    "./state/artifacts": {
+      "types": "./src/state/artifacts.ts",
+      "default": "./src/state/artifacts.ts"
+    },
     "./state/sidebar-sections": {
       "types": "./src/state/sidebarSections.ts",
       "default": "./src/state/sidebarSections.ts"

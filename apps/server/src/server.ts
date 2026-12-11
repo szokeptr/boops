@@ -155,6 +155,8 @@ import * as Connectors from "./connectors/Connectors.ts";
 import * as Members from "./members/Members.ts";
 import * as Rooms from "./rooms/Rooms.ts";
 import * as SidebarLayouts from "./sidebarLayout/SidebarLayouts.ts";
+import * as Artifacts from "./artifacts/Artifacts.ts";
+import * as HtmlRender from "./htmlRender/HtmlRender.ts";
 import * as ConnectorHttp from "./connectors/ConnectorHttp.ts";
 import {
   relayHookBaseUrl,
@@ -1305,6 +1307,10 @@ const layerMakeServer = Layer.unwrap(
       Layer.provide(CloudLink.layer.pipe(Layer.provideMerge(ConnectReachability.layer))),
       Layer.provide(Rooms.layerLive),
       Layer.provide(SidebarLayouts.layer),
+      // Artifacts: from /mcp (agents) and WebSocket (the panel).
+      Layer.provide(
+        Artifacts.layer.pipe(Layer.provide(HtmlRender.layer), Layer.provide(PreviewBrowser.layer)),
+      ),
       // Members: from WebSocket (the owner, a member leaving) and Connect mints.
       Layer.provide(Members.layer),
       Layer.provideMerge(layerRuntimeServices),

@@ -4,7 +4,7 @@ import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thr
 import { type CSSProperties, memo, use, useState } from "react";
 import { type ChatMessage, type TurnDiffSummary } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
-import { GitForkIcon, ReplyIcon } from "lucide-react";
+import { FileTextIcon, GitForkIcon, ReplyIcon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
 import { Button } from "../ui/button";
@@ -482,7 +482,45 @@ export function HtmlRenderTimelineRow({
         htmlRender={row.htmlRender}
         threadRef={ctx.threadRef ?? undefined}
         onFullscreenChange={onFullscreenChange}
+        onOpenArtifact={ctx.onOpenArtifact}
       />
+    </div>
+  );
+}
+
+export function ArtifactTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "artifact" }> }) {
+  const { onOpenArtifact } = use(TimelineRowCtx);
+  const { artifactId, title, version } = row.artifact;
+  const content = (
+    <>
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+        <FileTextIcon className="size-4" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium text-foreground text-sm">{title}</span>
+        <span className="block text-muted-foreground text-xs">Version {version}</span>
+      </span>
+    </>
+  );
+  const cardClassName =
+    "flex w-full max-w-sm items-center gap-3 rounded-lg border border-border bg-card px-3 py-2.5 text-left";
+  return (
+    <div className="min-w-0 px-1">
+      {onOpenArtifact ? (
+        <button
+          type="button"
+          aria-label={`Open ${title}, version ${version}`}
+          className={cn(
+            cardClassName,
+            "cursor-pointer transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+          )}
+          onClick={() => onOpenArtifact(artifactId)}
+        >
+          {content}
+        </button>
+      ) : (
+        <div className={cardClassName}>{content}</div>
+      )}
     </div>
   );
 }

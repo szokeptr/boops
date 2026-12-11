@@ -7,6 +7,7 @@ import type {
 } from "@t3tools/contracts";
 import { lazy, Suspense } from "react";
 import SideChatPane from "./SideChatPane";
+import { ArtifactsListPanel, ArtifactViewerPanel } from "../artifacts/ArtifactPanels";
 import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
 import type { ShortcutMatchContext } from "../../keybindings";
 import type { SideChatParentPanel } from "../../lib/sideChatPane";
@@ -96,6 +97,17 @@ export function RightPanelSurfaceContent(props: {
           parentRef={threadRef}
           threadId={surface.threadId}
           parentPanel={props.sideChatParentPanel}
+          onClose={() => onCloseSurface(surface)}
+        />
+      );
+    case "artifacts":
+      return <ArtifactsListPanel threadRef={threadRef} />;
+    case "artifact":
+      return (
+        <ArtifactViewerPanel
+          key={surface.id}
+          threadRef={threadRef}
+          artifactId={surface.artifactId}
           onClose={() => onCloseSurface(surface)}
         />
       );

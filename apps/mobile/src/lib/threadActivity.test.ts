@@ -66,6 +66,18 @@ it("shows a captured MCP app for a failed deferred write", () => {
   ]);
 });
 
+it("shows an artifact tool result as an artifact card", () => {
+  const artifact = { artifactId: "artifact-1", title: "Weekly report", version: 2 };
+  const item: OrchestrationV2TurnItem = {
+    ...base("artifact-call", "2026-08-29T00:00:00.000Z", 1),
+    type: "dynamic_tool",
+    toolName: "mcp__t3-code__artifact",
+    input: {},
+    output: { structuredContent: { artifact } },
+  };
+  expect(buildThreadFeed([projected(item, 0)])).toMatchObject([{ type: "artifact", artifact }]);
+});
+
 it("keeps an MCP app call's tool activity beside its app card", () => {
   const mcpApp = {
     attachmentId: "repro-app-html",

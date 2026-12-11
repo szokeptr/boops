@@ -44,11 +44,12 @@ import { useQueuedRunEdit } from "./chat/useQueuedRunEdit";
 import { recallCheckoutIsRepo, rememberCheckoutIsRepo } from "./ChatView.logic";
 import { useLogicalProjectEnvironments } from "../hooks/useLogicalProjectEnvironments";
 import { useStableCallback } from "../hooks/useStableCallback";
+import { useArtifactsAllowed } from "../state/artifacts";
 import { RightPanelSurfaceContent } from "./chat/RightPanelSurfaceContent";
 import { usePendingThreadRequests } from "./chat/usePendingThreadRequests";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { isBotConversationThread } from "@t3tools/client-runtime/state/bot-list";
-import type { UsageLimitSourceSnapshots } from "@t3tools/contracts";
+import type { ArtifactId, UsageLimitSourceSnapshots } from "@t3tools/contracts";
 import { feedbackBannerItem } from "./chat/ComposerFeedback";
 import { useUsageLimitsPanel } from "./chat/useUsageLimitsPanel";
 import { useWorktreeSetup } from "./chat/useWorktreeSetup";
@@ -1472,6 +1473,13 @@ export default function ChatView(props: ChatViewProps) {
     }
   };
   const openFileAttachmentStable = useStableCallback(openFileAttachment);
+  const artifactsAvailable = useArtifactsAllowed(activeThreadRef?.environmentId ?? null);
+  const openArtifactsSurfaceStable = useStableCallback(() => {
+    if (activeThreadRef) useRightPanelStore.getState().open(activeThreadRef, "artifacts");
+  });
+  const openArtifactStable = useStableCallback((artifactId: ArtifactId) => {
+    if (activeThreadRef) useRightPanelStore.getState().openArtifact(activeThreadRef, artifactId);
+  });
   const { timelineAttachmentUrlById } = useAttachmentPreviewHandoff({
     environmentId,
     threadId,
@@ -3339,6 +3347,7 @@ export default function ChatView(props: ChatViewProps) {
                   isRevertingCheckpoint={isRevertingCheckpoint}
                   onImageExpand={onExpandTimelineImageStable}
                   onFileOpen={openFileAttachmentStable}
+                  {...(artifactsAvailable ? { onOpenArtifact: openArtifactStable } : {})}
                   onFileDownload={downloadFileAttachmentStable}
                   markdownCwd={gitCwd ?? undefined}
                   resolvedTheme={resolvedTheme}
@@ -3752,6 +3761,8 @@ export default function ChatView(props: ChatViewProps) {
           onAddFiles={addFilesSurfaceStable}
           onAddDevice={addDeviceSurfaceStable}
           onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
+          onAddArtifacts={openArtifactsSurfaceStable}
+          artifactsAvailable={artifactsAvailable}
           browserAvailable={canOperatePreview && browserAvailable}
           terminalAvailable={activeProject !== null && canOperateTerminal}
           filesAvailable={activeProject !== null}

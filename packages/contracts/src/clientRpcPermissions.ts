@@ -44,6 +44,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.botsCallEnd]: AuthOrchestrationOperateScope,
   // Room rules (who may create, add or remove) are the Rooms service's; these are the floor.
   [WS_METHODS.roomsCreate]: AuthOrchestrationOperateScope,
+  [WS_METHODS.artifactsSaveRender]: AuthOrchestrationOperateScope,
+  [WS_METHODS.artifactsDelete]: AuthOrchestrationOperateScope,
   [WS_METHODS.roomsRename]: AuthOrchestrationOperateScope,
   [WS_METHODS.roomsAddParticipant]: AuthOrchestrationOperateScope,
   [WS_METHODS.roomsSetListening]: AuthOrchestrationOperateScope,

@@ -1,15 +1,16 @@
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import type { ArtifactId, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import {
   HTML_RENDER_COLUMN_WIDTH,
   htmlRenderFileName,
   htmlRenderFrameHeight,
   type HtmlRenderReference,
 } from "@t3tools/shared/htmlRender";
-import { Maximize2Icon } from "lucide-react";
+import { BookmarkPlusIcon, Maximize2Icon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useAssetUrlRefresh } from "~/assets/assetUrls";
 import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
+import { useArtifactCommands, useArtifactsAllowed } from "~/state/artifacts";
 
 import { HtmlRenderDocument } from "../files/BrowserDocumentFrame";
 import { Button } from "../ui/button";
@@ -25,6 +26,8 @@ export function HtmlRenderFrame(props: {
   readonly htmlRender: HtmlRenderReference;
   readonly threadRef: ScopedThreadRef | undefined;
   readonly onFullscreenChange?: (fullscreen: boolean) => void;
+  /** Opens a page saved as an artifact; unset, saving confirms with a toast. */
+  readonly onOpenArtifact?: ((artifactId: ArtifactId) => void) | undefined;
 }) {
   const { attachmentId, title } = props.htmlRender;
   const [width, setWidth] = useState(HTML_RENDER_COLUMN_WIDTH);
@@ -55,6 +58,26 @@ export function HtmlRenderFrame(props: {
   const failed = loaded === null && assetUrl._tag === "Failure";
   const refresh = useAssetUrlRefresh(props.environmentId, resource);
   const [expandedSrc, setExpandedSrc] = useState<string | null>(null);
+  const artifactsAllowed = useArtifactsAllowed(props.environmentId);
+  const { saveRender } = useArtifactCommands();
+  const [saving, setSaving] = useState(false);
+  const threadRef = props.threadRef;
+  const saveAsArtifact =
+    artifactsAllowed && threadRef !== undefined
+      ? async () => {
+          setSaving(true);
+          const artifact = await saveRender(props.environmentId, {
+            threadId: threadRef.threadId,
+            attachmentId,
+            title,
+          });
+          setSaving(false);
+          if (artifact === null) return;
+          if (props.onOpenArtifact) props.onOpenArtifact(artifact.id);
+          else
+            toastManager.add({ type: "success", title: `Saved ${artifact.title} as an artifact` });
+        }
+      : null;
   const { onFullscreenChange } = props;
   // Tied to the viewer's lifetime: unmounting while expanded must still release
   // the timeline's follow pin, which a close handler alone never reaches.
@@ -79,6 +102,24 @@ export function HtmlRenderFrame(props: {
             onFullscreenChange={onFullscreenChange}
           />
           <div className="absolute end-2 top-2 flex gap-1 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/html-render:opacity-100 pointer-coarse:opacity-100">
+            {saveAsArtifact !== null ? (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      aria-label="Save as artifact"
+                      size="icon-xs"
+                      variant="glass"
+                      disabled={saving}
+                      onClick={() => void saveAsArtifact()}
+                    />
+                  }
+                >
+                  <BookmarkPlusIcon className="size-3.5" />
+                </TooltipTrigger>
+                <TooltipPopup side="left">Save as artifact</TooltipPopup>
+              </Tooltip>
+            ) : null}
             <Tooltip>
               <TooltipTrigger
                 render={

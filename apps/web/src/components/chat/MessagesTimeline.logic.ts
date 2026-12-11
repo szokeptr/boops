@@ -53,6 +53,7 @@ import {
   type TurnDiffSummary,
 } from "../../types";
 import {
+  type ArtifactReference,
   idleCompactionOf,
   isCompactionCommandMessage,
   isTellUserToolName,
@@ -94,7 +95,12 @@ function timelineEntryRunId(entry: TimelineEntry): RunId | null {
   if (entry.kind === "proposed-plan") {
     return entry.proposedPlan.runId;
   }
-  if (entry.kind === "html-render" || entry.kind === "mcp-app" || entry.kind === "sent-message") {
+  if (
+    entry.kind === "html-render" ||
+    entry.kind === "artifact" ||
+    entry.kind === "mcp-app" ||
+    entry.kind === "sent-message"
+  ) {
     return entry.runId;
   }
   return entry.kind === "work" ? (entry.entry.runId ?? null) : null;
@@ -650,6 +656,12 @@ type MessagesTimelineRowContent =
       htmlRender: HtmlRenderReference;
     }
   | {
+      kind: "artifact";
+      id: string;
+      createdAt: string;
+      artifact: ArtifactReference;
+    }
+  | {
       kind: "sent-message";
       id: string;
       createdAt: string;
@@ -863,6 +875,7 @@ function deriveSupersededAttemptFolds(
       (entry.kind === "message" && entry.message.role === "user") ||
       (entry.kind === "event" && entry.projectedItem.item.type === "handoff") ||
       entry.kind === "html-render" ||
+      entry.kind === "artifact" ||
       entry.kind === "mcp-app" ||
       entry.kind === "sent-message" ||
       timelineEntryIsPersistentResourceCard(entry) ||
@@ -2065,6 +2078,16 @@ export function deriveMessagesTimelineRows(input: {
       continue;
     }
 
+    if (timelineEntry.kind === "artifact") {
+      nextRows.push({
+        kind: "artifact",
+        id: timelineEntry.id,
+        createdAt: timelineEntry.createdAt,
+        artifact: timelineEntry.artifact,
+      });
+      continue;
+    }
+
     if (timelineEntry.kind === "sent-message") {
       nextRows.push({
         kind: "sent-message",
@@ -2490,6 +2513,7 @@ function directMessageRows(
           return DIRECT_MESSAGE_EVENT_TYPES.has(row.projectedItem.item.type);
         case "proposed-plan":
         case "html-render":
+        case "artifact":
         case "sent-message":
         case "mcp-app":
         case "answered-question":
@@ -3022,6 +3046,16 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
       // Tool updates rebuild entries; preserve frames for unchanged pages.
       const bh = b as typeof a;
       return a.createdAt === bh.createdAt && htmlRenderReferencesEqual(a.htmlRender, bh.htmlRender);
+    }
+
+    case "artifact": {
+      const ba = b as typeof a;
+      return (
+        a.createdAt === ba.createdAt &&
+        a.artifact.artifactId === ba.artifact.artifactId &&
+        a.artifact.title === ba.artifact.title &&
+        a.artifact.version === ba.artifact.version
+      );
     }
 
     case "sent-message": {

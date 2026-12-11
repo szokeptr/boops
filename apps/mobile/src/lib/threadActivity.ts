@@ -40,6 +40,7 @@ import {
   type T3McpToolPresentation,
 } from "@t3tools/shared/t3McpToolPresentation";
 import type {
+  ArtifactReference,
   ChatAttachment,
   MessageId,
   OrchestrationV2Actor,
@@ -80,6 +81,7 @@ import { truncate } from "@t3tools/shared/String";
 import type { HtmlRenderReference } from "@t3tools/shared/htmlRender";
 import type { McpAppReference } from "@t3tools/shared/mcpApp";
 import {
+  artifactFromToolItem,
   compactDynamicToolOutput,
   htmlRenderFromToolItem,
   sentMessageFromToolItem,
@@ -212,6 +214,13 @@ type RawThreadFeedEntry =
       readonly render: HtmlRenderReference;
     }
   | {
+      readonly type: "artifact";
+      readonly id: string;
+      readonly createdAt: string;
+      readonly runId: RunId | null;
+      readonly artifact: ArtifactReference;
+    }
+  | {
       readonly type: "sent-message";
       readonly id: string;
       readonly createdAt: string;
@@ -236,7 +245,10 @@ export type ThreadFeedEntry = ThreadFeedEntryContent & {
 };
 
 type ThreadFeedEntryContent =
-  | Extract<RawThreadFeedEntry, { type: "message" | "html-render" | "sent-message" | "mcp-app" }>
+  | Extract<
+      RawThreadFeedEntry,
+      { type: "message" | "html-render" | "artifact" | "sent-message" | "mcp-app" }
+    >
   | {
       readonly type: "activity-group";
       readonly id: string;
@@ -1205,6 +1217,7 @@ function feedEntryFoldRunId(entry: ThreadFeedEntry, runlessKey: RunId | null): R
   }
   return entry.type === "activity-group" ||
     entry.type === "html-render" ||
+    entry.type === "artifact" ||
     entry.type === "sent-message" ||
     entry.type === "mcp-app"
     ? (entry.runId ?? runlessKey)
@@ -1321,6 +1334,7 @@ function deriveThreadFeedRunFolds(
           (entry) =>
             entry.id !== terminalAssistantId &&
             entry.type !== "html-render" &&
+            entry.type !== "artifact" &&
             entry.type !== "sent-message" &&
             entry.type !== "mcp-app" &&
             !(entry.type === "activity-group" && isContextCompactionActivityGroup(entry)) &&
@@ -1854,6 +1868,7 @@ export function deriveDirectMessageFeed(
           ? [entry]
           : entry.activities.flatMap(answeredQuestionMessages);
       case "html-render":
+      case "artifact":
       case "sent-message":
       case "mcp-app":
         return [entry];
@@ -2719,6 +2734,23 @@ export function buildThreadFeed(
         createdAt,
         runId: item.runId,
         render,
+      };
+      projectedEntriesCache.set(row, { attemptId, entries: [entry] });
+      entries.push(entry);
+      entryRows.push(index);
+      continue;
+    }
+    const artifact =
+      item.type === "dynamic_tool" && item.status === "completed"
+        ? artifactFromToolItem(item)
+        : undefined;
+    if (artifact) {
+      const entry: RawThreadFeedEntry = {
+        type: "artifact",
+        id: `artifact:${row.visibility}:${row.sourceThreadId}:${row.sourceItemId}`,
+        createdAt,
+        runId: item.runId,
+        artifact,
       };
       projectedEntriesCache.set(row, { attemptId, entries: [entry] });
       entries.push(entry);

@@ -10,6 +10,7 @@ import * as Connectors from "./connectors/Connectors.ts";
 import * as Members from "./members/Members.ts";
 import * as Rooms from "./rooms/Rooms.ts";
 import * as SidebarLayouts from "./sidebarLayout/SidebarLayouts.ts";
+import * as Artifacts from "./artifacts/Artifacts.ts";
 import * as NotificationDeviceKeys from "./notifications/NotificationDeviceKeys.ts";
 import {
   authorizeMemberCommand,
@@ -1619,6 +1620,7 @@ export const layerWsRpc = (
       const members = yield* Members.Members;
       const rooms = yield* Rooms.Rooms;
       const sidebarLayouts = yield* SidebarLayouts.SidebarLayouts;
+      const artifacts = yield* Artifacts.Artifacts;
       const notificationDeviceKeys = yield* NotificationDeviceKeys.NotificationDeviceKeys;
       const currentMemberId = memberIdFromSessionSubject(currentSession.subject);
       const roomViewer: Rooms.RoomViewer =
@@ -2989,6 +2991,9 @@ export const layerWsRpc = (
         [WS_METHODS.roomsSubscribeFeed]: ({ roomId }) => rooms.feed(roomViewer, roomId),
         [WS_METHODS.sidebarLayoutSubscribe]: () => sidebarLayouts.subscribe(currentMemberId),
         [WS_METHODS.sidebarLayoutSet]: ({ layout }) => sidebarLayouts.set(currentMemberId, layout),
+        [WS_METHODS.artifactsSubscribe]: () => artifacts.subscribe,
+        [WS_METHODS.artifactsSaveRender]: (input) => artifacts.saveRender(input),
+        [WS_METHODS.artifactsDelete]: ({ artifactId }) => artifacts.remove(artifactId),
         [WS_METHODS.notificationsRegisterDeviceKey]: (input) =>
           notificationDeviceKeys.register(currentSession.subject, input),
         [WS_METHODS.notificationsRemoveDeviceKey]: ({ deviceId }) =>

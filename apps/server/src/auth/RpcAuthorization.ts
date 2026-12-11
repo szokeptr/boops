@@ -232,6 +232,9 @@ export const RPC_REQUIRED_SCOPES = {
   // Each viewer's own sidebar layout.
   [WS_METHODS.sidebarLayoutSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.sidebarLayoutSet]: AuthOrchestrationReadScope,
+  [WS_METHODS.artifactsSubscribe]: AuthOrchestrationReadScope,
+  [WS_METHODS.artifactsSaveRender]: AuthOrchestrationOperateScope,
+  [WS_METHODS.artifactsDelete]: AuthOrchestrationOperateScope,
 } as const satisfies Readonly<Record<WsRpcMethod, AuthEnvironmentScope>>;
 
 /**
@@ -292,6 +295,10 @@ const MEMBER_RPC_POLICY = {
   // Her own sidebar layout, stored under her member id.
   [WS_METHODS.sidebarLayoutSubscribe]: "allow",
   [WS_METHODS.sidebarLayoutSet]: "allow",
+  // A bot's artifacts span every thread of it, including the owner's.
+  [WS_METHODS.artifactsSubscribe]: "deny",
+  [WS_METHODS.artifactsSaveRender]: "deny",
+  [WS_METHODS.artifactsDelete]: "deny",
   [WS_METHODS.previewClose]: "deny",
   [WS_METHODS.previewStopLocalServer]: "deny",
   [WS_METHODS.serverRunStorageCleanup]: "deny",

@@ -1,9 +1,9 @@
 import { Toolbar } from "../../components/ui/Toolbar";
 import * as Dialog from "../../components/ui/Dialog";
 import { NativeStackScreenOptions } from "../../native/StackHeader";
-import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import type { MenuAction } from "@react-native-menu/menu";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { ARTIFACT_TITLE_MAX_LENGTH, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import {
   clampFileAttachmentUploadBytes,
   formatAttachmentSize,
@@ -23,6 +23,7 @@ import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { removeComposerDraftAttachment, useComposerDraft } from "../../state/use-composer-drafts";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { useRefreshAssetUrl } from "../../state/assets";
+import { useSaveRenderAsArtifact } from "../../state/artifacts";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { isZipFile, ZipArchiveView } from "./ZipArchiveView";
@@ -108,6 +109,35 @@ export function AttachmentFileScreen(props: AttachmentFileScreenProps) {
     }
     handleBack();
   };
+  const saveRender = useSaveRenderAsArtifact(environmentId);
+  const threadId = params.threadId?.trim() ? ThreadId.make(params.threadId) : null;
+  const saveAsArtifact =
+    params.htmlRender === "1" && environmentId !== null && threadId !== null && saveRender !== null
+      ? () =>
+          Dialog.prompt({
+            title: "Save as artifact",
+            message: "Keep this page with the bot, so you can open it again later.",
+            initialValue: params.name.replace(/\.html$/i, ""),
+            confirmText: "Save",
+            onConfirm: (value) => {
+              const title = value.trim().slice(0, ARTIFACT_TITLE_MAX_LENGTH);
+              if (title.length === 0) return;
+              void saveRender({
+                environmentId,
+                input: { threadId, attachmentId: params.attachmentId, title },
+              }).then((result) => {
+                if (result._tag !== "Success") return;
+                navigation.dispatch(
+                  StackActions.push("Artifact", {
+                    environmentId: String(environmentId),
+                    projectId: String(result.value.projectId),
+                    artifactId: String(result.value.id),
+                  }),
+                );
+              });
+            },
+          })
+      : null;
   const removeFromDraft = () => {
     if (!draftKey) return;
     removeComposerDraftAttachment(draftKey, params.attachmentId);
@@ -159,6 +189,15 @@ export function AttachmentFileScreen(props: AttachmentFileScreenProps) {
           icon: "square.and.arrow.up",
           inline: false,
           onPress: () => void share(),
+        } as const)
+      : null,
+    saveAsArtifact
+      ? ({
+          id: "save-artifact",
+          title: "Save as artifact",
+          icon: "archivebox",
+          inline: false,
+          onPress: saveAsArtifact,
         } as const)
       : null,
     uri

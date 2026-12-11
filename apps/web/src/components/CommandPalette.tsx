@@ -64,6 +64,7 @@ import {
   FileSearchIcon,
   FolderGit2Icon,
   FolderIcon,
+  LibraryIcon,
   FolderPlusIcon,
   MessageSquareDashedIcon,
   LinkIcon,
@@ -83,6 +84,8 @@ import {
 import { openDeleteBotDialog, useBotArchive, useCanManageBot } from "./bots/BotLifecycle";
 import { openShareBotDialog } from "./members/ShareBotDialog";
 import { useCanManageMembers, useIsMemberOnly } from "../state/members";
+import { useArtifactsAllowed } from "../state/artifacts";
+import { useRightPanelStore } from "../rightPanelStore";
 import { openThreadFind } from "./chat/threadFindStore";
 import {
   useDeferredValue,
@@ -540,6 +543,7 @@ function OpenCommandPaletteDialog(props: {
   });
   const canManageContextualBot = useCanManageBot(contextualProjectRef?.environmentId ?? null);
   const canShareContextualBot = useCanManageMembers(contextualProjectRef?.environmentId ?? null);
+  const artifactsAvailable = useArtifactsAllowed(referenceThreadRef?.environmentId ?? null);
   const memberOnly = useIsMemberOnly();
   // Group chats live on each machine with its bots, as threads and bots do.
   const roomLists = useRoomLists(environments.map((environment) => environment.environmentId));
@@ -1722,6 +1726,18 @@ function OpenCommandPaletteDialog(props: {
       description: currentProjectGroup.displayName,
       icon: <UserPlusIcon className={ITEM_ICON_CLASS} />,
       run: async () => openShareBotDialog(bot),
+    });
+  }
+  if (referenceThreadRef !== null && artifactsAvailable) {
+    const threadRef = referenceThreadRef;
+    actionItems.push({
+      kind: "action",
+      value: "action:artifacts",
+      searchTerms: ["artifacts", "pages", "saved", "html", "bot"],
+      title: "Artifacts",
+      description: currentProjectGroup?.displayName ?? "This bot's saved pages",
+      icon: <LibraryIcon className={ITEM_ICON_CLASS} />,
+      run: async () => useRightPanelStore.getState().open(threadRef, "artifacts"),
     });
   }
   const contextualProjectGroup = currentProjectGroup ?? projectGroups[0] ?? null;
