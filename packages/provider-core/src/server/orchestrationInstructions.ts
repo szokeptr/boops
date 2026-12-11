@@ -123,20 +123,6 @@ export function t3AcpPromptWithInstructions(input: {
   return `<boops_instructions>\n${instructions.join("\n\n")}\n</boops_instructions>\n\n<user_request>\n${input.prompt}\n</user_request>`;
 }
 
-function prependT3OrchestrationInstructions(prompt: string, instructions: string): string {
-  return `<boops_orchestration_instructions>${instructions.trim()}</boops_orchestration_instructions>\n\n<user_request>\n${prompt}\n</user_request>`;
-}
-
-/** For providers whose instructions ride on the prompt, so a compacted conversation loses them. */
-export function t3OrchestrationPrompt(input: {
-  readonly prompt: string;
-  readonly hasT3Mcp: boolean;
-  readonly orchestrationDelivered: boolean;
-}): string {
-  if (!input.hasT3Mcp || input.orchestrationDelivered) return input.prompt;
-  return prependT3OrchestrationInstructions(input.prompt, POCKS_BOT_INSTRUCTIONS);
-}
-
 export function t3OrchestrationSystemPrompt(hasT3Mcp: boolean): string | undefined {
   return hasT3Mcp ? POCKS_BOT_INSTRUCTIONS : undefined;
 }
