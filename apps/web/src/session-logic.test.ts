@@ -1409,6 +1409,26 @@ describe("HTML renders in the timeline", () => {
     expect(turn(send("running")).some((entry) => entry.kind === "sent-message")).toBe(false);
   });
 
+  it("shows a published artifact's card in place through the turn fold", () => {
+    const artifact = { artifactId: "art-1", title: "Report", version: 2 };
+    const call = (output: unknown) => ({
+      ...renderCall("completed", output),
+      toolName: "mcp__boops__artifact",
+    });
+    const entries = turn(call({ structuredContent: { artifact }, content: [] }));
+    expect(entries.find((entry) => entry.kind === "artifact")).toMatchObject({
+      id: "render",
+      runId,
+      artifact,
+    });
+    expect(rowsFor(entries, false)).toEqual(["message", "turn-fold", "artifact", "message"]);
+    expect(
+      turn(call({ structuredContent: { artifact }, isError: true })).some(
+        (entry) => entry.kind === "artifact",
+      ),
+    ).toBe(false);
+  });
+
   it("hosts a captured MCP app after its tool row, from any provider's tool", () => {
     const mcpApp = {
       attachmentId: "render-thread-app-html",

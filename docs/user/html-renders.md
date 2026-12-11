@@ -8,6 +8,14 @@ Agents can place local images in a page by file path. Boops embeds them when the
 
 Before publishing, agents check their work with screenshots from a small headless browser that Boops keeps for itself; it never uses a browser you installed. The first preview on a machine downloads it once (about 120 MB) into Boops' data folder, so that preview can take a minute. Browser tabs on a remote environment use the same browser, so whichever comes first downloads it. Some Linux hosts need [setup](remote-access.md#browser-host-setup) before it can start. Pages publish without it.
 
+## Artifacts
+
+An artifact is a page a bot keeps: a report, plan, dashboard, or small tool you come back to. Agents make one when a page is worth keeping, or when you ask ("keep this as an artifact"). It appears in the thread as a card that opens it. To keep a page that appeared inline, use its Save as artifact button.
+
+Find a bot's artifacts in the Artifacts tab of the side panel on web and desktop, or from the bot's profile on mobile. Switch to All bots to see every bot's artifacts on that machine. Ask the agent to change an artifact and it saves a new version. Earlier versions stay, and you can switch between them while viewing it.
+
+Artifacts belong to the bot, not the thread, so deleting a thread keeps them. Deleting a bot deletes its artifacts. People you invited to a bot can't see its artifacts.
+
 ## MCP apps
 
 Some MCP servers return an interactive app with their tool results, following the [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) standard. When an agent calls one of those tools, the app appears in the thread below the tool call, on web, desktop, and mobile. The tool call keeps its input and result, so you can still read them when an app shows nothing. Codex and Claude support this today, for Boops' own tools, the bot's connectors, and MCP servers you pass in the provider's launch arguments. A bot does not load your own Claude or Codex MCP configuration. Claude needs Claude Code 2.1.301 or newer; older versions and other providers show these calls as ordinary tool calls.

@@ -1,10 +1,10 @@
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/markdownPipeline";
 import { type TurnItemId } from "@t3tools/contracts";
 import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
-import { type CSSProperties, use, useState } from "react";
+import { use, useState } from "react";
 import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
-import { GitForkIcon, ReplyIcon } from "lucide-react";
+import { FileTextIcon, GitForkIcon, ReplyIcon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
 import { Button } from "../ui/button";
@@ -28,10 +28,6 @@ import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../times
 import { useV2ItemSupport } from "../../state/v2ItemSupport";
 import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
 import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
-import { botBubbleColors } from "@t3tools/client-runtime/bot-avatar";
-import { specFor } from "@t3tools/shared/botAvatar";
-import { BotAvatar } from "../bots/BotAvatar";
-import { SenderMessageAttachments } from "./SenderMessageAttachments";
 
 export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
@@ -63,7 +59,6 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
         isStreaming={Boolean(row.message.streaming)}
         lineBreaks={shouldPreserveAssistantLineBreaks(messageText)}
         skills={ctx.skills}
-        mentionNames={ctx.mentionNames}
         headingLevelOffset={MESSAGE_HEADING_LEVEL}
         onUseArtifactTemplate={ctx.onUseArtifactTemplate}
         onRunShellCommand={ctx.onRunShellCommand}
@@ -72,56 +67,9 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
     </AssistantCitationSource>
   );
 
-  if (ctx.directMessage && row.message.sender?.notice === true) {
-    return (
-      <p
-        className="mx-auto max-w-5/6 py-1 text-center text-muted-foreground text-xs"
-        role="note"
-        data-thread-find-text="true"
-      >
-        {text}
-      </p>
-    );
-  }
-
   if (ctx.directMessage) {
-    const sender = row.message.sender;
-    const colors =
-      sender?.bot === undefined ? null : botBubbleColors(sender.bot.avatar ?? specFor(sender.name));
-    const senderThreadId = sender?.bot?.threadId ?? null;
     return (
       <div className="flex min-w-0 max-w-5/6 flex-col items-start gap-1">
-        {/* The bubble's heading names the sender for screen readers. */}
-        {sender !== undefined && !row.groupedWithPrevious ? (
-          senderThreadId ? (
-            <button
-              type="button"
-              aria-label={`Open your conversation with ${sender.name}`}
-              className="ms-1 flex cursor-pointer items-center gap-1.5 rounded-sm text-2xs text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-              data-assistant-message-sender={sender.key}
-              onClick={() => ctx.onOpenThread(senderThreadId)}
-            >
-              <BotAvatar
-                avatar={sender.bot?.avatar ?? null}
-                name={sender.name}
-                status="idle"
-                size={16}
-              />
-              {sender.name}
-            </button>
-          ) : (
-            <div
-              aria-hidden
-              className="ms-1 flex items-center gap-1.5 text-2xs text-muted-foreground"
-              data-assistant-message-sender={sender.key}
-            >
-              {sender.bot === undefined ? null : (
-                <BotAvatar avatar={sender.bot.avatar} name={sender.name} status="idle" size={16} />
-              )}
-              {sender.name}
-            </div>
-          )
-        ) : null}
         <div className="flex min-w-0 max-w-full items-end gap-1">
           <div
             ref={setReactionAnchor}
@@ -131,29 +79,11 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
               row.groupedWithPrevious && "rounded-tl-md",
               row.groupedWithNext && "rounded-bl-md",
             )}
-            style={
-              colors === null
-                ? undefined
-                : ({
-                    backgroundColor: colors.background,
-                    color: colors.foreground,
-                    "--contrast-foreground": colors.foreground,
-                  } as CSSProperties)
-            }
             data-thread-find-text="true"
           >
             <MessageReactionBadges controller={reaction} corner="end" />
-            <MessageAuthorHeading>{sender?.name ?? ctx.assistantName}</MessageAuthorHeading>
-            {(row.message.attachments ?? []).length > 0 ? (
-              <div className={cn(text ? "mb-2" : null)}>
-                <SenderMessageAttachments
-                  environmentId={ctx.activeThreadEnvironmentId}
-                  attachments={row.message.attachments ?? []}
-                  onImageExpand={ctx.onImageExpand}
-                />
-              </div>
-            ) : null}
-            {text || (row.message.attachments ?? []).length === 0 ? markdown : null}
+            <MessageAuthorHeading>{ctx.assistantName}</MessageAuthorHeading>
+            {markdown}
           </div>
           {row.message.streaming ? null : (
             <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100">
@@ -465,7 +395,45 @@ export function HtmlRenderTimelineRow({
         htmlRender={row.htmlRender}
         threadRef={ctx.threadRef ?? undefined}
         onFullscreenChange={onFullscreenChange}
+        onOpenArtifact={ctx.onOpenArtifact}
       />
+    </div>
+  );
+}
+
+export function ArtifactTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "artifact" }> }) {
+  const { onOpenArtifact } = use(TimelineRowCtx);
+  const { artifactId, title, version } = row.artifact;
+  const content = (
+    <>
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+        <FileTextIcon className="size-4" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium text-foreground text-sm">{title}</span>
+        <span className="block text-muted-foreground text-xs">Version {version}</span>
+      </span>
+    </>
+  );
+  const cardClassName =
+    "flex w-full max-w-sm items-center gap-3 rounded-lg border border-border bg-card px-3 py-2.5 text-left";
+  return (
+    <div className="min-w-0 px-1">
+      {onOpenArtifact ? (
+        <button
+          type="button"
+          aria-label={`Open ${title}, version ${version}`}
+          className={cn(
+            cardClassName,
+            "cursor-pointer transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+          )}
+          onClick={() => onOpenArtifact(artifactId, version)}
+        >
+          {content}
+        </button>
+      ) : (
+        <div className={cardClassName}>{content}</div>
+      )}
     </div>
   );
 }

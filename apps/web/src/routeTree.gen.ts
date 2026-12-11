@@ -28,7 +28,6 @@ import { Route as ChatSettingsScheduledTasksRouteImport } from './routes/_chat.s
 import { Route as ChatSettingsProvidersRouteImport } from './routes/_chat.settings.providers'
 import { Route as ChatSettingsProjectsRouteImport } from './routes/_chat.settings.projects'
 import { Route as ChatSettingsOpenSourceLicensesRouteImport } from './routes/_chat.settings.open-source-licenses'
-import { Route as ChatSettingsMembersRouteImport } from './routes/_chat.settings.members'
 import { Route as ChatSettingsMaintenanceRouteImport } from './routes/_chat.settings.maintenance'
 import { Route as ChatSettingsLabsRouteImport } from './routes/_chat.settings.labs'
 import { Route as ChatSettingsKeybindingsRouteImport } from './routes/_chat.settings.keybindings'
@@ -45,7 +44,6 @@ import { Route as ChatSettingsAccessRouteImport } from './routes/_chat.settings.
 import { Route as ChatSettingsAboutRouteImport } from './routes/_chat.settings.about'
 import { Route as ChatDraftDraftIdRouteImport } from './routes/_chat.draft.$draftId'
 import { Route as ChatEnvironmentIdThreadIdRouteImport } from './routes/_chat.$environmentId.$threadId'
-import { Route as ChatRoomsEnvironmentIdRoomIdRouteImport } from './routes/_chat.rooms.$environmentId.$roomId'
 import { Route as ChatBotsEnvironmentIdProjectIdActivityRouteImport } from './routes/_chat.bots.$environmentId.$projectId.activity'
 
 const WelcomeRoute = WelcomeRouteImport.update({
@@ -145,11 +143,6 @@ const ChatSettingsOpenSourceLicensesRoute =
     path: '/open-source-licenses',
     getParentRoute: () => ChatSettingsRoute,
   } as any)
-const ChatSettingsMembersRoute = ChatSettingsMembersRouteImport.update({
-  id: '/members',
-  path: '/members',
-  getParentRoute: () => ChatSettingsRoute,
-} as any)
 const ChatSettingsMaintenanceRoute = ChatSettingsMaintenanceRouteImport.update({
   id: '/maintenance',
   path: '/maintenance',
@@ -232,12 +225,6 @@ const ChatEnvironmentIdThreadIdRoute =
     path: '/$environmentId/$threadId',
     getParentRoute: () => ChatRoute,
   } as any)
-const ChatRoomsEnvironmentIdRoomIdRoute =
-  ChatRoomsEnvironmentIdRoomIdRouteImport.update({
-    id: '/rooms/$environmentId/$roomId',
-    path: '/rooms/$environmentId/$roomId',
-    getParentRoute: () => ChatRoute,
-  } as any)
 const ChatBotsEnvironmentIdProjectIdActivityRoute =
   ChatBotsEnvironmentIdProjectIdActivityRouteImport.update({
     id: '/bots/$environmentId/$projectId/activity',
@@ -272,7 +259,6 @@ export interface FileRoutesByFullPath {
   '/settings/keybindings': typeof ChatSettingsKeybindingsRoute
   '/settings/labs': typeof ChatSettingsLabsRoute
   '/settings/maintenance': typeof ChatSettingsMaintenanceRoute
-  '/settings/members': typeof ChatSettingsMembersRoute
   '/settings/open-source-licenses': typeof ChatSettingsOpenSourceLicensesRoute
   '/settings/projects': typeof ChatSettingsProjectsRoute
   '/settings/providers': typeof ChatSettingsProvidersRoute
@@ -281,7 +267,6 @@ export interface FileRoutesByFullPath {
   '/settings/threads': typeof ChatSettingsThreadsRoute
   '/settings/vaults': typeof ChatSettingsVaultsRoute
   '/threads/$environmentId/$threadId': typeof ThreadsEnvironmentIdThreadIdRoute
-  '/rooms/$environmentId/$roomId': typeof ChatRoomsEnvironmentIdRoomIdRoute
   '/bots/$environmentId/$projectId/activity': typeof ChatBotsEnvironmentIdProjectIdActivityRoute
 }
 export interface FileRoutesByTo {
@@ -311,7 +296,6 @@ export interface FileRoutesByTo {
   '/settings/keybindings': typeof ChatSettingsKeybindingsRoute
   '/settings/labs': typeof ChatSettingsLabsRoute
   '/settings/maintenance': typeof ChatSettingsMaintenanceRoute
-  '/settings/members': typeof ChatSettingsMembersRoute
   '/settings/open-source-licenses': typeof ChatSettingsOpenSourceLicensesRoute
   '/settings/projects': typeof ChatSettingsProjectsRoute
   '/settings/providers': typeof ChatSettingsProvidersRoute
@@ -320,7 +304,6 @@ export interface FileRoutesByTo {
   '/settings/threads': typeof ChatSettingsThreadsRoute
   '/settings/vaults': typeof ChatSettingsVaultsRoute
   '/threads/$environmentId/$threadId': typeof ThreadsEnvironmentIdThreadIdRoute
-  '/rooms/$environmentId/$roomId': typeof ChatRoomsEnvironmentIdRoomIdRoute
   '/bots/$environmentId/$projectId/activity': typeof ChatBotsEnvironmentIdProjectIdActivityRoute
 }
 export interface FileRoutesById {
@@ -352,7 +335,6 @@ export interface FileRoutesById {
   '/_chat/settings/keybindings': typeof ChatSettingsKeybindingsRoute
   '/_chat/settings/labs': typeof ChatSettingsLabsRoute
   '/_chat/settings/maintenance': typeof ChatSettingsMaintenanceRoute
-  '/_chat/settings/members': typeof ChatSettingsMembersRoute
   '/_chat/settings/open-source-licenses': typeof ChatSettingsOpenSourceLicensesRoute
   '/_chat/settings/projects': typeof ChatSettingsProjectsRoute
   '/_chat/settings/providers': typeof ChatSettingsProvidersRoute
@@ -361,7 +343,6 @@ export interface FileRoutesById {
   '/_chat/settings/threads': typeof ChatSettingsThreadsRoute
   '/_chat/settings/vaults': typeof ChatSettingsVaultsRoute
   '/threads/$environmentId/$threadId': typeof ThreadsEnvironmentIdThreadIdRoute
-  '/_chat/rooms/$environmentId/$roomId': typeof ChatRoomsEnvironmentIdRoomIdRoute
   '/_chat/bots/$environmentId/$projectId/activity': typeof ChatBotsEnvironmentIdProjectIdActivityRoute
 }
 export interface FileRouteTypes {
@@ -393,7 +374,6 @@ export interface FileRouteTypes {
     | '/settings/keybindings'
     | '/settings/labs'
     | '/settings/maintenance'
-    | '/settings/members'
     | '/settings/open-source-licenses'
     | '/settings/projects'
     | '/settings/providers'
@@ -402,7 +382,6 @@ export interface FileRouteTypes {
     | '/settings/threads'
     | '/settings/vaults'
     | '/threads/$environmentId/$threadId'
-    | '/rooms/$environmentId/$roomId'
     | '/bots/$environmentId/$projectId/activity'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -432,7 +411,6 @@ export interface FileRouteTypes {
     | '/settings/keybindings'
     | '/settings/labs'
     | '/settings/maintenance'
-    | '/settings/members'
     | '/settings/open-source-licenses'
     | '/settings/projects'
     | '/settings/providers'
@@ -441,7 +419,6 @@ export interface FileRouteTypes {
     | '/settings/threads'
     | '/settings/vaults'
     | '/threads/$environmentId/$threadId'
-    | '/rooms/$environmentId/$roomId'
     | '/bots/$environmentId/$projectId/activity'
   id:
     | '__root__'
@@ -472,7 +449,6 @@ export interface FileRouteTypes {
     | '/_chat/settings/keybindings'
     | '/_chat/settings/labs'
     | '/_chat/settings/maintenance'
-    | '/_chat/settings/members'
     | '/_chat/settings/open-source-licenses'
     | '/_chat/settings/projects'
     | '/_chat/settings/providers'
@@ -481,7 +457,6 @@ export interface FileRouteTypes {
     | '/_chat/settings/threads'
     | '/_chat/settings/vaults'
     | '/threads/$environmentId/$threadId'
-    | '/_chat/rooms/$environmentId/$roomId'
     | '/_chat/bots/$environmentId/$projectId/activity'
   fileRoutesById: FileRoutesById
 }
@@ -631,13 +606,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatSettingsOpenSourceLicensesRouteImport
       parentRoute: typeof ChatSettingsRoute
     }
-    '/_chat/settings/members': {
-      id: '/_chat/settings/members'
-      path: '/members'
-      fullPath: '/settings/members'
-      preLoaderRoute: typeof ChatSettingsMembersRouteImport
-      parentRoute: typeof ChatSettingsRoute
-    }
     '/_chat/settings/maintenance': {
       id: '/_chat/settings/maintenance'
       path: '/maintenance'
@@ -750,13 +718,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatEnvironmentIdThreadIdRouteImport
       parentRoute: typeof ChatRoute
     }
-    '/_chat/rooms/$environmentId/$roomId': {
-      id: '/_chat/rooms/$environmentId/$roomId'
-      path: '/rooms/$environmentId/$roomId'
-      fullPath: '/rooms/$environmentId/$roomId'
-      preLoaderRoute: typeof ChatRoomsEnvironmentIdRoomIdRouteImport
-      parentRoute: typeof ChatRoute
-    }
     '/_chat/bots/$environmentId/$projectId/activity': {
       id: '/_chat/bots/$environmentId/$projectId/activity'
       path: '/bots/$environmentId/$projectId/activity'
@@ -782,7 +743,6 @@ interface ChatSettingsRouteChildren {
   ChatSettingsKeybindingsRoute: typeof ChatSettingsKeybindingsRoute
   ChatSettingsLabsRoute: typeof ChatSettingsLabsRoute
   ChatSettingsMaintenanceRoute: typeof ChatSettingsMaintenanceRoute
-  ChatSettingsMembersRoute: typeof ChatSettingsMembersRoute
   ChatSettingsOpenSourceLicensesRoute: typeof ChatSettingsOpenSourceLicensesRoute
   ChatSettingsProjectsRoute: typeof ChatSettingsProjectsRoute
   ChatSettingsProvidersRoute: typeof ChatSettingsProvidersRoute
@@ -807,7 +767,6 @@ const ChatSettingsRouteChildren: ChatSettingsRouteChildren = {
   ChatSettingsKeybindingsRoute: ChatSettingsKeybindingsRoute,
   ChatSettingsLabsRoute: ChatSettingsLabsRoute,
   ChatSettingsMaintenanceRoute: ChatSettingsMaintenanceRoute,
-  ChatSettingsMembersRoute: ChatSettingsMembersRoute,
   ChatSettingsOpenSourceLicensesRoute: ChatSettingsOpenSourceLicensesRoute,
   ChatSettingsProjectsRoute: ChatSettingsProjectsRoute,
   ChatSettingsProvidersRoute: ChatSettingsProvidersRoute,
@@ -828,7 +787,6 @@ interface ChatRouteChildren {
   ChatIndexRoute: typeof ChatIndexRoute
   ChatEnvironmentIdThreadIdRoute: typeof ChatEnvironmentIdThreadIdRoute
   ChatDraftDraftIdRoute: typeof ChatDraftDraftIdRoute
-  ChatRoomsEnvironmentIdRoomIdRoute: typeof ChatRoomsEnvironmentIdRoomIdRoute
   ChatBotsEnvironmentIdProjectIdActivityRoute: typeof ChatBotsEnvironmentIdProjectIdActivityRoute
 }
 
@@ -839,7 +797,6 @@ const ChatRouteChildren: ChatRouteChildren = {
   ChatIndexRoute: ChatIndexRoute,
   ChatEnvironmentIdThreadIdRoute: ChatEnvironmentIdThreadIdRoute,
   ChatDraftDraftIdRoute: ChatDraftDraftIdRoute,
-  ChatRoomsEnvironmentIdRoomIdRoute: ChatRoomsEnvironmentIdRoomIdRoute,
   ChatBotsEnvironmentIdProjectIdActivityRoute:
     ChatBotsEnvironmentIdProjectIdActivityRoute,
 }

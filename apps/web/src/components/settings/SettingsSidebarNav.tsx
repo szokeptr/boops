@@ -25,7 +25,6 @@ import {
   ServerIcon,
   Settings2Icon,
   ShieldCheckIcon,
-  UsersIcon,
   WrenchIcon,
   XIcon,
 } from "lucide-react";
@@ -82,7 +81,6 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/scheduled-tasks": CalendarClockIcon,
   "/settings/connections": ServerIcon,
   "/settings/access": ShieldCheckIcon,
-  "/settings/members": UsersIcon,
   "/settings/connectors": PlugIcon,
   "/settings/vaults": VaultIcon,
   "/settings/maintenance": WrenchIcon,

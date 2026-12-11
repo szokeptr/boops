@@ -15,11 +15,7 @@ import { CommandPalette } from "../components/CommandPalette";
 import { CustomSnoozeDialogHost } from "../components/CustomSnoozeDialog";
 import { GuestShareDialogHost } from "../components/chat/GuestShareControls";
 import { CreateBotDialogHost } from "../components/CreateBotDialog";
-import { CreateRoomDialogHost } from "../components/rooms/CreateRoomDialog";
-import { RenameRoomDialogHost } from "../components/rooms/RenameRoomDialog";
-import { RoomListeningDialogHost } from "../components/rooms/RoomListeningDialog";
 import { ArchiveBotDialogHost, DeleteBotDialogHost } from "../components/bots/BotLifecycle";
-import { ShareBotDialogHost } from "../components/members/ShareBotDialog";
 import { BotCallHost } from "../components/bots/BotCallPanel";
 import { ConfirmDialogHost } from "../components/ConfirmDialogHost";
 import { DevReplayHost } from "../components/DevReplayHost";
@@ -186,12 +182,8 @@ function RootRouteBranch() {
         <CustomSnoozeDialogHost />
         <GuestShareDialogHost />
         <CreateBotDialogHost />
-        <CreateRoomDialogHost />
-        <RenameRoomDialogHost />
-        <RoomListeningDialogHost />
         <ArchiveBotDialogHost />
         <DeleteBotDialogHost />
-        <ShareBotDialogHost />
         <BotCallHost />
         {import.meta.env.DEV && primaryEnvironmentAuthenticated ? <DevReplayHost /> : null}
         {appShell}

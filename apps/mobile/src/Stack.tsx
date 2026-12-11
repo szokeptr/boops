@@ -53,8 +53,8 @@ import { ConnectionsRouteScreen } from "./features/connection/ConnectionsRouteSc
 import { ConnectionsNewRouteScreen } from "./features/connection/ConnectionsNewRouteScreen";
 import { BotActivityRouteScreen } from "./features/bots/BotActivityRouteScreen";
 import { BotProfileRouteScreen } from "./features/bots/BotProfileRouteScreen";
-import { CreateRoomRouteScreen } from "./features/rooms/CreateRoomRouteScreen";
-import { RoomRouteScreen } from "./features/rooms/RoomRouteScreen";
+import { ArtifactRouteScreen } from "./features/artifacts/ArtifactRouteScreen";
+import { BotArtifactsRouteScreen } from "./features/artifacts/BotArtifactsRouteScreen";
 import { AddProjectLocalRoute } from "./features/projects/AddProjectLocalRoute";
 import { AddProjectNewRoute } from "./features/projects/AddProjectNewRoute";
 import { AddProjectSourceRoute } from "./features/projects/AddProjectSourceRoute";
@@ -87,7 +87,6 @@ import {
 } from "./features/settings/SettingsScheduledTasksRouteScreen";
 import { SettingsConnectorsRouteScreen } from "./features/settings/SettingsConnectorsRouteScreen";
 import { SettingsVaultsRouteScreen } from "./features/settings/SettingsVaultsRouteScreen";
-import { SettingsMembersRouteScreen } from "./features/settings/SettingsMembersRouteScreen";
 import { SettingsKeyboardRouteScreen } from "./features/settings/SettingsKeyboardRouteScreen";
 import { SettingsLegalRouteScreen } from "./features/settings/SettingsLegalRouteScreen";
 import { SettingsMicrophoneRouteScreen } from "./features/settings/SettingsMicrophoneRouteScreen";
@@ -342,11 +341,6 @@ const SETTINGS_SCREENS = {
     linking: "settings/vaults",
     options: { ...SETTINGS_PAGE_OPTIONS, title: "Vaults" },
   }),
-  SettingsMembers: createNativeStackScreen({
-    screen: SettingsMembersRouteScreen,
-    linking: "settings/members",
-    options: { ...SETTINGS_PAGE_OPTIONS, title: "Members" },
-  }),
   SettingsScheduledTaskNew: createNativeStackScreen({
     screen: SettingsScheduledTaskNewRouteScreen,
     linking: "settings/scheduled-tasks/new",
@@ -574,26 +568,20 @@ const RootStackConfig = createWorkspaceStackNavigator({
       linking: "bots/:environmentId/:projectId/activity",
       options: { ...DETAIL_HEADER_OPTIONS, title: "Activity" },
     }),
+    Artifact: createNativeStackScreen({
+      screen: ArtifactRouteScreen,
+      linking: "bots/:environmentId/:projectId/artifacts/:artifactId",
+      options: { ...DETAIL_HEADER_OPTIONS, title: "Artifact" },
+    }),
+    BotArtifacts: createNativeStackScreen({
+      screen: BotArtifactsRouteScreen,
+      linking: "bots/:environmentId/:projectId/artifacts",
+      options: { ...DETAIL_HEADER_OPTIONS, title: "Artifacts" },
+    }),
     BotProfile: createNativeStackScreen({
       screen: BotProfileRouteScreen,
       linking: "bots/:environmentId/:projectId",
       options: { ...DETAIL_HEADER_OPTIONS, title: "Bot" },
-    }),
-    Room: createNativeStackScreen({
-      screen: RoomRouteScreen,
-      linking: "rooms/:environmentId/:roomId",
-      options: { ...THREAD_HEADER_OPTIONS, title: "Group chat" },
-    }),
-    CreateRoom: createNativeStackScreen({
-      screen: CreateRoomRouteScreen,
-      linking: "new/room/:environmentId",
-      options: {
-        title: "New group chat",
-        gestureEnabled: true,
-        ...(Platform.OS === "android"
-          ? { presentation: "card" as const, headerShown: false }
-          : { ...SHEET_SOLID_HEADER_OPTIONS, presentation: "modal" as const }),
-      },
     }),
     NewTaskProject: createNativeStackScreen({
       screen: NewTaskRouteScreen,

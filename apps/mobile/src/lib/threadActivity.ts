@@ -39,6 +39,7 @@ import {
   type T3McpToolPresentation,
 } from "@t3tools/shared/t3McpToolPresentation";
 import type {
+  ArtifactReference,
   ChatAttachment,
   MessageId,
   OrchestrationV2Actor,
@@ -52,7 +53,6 @@ import type {
   OrchestrationV2RunStatus,
   OrchestrationV2TurnItem,
   OrchestrationV2UserMessageInputIntent,
-  ProjectAvatar,
   ProjectId,
   RunAttemptId,
   TurnItemId,
@@ -79,6 +79,7 @@ import { truncate } from "@t3tools/shared/String";
 import type { HtmlRenderReference } from "@t3tools/shared/htmlRender";
 import type { McpAppReference } from "@t3tools/shared/mcpApp";
 import {
+  artifactFromToolItem,
   compactDynamicToolOutput,
   htmlRenderFromToolItem,
   sentMessageFromToolItem,
@@ -156,15 +157,6 @@ export interface ThreadFeedMessage {
   readonly creationSource?: OrchestrationV2CreationSource;
   readonly routine?: import("@t3tools/contracts").OrchestrationV2RoutineLabel;
   readonly senderThreadId?: ThreadId;
-  /** In a group chat: who sent it, headed over the bubble. Bots wear their own colours. */
-  readonly sender?: {
-    readonly key: string;
-    readonly name: string;
-    /** `threadId` is the viewer's own conversation with the bot, which its name opens. */
-    readonly bot?: { readonly avatar: ProjectAvatar | null; readonly threadId?: ThreadId | null };
-    /** The room's own note, such as bots pausing: a centred line, not a bubble. */
-    readonly notice?: true;
-  };
   readonly idleCompaction?: import("@t3tools/contracts").OrchestrationV2IdleCompaction;
   readonly visibility: OrchestrationV2ProjectedTurnItem["visibility"];
   readonly sourceThreadId: ThreadId;
@@ -210,6 +202,13 @@ type RawThreadFeedEntry =
       readonly render: HtmlRenderReference;
     }
   | {
+      readonly type: "artifact";
+      readonly id: string;
+      readonly createdAt: string;
+      readonly runId: RunId | null;
+      readonly artifact: ArtifactReference;
+    }
+  | {
       readonly type: "sent-message";
       readonly id: string;
       readonly createdAt: string;
@@ -233,7 +232,10 @@ export type ThreadFeedEntry = ThreadFeedEntryContent & {
 };
 
 type ThreadFeedEntryContent =
-  | Extract<RawThreadFeedEntry, { type: "message" | "html-render" | "sent-message" | "mcp-app" }>
+  | Extract<
+      RawThreadFeedEntry,
+      { type: "message" | "html-render" | "artifact" | "sent-message" | "mcp-app" }
+    >
   | {
       readonly type: "activity-group";
       readonly id: string;
@@ -1202,6 +1204,7 @@ function feedEntryFoldRunId(entry: ThreadFeedEntry, runlessKey: RunId | null): R
   }
   return entry.type === "activity-group" ||
     entry.type === "html-render" ||
+    entry.type === "artifact" ||
     entry.type === "sent-message" ||
     entry.type === "mcp-app"
     ? (entry.runId ?? runlessKey)
@@ -1318,6 +1321,7 @@ function deriveThreadFeedRunFolds(
           (entry) =>
             entry.id !== terminalAssistantId &&
             entry.type !== "html-render" &&
+            entry.type !== "artifact" &&
             entry.type !== "sent-message" &&
             entry.type !== "mcp-app" &&
             !(entry.type === "activity-group" && isContextCompactionActivityGroup(entry)) &&
@@ -1818,6 +1822,7 @@ export function deriveDirectMessageFeed(
           ? [entry]
           : entry.activities.flatMap(answeredQuestionMessages);
       case "html-render":
+      case "artifact":
       case "sent-message":
       case "mcp-app":
         return [entry];
@@ -2656,6 +2661,23 @@ export function buildThreadFeed(
         createdAt,
         runId: item.runId,
         render,
+      };
+      projectedEntriesCache.set(row, { attemptId, entries: [entry] });
+      entries.push(entry);
+      entryRows.push(index);
+      continue;
+    }
+    const artifact =
+      item.type === "dynamic_tool" && item.status === "completed"
+        ? artifactFromToolItem(item)
+        : undefined;
+    if (artifact) {
+      const entry: RawThreadFeedEntry = {
+        type: "artifact",
+        id: `artifact:${row.visibility}:${row.sourceThreadId}:${row.sourceItemId}`,
+        createdAt,
+        runId: item.runId,
+        artifact,
       };
       projectedEntriesCache.set(row, { attemptId, entries: [entry] });
       entries.push(entry);

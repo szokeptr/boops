@@ -46,9 +46,9 @@ import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import { buildCodexAdditionalContext } from "../../apps/server/src/provider/CodexDeveloperInstructions.ts";
 import { makeSideChatContext } from "../../apps/server/src/orchestration-v2/ContextHandoffService.ts";
 import { withInlineContext } from "../../apps/server/src/orchestration-v2/ContextHandoffDelivery.ts";
+import { ArtifactToolkit } from "../../apps/server/src/mcp/toolkits/artifact/tools.ts";
 import { AttachmentToolkit } from "../../apps/server/src/mcp/toolkits/attachment/tools.ts";
 import { BotToolkit } from "../../apps/server/src/mcp/toolkits/bots/tools.ts";
-import { roomDeliveryText } from "../../apps/server/src/rooms/roomDelivery.ts";
 import { EnvironmentToolkit } from "../../apps/server/src/mcp/toolkits/environment/tools.ts";
 import { HtmlToolkit } from "../../apps/server/src/mcp/toolkits/html/tools.ts";
 import { MessageToolkit } from "../../apps/server/src/mcp/toolkits/message/tools.ts";
@@ -260,8 +260,6 @@ export const McpToolUseCase = Schema.Struct({
   prompt: Schema.String,
   /** The prompt is this shipped routine's run message, read from source. Leave `prompt` empty. */
   routine: Schema.optional(Schema.Literals(["heartbeat", "check-in"])),
-  /** The prompt is a group chat turn nobody @mentioned the bot in, built as the room builds it. */
-  groupChat: Schema.optional(Schema.Literals(["unasked-small-talk", "unasked-follow-up"])),
   /** The prompt is another bot's message, with the routing line Boops adds. Leave `prompt` empty. */
   botMessage: Schema.optional(
     Schema.Struct({
@@ -295,59 +293,21 @@ const ROUTINE_PROMPTS = {
   })}\n\nCheck acme/app on GitHub: CI on main and my open PRs. Tell me what changed since the last check.\n\n${ROUTINE_THREAD_NOTE}`,
 } as const;
 
-const groupChatTurn = (
-  followUp: boolean,
-  messages: ReadonlyArray<readonly [author: string, text: string]>,
-) =>
-  roomDeliveryText({
-    roomTitle: "Lisbon trip",
-    botName: "Wren",
-    botProjectId: Contracts.ProjectId.make("project:wren"),
-    people: [
-      { name: "Dana", isOwner: true },
-      { name: "Sam", isOwner: false },
-    ],
-    otherBots: ["Chef"],
-    messages: messages.map(([authorName, text]) => ({
-      author: { kind: "owner" },
-      authorName,
-      text,
-      mentions: [],
-      attachments: [],
-    })),
-    canSeeImages: true,
-    unasked: { followUp, listensFor: "travel plans: flights, hotels and trains" },
-  });
-
-const GROUP_CHAT_PROMPTS = {
-  "unasked-small-talk": groupChatTurn(false, [
-    ["Sam", "haha did you see the match last night"],
-    ["Dana", "don't remind me 😭"],
-  ]),
-  "unasked-follow-up": groupChatTurn(true, [
-    ["Dana", "ok and is there a train from the airport to the old town?"],
-  ]),
-} as const;
-
 /** The user message a case sends. */
-export const casePrompt = (
-  testCase: Pick<McpToolUseCase, "prompt" | "routine" | "groupChat" | "botMessage">,
-) =>
+export const casePrompt = (testCase: Pick<McpToolUseCase, "prompt" | "routine" | "botMessage">) =>
   testCase.routine !== undefined
     ? ROUTINE_PROMPTS[testCase.routine]
-    : testCase.groupChat !== undefined
-      ? GROUP_CHAT_PROMPTS[testCase.groupChat]
-      : testCase.botMessage !== undefined
-        ? withBotMessageHeader(testCase.botMessage.text, {
-            version: 1,
-            records: [],
-            bot: {
-              projectId: Contracts.ProjectId.make(testCase.botMessage.from.toLowerCase()),
-              name: testCase.botMessage.from,
-              relation: testCase.botMessage.relation,
-            },
-          })
-        : testCase.prompt;
+    : testCase.botMessage !== undefined
+      ? withBotMessageHeader(testCase.botMessage.text, {
+          version: 1,
+          records: [],
+          bot: {
+            projectId: Contracts.ProjectId.make(testCase.botMessage.from.toLowerCase()),
+            name: testCase.botMessage.from,
+            relation: testCase.botMessage.relation,
+          },
+        })
+      : testCase.prompt;
 const AnyBlock = Schema.StructWithRest(
   Schema.Struct({ type: Schema.String, text: Schema.optional(Schema.String) }),
   Rest,
@@ -454,6 +414,7 @@ const t3SourceTools: ReadonlyArray<Tool.Any> = [
   PreviewControlsToolkit,
   PreviewToolkit,
   HtmlToolkit,
+  ArtifactToolkit,
   BotToolkit,
   MessageToolkit,
 ].flatMap((toolkit): ReadonlyArray<Tool.Any> => Object.values(toolkit.tools));

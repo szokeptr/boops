@@ -229,14 +229,9 @@ const make = Effect.gen(function* () {
         environmentId: input.environmentId,
         environmentPublicKey: input.environmentPublicKey,
       });
-      // A deletion carries no audience; each user's re-read aggregate is already audience-filtered.
-      const audience =
-        state === null
-          ? deliveryUsers
-          : deliveryUsers.filter((user) => user.memberId === state.memberId);
       const now = yield* DateTime.now;
       const deliveriesByUser = yield* Effect.forEach(
-        audience,
+        deliveryUsers,
         (deliveryUser) =>
           publishForDeliveryUser({
             deliveryUser,

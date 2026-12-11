@@ -42,8 +42,8 @@ async function currentIntent(): Promise<NotificationPreviewKeyIntent | null> {
 }
 
 /**
- * Hands this phone's preview key to every connected environment, owned or joined as a member,
- * once per environment and key each launch. App-lifetime; iOS builds with the extension only.
+ * Hands this phone's preview key to every connected environment, once per environment and key
+ * each launch. App-lifetime; iOS builds with the extension only.
  */
 export function installNotificationPreviewKeySync(): () => void {
   if (!supportsAgentAwarenessPush() || notificationPreviewKeyAccessGroup() === null) {

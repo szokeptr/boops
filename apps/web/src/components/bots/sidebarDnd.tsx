@@ -9,12 +9,12 @@ import { createContext, use, type DragEvent } from "react";
 
 import { cn } from "~/lib/utils";
 
-/** What a sidebar drag carries: a bot or room by its sidebar key, or a whole section. */
+/** What a sidebar drag carries: a bot by its sidebar key, or a whole section. */
 export type SidebarDragData =
   | { readonly kind: "item"; readonly key: string; readonly label: string }
   | { readonly kind: "section"; readonly sectionId: SidebarSectionId; readonly label: string };
 
-/** Where it lands: a row (its section, or none for the default lists), a header, or a list. */
+/** Where it lands: a row (its section, or none for the default list), a header, or a list. */
 export type SidebarDropData =
   | { readonly kind: "item"; readonly key: string; readonly sectionId: SidebarSectionId | null }
   | { readonly kind: "section"; readonly sectionId: SidebarSectionId }
@@ -45,7 +45,7 @@ function useDropEdge(id: string, isOver: boolean) {
   return isOver && hint?.id === id ? hint.edge : null;
 }
 
-/** Drag and drop for a bot or room row. */
+/** Drag and drop for a bot row. */
 export function useSidebarEntryDnd(
   drag: Extract<SidebarDragData, { kind: "item" }>,
   sectionId: SidebarSectionId | null,

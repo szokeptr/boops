@@ -28,6 +28,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Files,
+  FileText,
+  Library,
   Globe2,
   MessagesSquare,
   Plus,
@@ -71,6 +73,7 @@ import { ScrollArea } from "~/components/ui/scroll-area";
 import { PanelTabCloseButton } from "~/components/ui/panel-tab-close-button";
 import { faviconUrlForOrigin } from "@t3tools/shared/favicon";
 import { useTheme } from "~/hooks/useTheme";
+import { useArtifact } from "~/state/artifacts";
 import type { PreviewPanelInlineSize } from "~/hooks/usePreviewPanelInlineSize";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 
@@ -114,9 +117,11 @@ export interface RightPanelTabsProps {
   onAddFiles: () => void;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
+  onAddArtifacts: () => void;
   browserAvailable: boolean;
   terminalAvailable: boolean;
   filesAvailable: boolean;
+  artifactsAvailable: boolean;
   sideChatAvailable?: boolean;
   /** Overrides the default reason while side chats are available but cannot start. */
   sideChatDisabledReason?: string | null;
@@ -132,6 +137,7 @@ const SURFACE_DISABLED_REASONS = {
   terminal: "Terminal surfaces are only available from a project thread.",
   files: "Files are only available when a project is open.",
   sideChat: "Side chats start after the first message.",
+  artifacts: "Only the machine's owner can see its artifacts.",
 } as const;
 
 // Closed keepMounted popups must stop blocking shortcuts once their exit transition ends.
@@ -153,6 +159,7 @@ const SURFACE_UNAVAILABLE_HINTS = {
   terminal: "Available when a project is open.",
   files: "Available when a project is open.",
   sideChat: "Available after the first message.",
+  artifacts: "Available to the machine's owner.",
 } as const;
 
 type TabContextMenuAction =
@@ -267,9 +274,11 @@ function RightPanelEmptyState(props: {
   onAddFiles: () => void;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
+  onAddArtifacts: () => void;
   browserAvailable: boolean;
   terminalAvailable: boolean;
   filesAvailable: boolean;
+  artifactsAvailable: boolean;
   sideChatAvailable: boolean;
   sideChatDisabledReason: string | null;
 }) {
@@ -299,6 +308,15 @@ function RightPanelEmptyState(props: {
       available: props.filesAvailable,
       disabledReason: SURFACE_UNAVAILABLE_HINTS.files,
       onClick: props.onAddFiles,
+    },
+    {
+      label: "Artifacts",
+      description: "Pages this bot keeps.",
+      icon: Library,
+      shortcut: "A",
+      available: props.artifactsAvailable,
+      disabledReason: SURFACE_UNAVAILABLE_HINTS.artifacts,
+      onClick: props.onAddArtifacts,
     },
     ...(props.onAddSideChat
       ? [
@@ -492,6 +510,10 @@ function surfaceTitle(
       );
     case "side-chat":
       return "Side chat";
+    case "artifacts":
+      return "Artifacts";
+    case "artifact":
+      return "Artifact";
     case "preview": {
       const snapshot = surface.resourceId ? sessions[surface.resourceId] : null;
       if (!snapshot || snapshot.navStatus._tag === "Idle") return "Browser";
@@ -568,6 +590,10 @@ function SurfaceIcon({
       return <TerminalSquare className="size-3 shrink-0" />;
     case "side-chat":
       return <SideChatTabIcon environmentId={environmentId} threadId={surface.threadId} />;
+    case "artifacts":
+      return <Library className="size-3 shrink-0" />;
+    case "artifact":
+      return <FileText className="size-3 shrink-0" />;
   }
 }
 
@@ -674,7 +700,11 @@ function RightPanelTab(
       ? scopeThreadRef(props.environmentId, surface.threadId)
       : null,
   );
-  const title = sideChatShell?.title ?? props.title;
+  const { artifact } = useArtifact(
+    surface.kind === "artifact" ? props.environmentId : null,
+    surface.kind === "artifact" ? surface.artifactId : null,
+  );
+  const title = sideChatShell?.title ?? artifact?.title ?? props.title;
   const sideChatState = sideChatTabState(sideChatShell);
   const content = (
     <>
@@ -847,6 +877,14 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
       available: props.filesAvailable,
       disabledReason: SURFACE_DISABLED_REASONS.files,
       onClick: props.onAddFiles,
+    },
+    {
+      label: "Artifacts",
+      icon: Library,
+      shortcut: "A",
+      available: props.artifactsAvailable,
+      disabledReason: SURFACE_DISABLED_REASONS.artifacts,
+      onClick: props.onAddArtifacts,
     },
     ...(props.onAddSideChat
       ? [
@@ -1216,9 +1254,11 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
             onAddTerminal={props.onAddTerminal}
             onAddFiles={props.onAddFiles}
             onAddSideChat={props.onAddSideChat}
+            onAddArtifacts={props.onAddArtifacts}
             browserAvailable={props.browserAvailable}
             terminalAvailable={props.terminalAvailable}
             filesAvailable={props.filesAvailable}
+            artifactsAvailable={props.artifactsAvailable}
             sideChatAvailable={props.sideChatAvailable === true}
             sideChatDisabledReason={props.sideChatDisabledReason ?? null}
           />

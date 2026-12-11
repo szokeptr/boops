@@ -153,8 +153,7 @@ function SettingsRouteLayout() {
       singleEnvironment={
         pathname === "/settings/providers" ||
         pathname === "/settings/connectors" ||
-        pathname === "/settings/vaults" ||
-        pathname === "/settings/members"
+        pathname === "/settings/vaults"
       }
       onChange={(next) => {
         // Send every axis so retain middleware recognizes "all" as an explicit target.

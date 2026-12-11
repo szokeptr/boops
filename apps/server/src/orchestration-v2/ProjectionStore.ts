@@ -1078,7 +1078,6 @@ export type AgentAwarenessThread = ProjectThreadAwarenessV2Input["thread"] &
     | "activeRunId"
     | "latestRunId"
     | "hasActionableProposedPlan"
-    | "linkOrigin"
     | "latestVisibleMessage"
     | "lastVisitedAt"
   >;
@@ -8718,9 +8717,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
               pendingBackgroundTasks: state.pendingBackgroundTasks,
               latestVisibleMessage: state.latestVisibleMessage,
               lastVisitedAt: state.thread.lastVisitedAt,
-              ...(state.thread.linkOrigin === undefined
-                ? {}
-                : { linkOrigin: state.thread.linkOrigin }),
             })),
           ),
         );

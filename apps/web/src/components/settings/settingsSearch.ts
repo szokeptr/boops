@@ -24,7 +24,6 @@ export type SettingsPath =
   | "/settings/scheduled-tasks"
   | "/settings/connections"
   | "/settings/access"
-  | "/settings/members"
   | "/settings/connectors"
   | "/settings/vaults"
   | "/settings/maintenance"
@@ -87,7 +86,6 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/scheduled-tasks": msg("Scheduled tasks"),
   "/settings/connections": msg("Environments"),
   "/settings/access": msg("Sharing & access"),
-  "/settings/members": msg("Members"),
   "/settings/connectors": msg("Connectors"),
   "/settings/vaults": msg("Vaults"),
   "/settings/maintenance": msg("Maintenance"),
@@ -123,7 +121,6 @@ export const SETTINGS_NAV_GROUPS: ReadonlyArray<{
     paths: [
       "/settings/connections",
       "/settings/access",
-      "/settings/members",
       "/settings/connectors",
       "/settings/vaults",
     ],
@@ -606,9 +603,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "voice-calls",
     title: "Voice calls",
     to: "/settings/providers",
-    searchTerms: [
-      "call bot phone voice talk speak realtime openai api key microphone audio group chat chime in listen decisions",
-    ],
+    searchTerms: ["call bot phone voice talk speak realtime openai api key microphone audio"],
     providerSettingsOnly: true,
   },
   {
@@ -813,14 +808,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
-    id: "members",
-    title: "People",
-    to: "/settings/members",
-    searchTerms: [
-      "members people invite share bots partner family friend email remove access phone",
-    ],
-  },
-  {
     id: "connectors",
     title: "Connected",
     to: "/settings/connectors",
@@ -871,7 +858,6 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/browser": null,
   "/settings/connections": "connections",
   "/settings/access": "connections",
-  "/settings/members": null,
   "/settings/connectors": null,
   "/settings/vaults": null,
   "/settings/scheduled-tasks": null,

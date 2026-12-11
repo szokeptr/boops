@@ -1,5 +1,5 @@
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
+import { type ArtifactId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
@@ -8,7 +8,15 @@ import { resolveStorage } from "./lib/storage";
 import type { ThreadPanelPresentation } from "./rightPanelLayout";
 import type { ChatFileAttachment } from "./types";
 
-const RIGHT_PANEL_KINDS = ["files", "file", "preview", "terminal", "side-chat"] as const;
+const RIGHT_PANEL_KINDS = [
+  "files",
+  "file",
+  "preview",
+  "terminal",
+  "side-chat",
+  "artifacts",
+  "artifact",
+] as const;
 export type RightPanelKind = (typeof RIGHT_PANEL_KINDS)[number];
 
 export type RightPanelSurface =
@@ -38,7 +46,9 @@ export type RightPanelSurface =
       /** Deepest workspace path retained for navigating back down after moving up. */
       folderTrail?: string;
     }
-  | { id: `side-chat:${string}`; kind: "side-chat"; threadId: ThreadId };
+  | { id: `side-chat:${string}`; kind: "side-chat"; threadId: ThreadId }
+  | { id: "artifacts"; kind: "artifacts" }
+  | { id: `artifact:${string}`; kind: "artifact"; artifactId: ArtifactId; version?: number };
 
 const RIGHT_PANEL_STORAGE_KEY = "t3code:right-panel-state:v2";
 const RIGHT_PANEL_STORAGE_VERSION = 15;
@@ -67,9 +77,11 @@ interface RightPanelStoreState {
   markUserAction: (ref: ScopedThreadRef) => number;
   open: (
     ref: ScopedThreadRef,
-    kind: Exclude<RightPanelKind, "file" | "terminal" | "side-chat">,
+    kind: Exclude<RightPanelKind, "file" | "terminal" | "side-chat" | "artifact">,
   ) => void;
   openSideChat: (ref: ScopedThreadRef, threadId: ThreadId) => void;
+  /** Without a version the viewer follows the newest one. */
+  openArtifact: (ref: ScopedThreadRef, artifactId: ArtifactId, version?: number) => void;
   openBrowser: (ref: ScopedThreadRef, tabId: string | null) => void;
   openFile: (ref: ScopedThreadRef, relativePath: string, line?: number) => void;
   /** Moves in place; "" opens the root explorer. folderTrail keeps the return path; keepSource opens beside the source. */
@@ -110,7 +122,7 @@ interface RightPanelStoreState {
   toggleVisibility: (ref: ScopedThreadRef) => void;
   toggle: (
     ref: ScopedThreadRef,
-    kind: Exclude<RightPanelKind, "file" | "terminal" | "side-chat">,
+    kind: Exclude<RightPanelKind, "file" | "terminal" | "side-chat" | "artifact">,
   ) => void;
   setThreadPanelOpen: (
     ref: ScopedThreadRef,
@@ -133,11 +145,13 @@ const DEFAULT_THREAD_PANEL_VISIBILITY: ThreadPanelVisibility = {
 };
 
 const singletonSurface = (
-  kind: Exclude<RightPanelKind, "file" | "preview" | "terminal" | "side-chat">,
+  kind: Exclude<RightPanelKind, "file" | "preview" | "terminal" | "side-chat" | "artifact">,
 ): RightPanelSurface => {
   switch (kind) {
     case "files":
       return { id: "files", kind };
+    case "artifacts":
+      return { id: "artifacts", kind };
   }
 };
 
@@ -379,6 +393,12 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
                           : 0;
                       return [{ ...surface, revealLine, revealRequestId }];
                     }
+                    if (surface.kind === "artifact") {
+                      return typeof surface.artifactId === "string" &&
+                        surface.id === `artifact:${surface.artifactId}`
+                        ? [surface]
+                        : [];
+                    }
                     if (surface.kind !== "terminal") return [surface];
                     if (
                       !("resourceId" in surface) ||
@@ -498,6 +518,22 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           userAction(state, scopedThreadKey(ref), (current) =>
             upsertSurface(current, { id: `side-chat:${threadId}`, kind: "side-chat", threadId }),
           ),
+        ),
+      openArtifact: (ref, artifactId, version) =>
+        set((state) =>
+          userAction(state, scopedThreadKey(ref), (current) => {
+            const surface: RightPanelSurface = {
+              id: `artifact:${artifactId}`,
+              kind: "artifact",
+              artifactId,
+              ...(version === undefined ? {} : { version }),
+            };
+            const opened = upsertSurface(current, surface);
+            return {
+              ...opened,
+              surfaces: opened.surfaces.map((entry) => (entry.id === surface.id ? surface : entry)),
+            };
+          }),
         ),
       openBrowser: (ref, tabId) =>
         set((state) =>

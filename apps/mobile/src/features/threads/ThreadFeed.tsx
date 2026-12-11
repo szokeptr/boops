@@ -270,7 +270,6 @@ import {
   isSecretRequestActivityGroup,
   type ThreadFeedEntry,
   type ThreadFeedLatestRun,
-  type ThreadFeedMessage,
   messageFoldRunId,
 } from "../../lib/threadActivity";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
@@ -305,6 +304,7 @@ import { resolveThreadFeedFixedItemSize } from "./thread-feed-item-size";
 import { ThreadTypingRow } from "./thread-typing-row";
 import { htmlRenderFrameHeight } from "@t3tools/shared/htmlRender";
 import { htmlRenderRowHeight, ThreadHtmlRender } from "./HtmlRenderWebView";
+import { ThreadArtifactCard } from "../artifacts/ThreadArtifactCard";
 import { ThreadMcpApp } from "./McpAppWebView";
 import { assetEnvironment, useAssetUrl, useRefreshAssetUrl } from "../../state/assets";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
@@ -402,37 +402,6 @@ function formatMessageTime(input: string): string {
   return MESSAGE_TIME_FORMATTER.format(timestamp);
 }
 
-function DirectMessageSenderLabel(props: {
-  readonly environmentId: EnvironmentId;
-  readonly sender: NonNullable<ThreadFeedMessage["sender"]>;
-}) {
-  const { sender } = props;
-  const openLinkedThread = useOpenLinkedThread();
-  const threadId = sender.bot?.threadId ?? null;
-  const label = (
-    <>
-      {sender.bot === undefined ? null : (
-        <BotAvatarSlot avatar={sender.bot.avatar} name={sender.name} status="idle" size={16} />
-      )}
-      <Text className="font-t3-medium text-2xs text-foreground-muted">{sender.name}</Text>
-    </>
-  );
-  if (threadId === null) {
-    return <View className="mb-1 ml-1 flex-row items-center gap-1.5">{label}</View>;
-  }
-  return (
-    <Pressable
-      accessibilityRole="link"
-      accessibilityLabel={`${sender.name}, open your conversation`}
-      hitSlop={8}
-      className="mb-1 ml-1 flex-row items-center gap-1.5 self-start active:opacity-60"
-      onPress={() => openLinkedThread({ environmentId: props.environmentId, threadId })}
-    >
-      {label}
-    </Pressable>
-  );
-}
-
 const TURN_FOLD_HEIGHT = 42;
 const FEED_PADDING_TOP = 12;
 // Rows re-measure within a commit or two of a width change. LegendList also defers imperative
@@ -485,18 +454,14 @@ export interface ThreadFeedProps {
   /** Shown after the last entry, such as a bot's open question. */
   readonly footer?: ReactNode;
   readonly contentPresentation: ThreadContentPresentation;
-  /** What an empty, loaded feed says instead of the agent thread's prompt. */
-  readonly emptyPlaceholder?: { readonly title: string; readonly detail: string };
   readonly latestRun: ThreadFeedLatestRun | null;
   readonly activeWorkStartedAt: string | null;
   readonly runlessWorkActive?: boolean;
   /** Set in a bot's main conversation, which reads like a DM: bubbles and a typing row, not the work. */
   readonly directMessage?: {
     readonly typingSince: string | null;
-    /** In a group chat: who the typing row names. */
-    readonly typingName?: string | null;
-    /** Your bubbles wear the bot's colour; a group chat keeps the default. */
-    readonly ownBubble: { readonly background: string; readonly foreground: string } | null;
+    /** Your bubbles wear the bot's colour. */
+    readonly ownBubble: { readonly background: string; readonly foreground: string };
     readonly bot: { readonly name: string; readonly avatar: ProjectAvatar | null };
     /** Names the bot a report_to_parent call goes to. */
     readonly parentProjectId: ProjectId | null;
@@ -2171,7 +2136,6 @@ function renderFeedEntry(
     readonly workflowOpening: WorkflowOpening | null;
     readonly messageGrouping: GroupedThreadFeedRow["messageGrouping"];
     readonly directMessage: boolean;
-    readonly typingName: string | null;
     readonly conversationBot: { readonly name: string; readonly avatar: ProjectAvatar | null };
   },
 ) {
@@ -2216,8 +2180,7 @@ function renderFeedEntry(
   if (entry.type === "thinking" && props.directMessage) {
     return (
       <ThreadTypingRow
-        name={props.typingName}
-        bot={props.typingName ? null : props.conversationBot}
+        bot={props.conversationBot}
         startedAt={entry.createdAt}
         minHeight={props.workRowSizing.estimatedRowHeight}
       />
@@ -2241,6 +2204,17 @@ function renderFeedEntry(
         threadId={props.threadId}
         render={entry.render}
         frameWidth={props.contentWidth}
+        iconColor={iconSubtleColor}
+      />
+    );
+  }
+
+  if (entry.type === "artifact") {
+    return (
+      <ThreadArtifactCard
+        environmentId={props.environmentId}
+        threadId={props.threadId}
+        artifact={entry.artifact}
         iconColor={iconSubtleColor}
       />
     );
@@ -2932,23 +2906,8 @@ function renderFeedEntry(
     }
 
     const enterAnimated = isFreshTimestamp(message.createdAt);
-    if (props.directMessage && message.sender?.notice) {
-      return (
-        <Text
-          accessibilityRole="text"
-          className="mb-5 self-center px-6 text-center text-xs text-foreground-muted"
-        >
-          {renderedText}
-        </Text>
-      );
-    }
     if (props.directMessage) {
       const bubbleMaxWidth = props.duoColumns ? "85%" : props.userBubbleMaxWidth;
-      const { sender } = message;
-      const senderColors =
-        sender?.bot === undefined
-          ? null
-          : botBubbleColors(sender.bot.avatar ?? specFor(sender.name));
       // Code blocks and tables scroll sideways under the same drag.
       const onReply =
         !message.streaming &&
@@ -2961,9 +2920,6 @@ function renderFeedEntry(
           className={cn("items-start", props.messageGrouping.groupedWithNext ? "mb-1" : "mb-5")}
           {...(enterAnimated ? { entering: FadeIn.duration(220) } : {})}
         >
-          {sender !== undefined && !props.messageGrouping.groupedWithPrevious ? (
-            <DirectMessageSenderLabel environmentId={props.environmentId} sender={sender} />
-          ) : null}
           <ReactableBubble
             messageId={message.id}
             align="left"
@@ -2996,7 +2952,7 @@ function renderFeedEntry(
               props.messageGrouping.groupedWithNext && "rounded-bl-md",
             )}
             style={{
-              backgroundColor: senderColors?.background ?? userBubbleColor,
+              backgroundColor: userBubbleColor,
               maxWidth: bubbleMaxWidth,
               ...(hasWideBlock || attachments.length > 0 ? { width: bubbleMaxWidth } : null),
             }}
@@ -3011,11 +2967,7 @@ function renderFeedEntry(
                   citeThreadId={props.threadId}
                   citeMessageId={message.id}
                   onCite={props.onCite}
-                  markdownStyles={
-                    senderColors === null
-                      ? styles
-                      : inkedMarkdownStyleSet(markdownStyles.user, senderColors.foreground)
-                  }
+                  markdownStyles={styles}
                   linkHandlers={props.markdownLinkHandlers}
                   onUseArtifactTemplate={props.onUseArtifactTemplate}
                   renderImage={props.renderMarkdownImage}
@@ -3030,11 +2982,6 @@ function renderFeedEntry(
               onPlaybackStart={props.onPlaybackStart}
             />
           </ReactableBubble>
-          {sender !== undefined && !props.messageGrouping.groupedWithNext ? (
-            <Text className="mt-1 pl-1 font-t3-medium text-xs tabular-nums text-foreground-secondary">
-              {timestampLabel}
-            </Text>
-          ) : null}
         </Animated.View>
       );
       return onReply ? (
@@ -4095,7 +4042,6 @@ export const ThreadFeed = memo(function ThreadFeed({
     userBubbleColor,
     ownBubble,
     conversationBot,
-    typingName: props.directMessage?.typingName ?? null,
     viewportWidth,
     contentWidth,
     skills: props.skills,
@@ -4644,7 +4590,6 @@ export const ThreadFeed = memo(function ThreadFeed({
           {renderFeedEntry(info, {
             messageGrouping: info.item.messageGrouping,
             directMessage: Boolean(props.directMessage),
-            typingName: props.directMessage?.typingName ?? null,
             conversationBot,
             environmentId: props.environmentId,
             dispatchingMessageId: props.dispatchingMessageId,
@@ -4896,11 +4841,8 @@ export const ThreadFeed = memo(function ThreadFeed({
               ]}
             >
               <ThreadFeedPlaceholder
-                title={props.emptyPlaceholder?.title ?? "No conversation yet"}
-                detail={
-                  props.emptyPlaceholder?.detail ??
-                  "Ask the agent to inspect the repo, run a command, or continue the active thread."
-                }
+                title="No conversation yet"
+                detail="Ask the agent to inspect the repo, run a command, or continue the active thread."
                 topInset={topContentInset}
                 bottomInset={bottomContentInset}
                 horizontalPadding={horizontalPadding}

@@ -212,8 +212,6 @@ function makeHarness(options: HarnessOptions = {}) {
               talksWithAnyBot: false,
               personaReady: false,
               connectionIds: [],
-              memberIds: [],
-              memberConnectionIds: [],
               createdAt: project.createdAt,
               updatedAt: project.updatedAt,
               deletedAt: project.deletedAt,

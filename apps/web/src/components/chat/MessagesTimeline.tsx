@@ -127,6 +127,7 @@ import {
   AssistantTimelineRow,
   AssistantMetaTimelineRow,
   ProposedPlanTimelineRow,
+  ArtifactTimelineRow,
   HtmlRenderTimelineRow,
   SentMessageTimelineRow,
   McpAppTimelineRow,
@@ -199,7 +200,6 @@ function TimelineListFooter({
 }
 
 const EMPTY_TIMELINE_SKILLS: ReadonlyArray<ServerProviderSkill> = [];
-const EMPTY_TIMELINE_MENTION_NAMES: ReadonlyArray<string> = [];
 const EMPTY_CONVERSATION_MESSAGES: ReadonlyArray<
   Pick<OrchestrationV2ConversationMessage, "id" | "reactions">
 > = [];
@@ -242,8 +242,6 @@ interface MessagesTimelineProps {
   isWorking: boolean;
   /** A bot's conversation: bubbles and a typing row instead of the work log. */
   directMessage?: boolean;
-  /** Names the typing row, where several bots share the timeline. */
-  typingName?: string | null;
   runlessWorkActive?: boolean;
   activeTurnStartedAt?: string | null;
   /** Replaces "Thinking" while the active run's provider has not started a turn. */
@@ -270,6 +268,7 @@ interface MessagesTimelineProps {
   announceTurnStatus?: boolean;
   onOpenThread: (threadId: OrchestrationV2TurnItem["threadId"]) => void;
   renderHtmlRender?: TimelineRowSharedState["renderHtmlRender"];
+  onOpenArtifact?: TimelineRowSharedState["onOpenArtifact"];
   turnItemSource?: TimelineRowSharedState["turnItemSource"];
   /**
    * The thread this one is a subagent or side chat of; `open` is absent when it cannot be
@@ -313,8 +312,6 @@ interface MessagesTimelineProps {
   timestampFormat: TimestampFormat;
   workspaceRoot: string | undefined;
   skills?: ReadonlyArray<ServerProviderSkill>;
-  /** Keep the same array while the names are unchanged; every row reads it. */
-  mentionNames?: ReadonlyArray<string>;
   runs: ReadonlyArray<HandoffTimelineRun>;
   anchorMessageId: MessageId | null;
   onAnchorReady: (messageId: MessageId, anchorIndex: number) => void;
@@ -363,7 +360,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
   onReplyToResponse,
   isWorking,
   directMessage = false,
-  typingName = null,
   runlessWorkActive = false,
   activeTurnStartedAt = null,
   providerStartingLabel = null,
@@ -389,6 +385,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   announceTurnStatus = true,
   onOpenThread,
   renderHtmlRender,
+  onOpenArtifact,
   turnItemSource,
   parentThreadLink = null,
   workflowOpening = null,
@@ -413,7 +410,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
   timestampFormat,
   workspaceRoot,
   skills = EMPTY_TIMELINE_SKILLS,
-  mentionNames = EMPTY_TIMELINE_MENTION_NAMES,
   runs: runsProp,
   anchorMessageId,
   onAnchorReady,
@@ -1060,16 +1056,12 @@ const ConversationTimeline = memo(function ConversationTimeline({
     routeThreadKey,
     threadRef: citationThreadRef,
     assistantName,
-    typingName,
     typingBot:
-      directMessage && project && typingName === null
-        ? { name: project.title, avatar: project.avatar ?? null }
-        : null,
+      directMessage && project ? { name: project.title, avatar: project.avatar ?? null } : null,
     markdownCwd,
     resolvedTheme,
     workspaceRoot,
     skills,
-    mentionNames,
     runs,
     activeThreadEnvironmentId,
     onRevertToTurnCount,
@@ -1085,6 +1077,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     onFileDownload,
     onOpenThread,
     renderHtmlRender,
+    onOpenArtifact,
     turnItemSource,
     workflowOpening,
     onForkFromRun,
@@ -1539,6 +1532,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
                     row.kind === "event" ||
                     row.kind === "attempt-fold" ||
                     row.kind === "html-render" ||
+                    row.kind === "artifact" ||
                     row.kind === "sent-message" ||
                     row.kind === "mcp-app"
                   ? "pb-2"
@@ -1589,6 +1583,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
       {row.kind === "assistant-meta" ? <AssistantMetaTimelineRow row={row} /> : null}
       {row.kind === "proposed-plan" ? <ProposedPlanTimelineRow row={row} /> : null}
       {row.kind === "html-render" ? <HtmlRenderTimelineRow row={row} /> : null}
+      {row.kind === "artifact" ? <ArtifactTimelineRow row={row} /> : null}
       {row.kind === "sent-message" ? <SentMessageTimelineRow row={row} /> : null}
       {row.kind === "mcp-app" ? <McpAppTimelineRow row={row} /> : null}
       {row.kind === "bot-exchange" ? <BotExchangeTimelineRow row={row} /> : null}

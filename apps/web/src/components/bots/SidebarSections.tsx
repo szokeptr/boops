@@ -20,13 +20,7 @@ import {
   setSidebarSectionCollapsed,
   sidebarSectionTitle,
 } from "@t3tools/client-runtime/state/sidebar-sections";
-import type {
-  ContextMenuItem,
-  EnvironmentId,
-  RoomSummary,
-  SidebarLayout,
-  SidebarSectionId,
-} from "@t3tools/contracts";
+import type { ContextMenuItem, SidebarLayout, SidebarSectionId } from "@t3tools/contracts";
 import { PlusIcon } from "lucide-react";
 import { use, useRef, useState, type MouseEvent, type ReactNode } from "react";
 
@@ -49,14 +43,10 @@ import {
   SidebarSectionsContext,
 } from "./sidebarSectionsContext";
 
-export type SidebarEntry =
-  | { readonly kind: "bot"; readonly sidebarKey: string; readonly row: BotRow }
-  | {
-      readonly kind: "room";
-      readonly sidebarKey: string;
-      readonly environmentId: EnvironmentId;
-      readonly room: RoomSummary;
-    };
+export interface SidebarEntry {
+  readonly sidebarKey: string;
+  readonly row: BotRow;
+}
 
 type Sections = ReadonlyArray<OrganizedSidebarSection<SidebarEntry>>;
 
@@ -182,7 +172,7 @@ function sectionContextMenu(index: number, count: number): ContextMenuItem[] {
   ];
 }
 
-/** One of the viewer's sections: a collapsible header, then its bots and rooms in order. */
+/** One of the viewer's sections: a collapsible header, then its bots in order. */
 export function SidebarSectionBlock(props: {
   readonly entry: OrganizedSidebarSection<SidebarEntry>;
   readonly index: number;
@@ -198,11 +188,7 @@ export function SidebarSectionBlock(props: {
   if (api === null) return null;
   const count = api.layout.sections.length;
   const editing = api.editingSectionId === section.id;
-  const attention = items.some((item) =>
-    item.kind === "bot"
-      ? item.row.unread || item.row.status === "needs-you"
-      : item.room.needsYou || (item.room.unread && !item.room.muted),
-  );
+  const attention = items.some((item) => item.row.unread || item.row.status === "needs-you");
   const showMenu = async (event: MouseEvent) => {
     const local = readLocalApi();
     if (!local) return;
@@ -261,9 +247,7 @@ export function SidebarSectionBlock(props: {
         )}
       </div>
       {section.collapsed ? null : items.length === 0 ? (
-        <p className="px-2 pb-1 text-xs text-sidebar-muted-foreground">
-          Drag bots or group chats here.
-        </p>
+        <p className="px-2 pb-1 text-xs text-sidebar-muted-foreground">Drag bots here.</p>
       ) : (
         <ul className="flex flex-col gap-px">
           {items.map((item) => props.renderItem(item, section.id))}

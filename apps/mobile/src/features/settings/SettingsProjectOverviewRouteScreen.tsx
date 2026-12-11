@@ -41,7 +41,6 @@ import { readEnvironmentScope, useEnvironmentsWithScope } from "../../state/sess
 import { useAtomCommand } from "../../state/use-atom-command";
 import { BotConnectorsSection } from "../connectors/BotConnectorsSection";
 import { BotVaultsSection } from "../vaults/BotVaultsSection";
-import { BotSharingSection } from "../members/BotSharingSection";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
@@ -527,20 +526,6 @@ function ProjectOverviewContent(props: {
           />
         ) : null}
       </SettingsSection>
-
-      {allMembers.map((member) => (
-        <BotSharingSection
-          key={`sharing:${member.environmentId}:${member.id}`}
-          bot={member}
-          environmentLabel={
-            allMembers.length > 1
-              ? props.environments.find(
-                  (environment) => environment.environmentId === member.environmentId,
-                )?.label
-              : null
-          }
-        />
-      ))}
 
       {allMembers.map((member) => (
         <BotConnectorsSection

@@ -3,7 +3,7 @@ import {
   placeSidebarItem,
 } from "@t3tools/client-runtime/state/sidebar-sections";
 import { type ContextMenuItem, type SidebarLayout, SidebarSectionId } from "@t3tools/contracts";
-import { createContext, use } from "react";
+import { createContext } from "react";
 
 import { randomUUID } from "~/lib/utils";
 
@@ -29,11 +29,7 @@ export function createSidebarSection(api: SidebarSectionsApi, items: ReadonlyArr
   api.setEditingSectionId(id);
 }
 
-/** "Move to section ▸" for a bot's or room's right-click menu; empty outside the sidebar. */
-export function useMoveToSectionMenu(key: string) {
-  return moveToSectionMenu(use(SidebarSectionsContext), key);
-}
-
+/** "Move to section ▸" for a bot's right-click menu; empty outside the sidebar. */
 export function moveToSectionMenu(api: SidebarSectionsApi | null, key: string) {
   if (api === null) {
     return { items: [] as ContextMenuItem[], handle: (_action: string | null) => false };

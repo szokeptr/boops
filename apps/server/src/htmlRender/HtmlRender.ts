@@ -120,7 +120,11 @@ export interface HtmlPreview {
 export class HtmlRender extends Context.Service<
   HtmlRender,
   {
-    readonly prepare: (html: string) => Effect.Effect<string, HtmlRenderPrepareError>;
+    /** Artifacts fill a fixed-height pane, so only inline renders must avoid viewport heights. */
+    readonly prepare: (
+      html: string,
+      options?: { readonly allowViewportHeight?: boolean },
+    ) => Effect.Effect<string, HtmlRenderPrepareError>;
     readonly publish: (input: {
       readonly threadId: ThreadId;
       readonly html: string;
@@ -404,8 +408,11 @@ const make = Effect.gen(function* () {
   const inline = (html: string) =>
     inlineLocalImages(injectHtmlRenderBootstrap(html)).pipe(Effect.provideContext(services));
 
-  const prepare = Effect.fn("HtmlRender.prepare")(function* (html: string) {
-    yield* rejectViewportHeight(html);
+  const prepare = Effect.fn("HtmlRender.prepare")(function* (
+    html: string,
+    options?: { readonly allowViewportHeight?: boolean },
+  ) {
+    if (options?.allowViewportHeight !== true) yield* rejectViewportHeight(html);
     const inlined = yield* inline(html);
     if (inlined.missing.length > 0) {
       return yield* new HtmlRenderImagesNotFoundError({ paths: inlined.missing });

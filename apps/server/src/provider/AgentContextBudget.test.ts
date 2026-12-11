@@ -1,4 +1,5 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import { Artifacts } from "../artifacts/Artifacts.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import { ProviderInstanceId } from "@t3tools/contracts";
@@ -10,7 +11,6 @@ import { McpServer } from "effect/ai";
 import { AssetSigner } from "../assets/AssetSigner.ts";
 import { BotCalls } from "../bots/BotCalls.ts";
 import { Bots } from "../bots/Bots.ts";
-import { Rooms } from "../rooms/Rooms.ts";
 import { ServerSecretStore } from "../auth/ServerSecretStore.ts";
 import { ServerConfig } from "../config.ts";
 import { ServerEnvironment } from "../environment/ServerEnvironment.ts";
@@ -47,9 +47,9 @@ import budget from "./agentContextBudget.json" with { type: "json" };
 
 // Registration only stores tool definitions, so the handlers' services are never called.
 const toolHandlerServices = Layer.mergeAll(
+  Layer.mock(Artifacts)({}),
   Layer.mock(AssetSigner)({}),
   Layer.mock(BotCalls)({}),
-  Layer.mock(Rooms)({}),
   Layer.mock(Bots)({}),
   Layer.mock(DocumentText)({}),
   Layer.mock(GitVcsDriver)({}),

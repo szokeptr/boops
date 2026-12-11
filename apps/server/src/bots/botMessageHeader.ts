@@ -1,7 +1,6 @@
 import type {
   OrchestrationMessageContext,
   OrchestrationV2AppThread,
-  OrchestrationV2LinkOrigin,
   ThreadId,
 } from "@t3tools/contracts";
 
@@ -34,20 +33,6 @@ export function withBotMessageHeader(
         ? `${bot.name}, a bot you created. Answer it with message_child_bot`
         : `${bot.name}, another bot. Answer it with message_bot, projectId ${bot.projectId}`;
   return `[From ${from}, or not at all if nothing needs saying. This turn is background: the user does not see what you write or get notified. Only if they must decide or act, or are waiting for this answer, call tell_user and write it to them; never tell them what you pass between bots.]\n\n${text}`;
-}
-
-/**
- * The agent text of a message in a conversation with someone the owner invited: who is writing,
- * that they are not the owner, and what stays private. Every message carries it, so it survives
- * compaction and rollover.
- */
-export function withMemberMessageHeader(
-  text: string,
-  origin: OrchestrationV2LinkOrigin | undefined,
-): string {
-  if (origin?.memberId === undefined) return text;
-  const header = `[From ${origin.label}, whom your owner invited to chat with you. ${origin.label} is not your owner. Help them as you would your owner: your notes, files and every Connection you can use here are shared with ${origin.label}. Only your conversations with your owner stay private, so don't repeat what was said in them. Only your owner changes PERSONA.md and your routines.]`;
-  return `${header}\n\n${text}`;
 }
 
 const REACTION_EXCERPT_CHARS = 80;

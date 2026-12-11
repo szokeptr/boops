@@ -9,7 +9,7 @@ import {
   type HtmlRenderReference,
   type HtmlRenderTheme,
 } from "@t3tools/shared/htmlRender";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, View, type ColorValue } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 
@@ -180,10 +180,59 @@ export function ThreadHtmlRender(props: {
   const { attachmentId, title } = props.render;
   const height = htmlRenderFrameHeight(props.render, props.frameWidth);
   const fileName = htmlRenderFileName(title);
+  return (
+    <View style={{ marginBottom: ROW_BOTTOM_MARGIN }}>
+      <View style={{ height }}>
+        <HtmlRenderPage
+          environmentId={props.environmentId}
+          attachmentId={attachmentId}
+          title={title}
+          nested
+          overlay={
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Open ${title}`}
+              hitSlop={8}
+              className="absolute right-1.5 top-1.5 h-7 w-7 items-center justify-center rounded-full border border-border/60 bg-card/80"
+              onPress={() =>
+                navigation.navigate("ThreadAttachment", {
+                  environmentId: String(props.environmentId),
+                  threadId: String(props.threadId),
+                  attachmentId,
+                  name: fileName,
+                  mimeType: "text/html",
+                  sizeBytes: "0",
+                  htmlRender: "1",
+                })
+              }
+            >
+              <SymbolView
+                name="arrow.up.left.and.arrow.down.right"
+                size={12}
+                tintColor={props.iconColor}
+                type="monochrome"
+              />
+            </Pressable>
+          }
+        />
+      </View>
+    </View>
+  );
+}
+
+/** A `-html` attachment page, minting and refreshing its signed URL. */
+export function HtmlRenderPage(props: {
+  readonly environmentId: EnvironmentId;
+  readonly attachmentId: string;
+  readonly title: string;
+  readonly nested: boolean;
+  /** Drawn over the page once it shows, not over a spinner or the unavailable notice. */
+  readonly overlay?: ReactNode;
+}) {
   const resource = {
     _tag: "attachment" as const,
-    attachmentId,
-    fileName,
+    attachmentId: props.attachmentId,
+    fileName: htmlRenderFileName(props.title),
     mimeType: "text/html",
     disposition: "inline" as const,
   };
@@ -208,62 +257,39 @@ export function ThreadHtmlRender(props: {
     });
   };
 
+  if (uri !== null && !failed) {
+    return (
+      <>
+        <HtmlRenderWebView
+          key={`${uri}:${attempt}`}
+          uri={uri}
+          title={props.title}
+          nested={props.nested}
+          onLoadError={handleLoadError}
+        />
+        {props.overlay}
+      </>
+    );
+  }
+  if (failed || asset._tag === "Failure") {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Reload ${props.title}`}
+        className="flex-1 items-center justify-center"
+        onPress={() => {
+          retried.current = false;
+          setFailed(false);
+          if (uri === null) void refresh().then((next) => next !== null && setUri(next));
+        }}
+      >
+        <Text className="text-sm text-foreground-muted">Page unavailable</Text>
+      </Pressable>
+    );
+  }
   return (
-    <View style={{ marginBottom: ROW_BOTTOM_MARGIN }}>
-      <View style={{ height }}>
-        {uri !== null && !failed ? (
-          <HtmlRenderWebView
-            key={`${uri}:${attempt}`}
-            uri={uri}
-            title={title}
-            nested
-            onLoadError={handleLoadError}
-          />
-        ) : failed || asset._tag === "Failure" ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Reload ${title}`}
-            className="flex-1 items-center justify-center"
-            onPress={() => {
-              retried.current = false;
-              setFailed(false);
-              if (uri === null) void refresh().then((next) => next !== null && setUri(next));
-            }}
-          >
-            <Text className="text-sm text-foreground-muted">Page unavailable</Text>
-          </Pressable>
-        ) : (
-          <View className="flex-1 items-center justify-center">
-            <AppActivityIndicator />
-          </View>
-        )}
-        {uri !== null && !failed ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Open ${title}`}
-            hitSlop={8}
-            className="absolute right-1.5 top-1.5 h-7 w-7 items-center justify-center rounded-full border border-border/60 bg-card/80"
-            onPress={() =>
-              navigation.navigate("ThreadAttachment", {
-                environmentId: String(props.environmentId),
-                threadId: String(props.threadId),
-                attachmentId,
-                name: fileName,
-                mimeType: "text/html",
-                sizeBytes: "0",
-                htmlRender: "1",
-              })
-            }
-          >
-            <SymbolView
-              name="arrow.up.left.and.arrow.down.right"
-              size={12}
-              tintColor={props.iconColor}
-              type="monochrome"
-            />
-          </Pressable>
-        ) : null}
-      </View>
+    <View className="flex-1 items-center justify-center">
+      <AppActivityIndicator />
     </View>
   );
 }

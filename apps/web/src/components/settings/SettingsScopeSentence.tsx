@@ -52,11 +52,10 @@ export const SETTINGS_DEVICE_ONLY_PATHS: ReadonlySet<string> = new Set([
   "/settings/about",
 ]);
 
-// Connections and members belong to the environment: these pages pick one, but no project.
+// Connectors and vaults belong to the environment: these pages pick one, but no project.
 const SETTINGS_ENVIRONMENT_ONLY_PATHS: ReadonlySet<string> = new Set([
   "/settings/connectors",
   "/settings/vaults",
-  "/settings/members",
 ]);
 
 interface SettingsScopeMenuProps {

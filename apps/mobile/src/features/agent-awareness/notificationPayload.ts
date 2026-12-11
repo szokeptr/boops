@@ -34,24 +34,21 @@ function identifierFromNotificationResponse(response: unknown): string | null {
   return typeof identifier === "string" ? identifier : null;
 }
 
-type AgentDeepLinkKind = "threads" | "rooms";
-
-function encodeAgentDeepLink(
-  kind: AgentDeepLinkKind,
-  input: { readonly environmentId: string; readonly id: string },
-): string | null {
-  if (input.environmentId.length === 0 || input.id.length === 0) {
+function encodeThreadDeepLink(input: {
+  readonly environmentId: string;
+  readonly threadId: string;
+}): string | null {
+  if (input.environmentId.length === 0 || input.threadId.length === 0) {
     return null;
   }
   try {
-    return `/${kind}/${encodeURIComponent(input.environmentId)}/${encodeURIComponent(input.id)}`;
+    return `/threads/${encodeURIComponent(input.environmentId)}/${encodeURIComponent(input.threadId)}`;
   } catch {
     return null;
   }
 }
 
-/** A thread's or a group chat's path; a room push carries a relay thread id that is not a thread. */
-function normalizeAgentDeepLink(value: string): string | null {
+function normalizeThreadDeepLink(value: string): string | null {
   if (
     value.trim() !== value ||
     value.startsWith("//") ||
@@ -62,15 +59,14 @@ function normalizeAgentDeepLink(value: string): string | null {
   }
 
   const parts = value.split("/");
-  const kind = parts[1];
-  if (parts.length !== 4 || parts[0] !== "" || (kind !== "threads" && kind !== "rooms")) {
+  if (parts.length !== 4 || parts[0] !== "" || parts[1] !== "threads") {
     return null;
   }
 
   try {
-    return encodeAgentDeepLink(kind, {
+    return encodeThreadDeepLink({
       environmentId: decodeURIComponent(parts[2] ?? ""),
-      id: decodeURIComponent(parts[3] ?? ""),
+      threadId: decodeURIComponent(parts[3] ?? ""),
     });
   } catch {
     return null;
@@ -78,18 +74,18 @@ function normalizeAgentDeepLink(value: string): string | null {
 }
 
 export function threadDeepLinkOnScreen(pathname: string): string | null {
-  const match = /^\/(threads|rooms)\/([^/]+)\/([^/]+)(?:\/|$)/.exec(pathname);
-  if (!match?.[2] || !match[3]) {
+  const match = /^\/threads\/([^/]+)\/([^/]+)(?:\/|$)/.exec(pathname);
+  if (!match?.[1] || !match[2]) {
     return null;
   }
-  return `/${match[1]}/${match[2]}/${match[3]}`;
+  return `/threads/${match[1]}/${match[2]}`;
 }
 
 export function extractAgentNotificationDeepLink(response: unknown): string | null {
   const data = dataFromNotificationResponse(response);
   const deepLink = data?.deepLink;
   if (typeof deepLink === "string") {
-    const normalizedDeepLink = normalizeAgentDeepLink(deepLink);
+    const normalizedDeepLink = normalizeThreadDeepLink(deepLink);
     if (normalizedDeepLink) {
       return normalizedDeepLink;
     }
@@ -98,7 +94,7 @@ export function extractAgentNotificationDeepLink(response: unknown): string | nu
   const environmentId = data?.environmentId;
   const threadId = data?.threadId;
   if (typeof environmentId === "string" && typeof threadId === "string") {
-    return encodeAgentDeepLink("threads", { environmentId, id: threadId });
+    return encodeThreadDeepLink({ environmentId, threadId });
   }
   return null;
 }
@@ -128,7 +124,7 @@ export interface AgentNotificationThread {
 
 function threadFromDeepLink(value: unknown): AgentNotificationThread | null {
   if (typeof value !== "string") return null;
-  const deepLink = normalizeAgentDeepLink(value);
+  const deepLink = normalizeThreadDeepLink(value);
   const parts = deepLink?.split("/");
   if (parts?.[1] !== "threads") return null;
   return {

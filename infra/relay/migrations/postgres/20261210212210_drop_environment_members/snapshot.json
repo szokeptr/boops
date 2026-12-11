@@ -1,0 +1,109 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "d4ddd131-7f98-4824-9421-b1868b153730",
+  "prevIds": ["a4a1f93a-5fe3-4cb9-901a-bdbe2d78edab"],
+  "footprints": [
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "relay_environment_invites"],
+      "writes": [
+        "s|tbl|public.relay_environment_invites",
+        "n|tbl|public.relay_environment_invites",
+        "e|tbl|public.relay_environment_invites",
+        "n|rel|public.relay_environment_invites",
+        "n|type|public.relay_environment_invites"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "relay_environment_links", "role"],
+      "writes": [
+        "s|col|public.relay_environment_links.role",
+        "n|col|public.relay_environment_links.role",
+        "e|col|public.relay_environment_links.role"
+      ],
+      "reads": ["n|tbl|public.relay_environment_links", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "relay_environment_links", "member_id"],
+      "writes": [
+        "s|col|public.relay_environment_links.member_id",
+        "n|col|public.relay_environment_links.member_id",
+        "e|col|public.relay_environment_links.member_id"
+      ],
+      "reads": ["n|tbl|public.relay_environment_links", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "relay_environment_links", "shared_by_user_id"],
+      "writes": [
+        "s|col|public.relay_environment_links.shared_by_user_id",
+        "n|col|public.relay_environment_links.shared_by_user_id",
+        "e|col|public.relay_environment_links.shared_by_user_id"
+      ],
+      "reads": ["n|tbl|public.relay_environment_links", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"relay_environment_invites\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"relay_environment_invites\",\"environment_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"relay_environment_invites\",\"member_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"relay_environment_invites\",\"environment_public_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"relay_environment_invites\",\"email\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"relay_environment_invites\",\"member_label\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"relay_environment_invites\",\"environment_label\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"relay_environment_invites\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"relay_environment_invites\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"relay_environment_links\",\"role\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"relay_environment_links\",\"member_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"relay_environment_links\",\"shared_by_user_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"idx_relay_environment_invites_email\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"relay_environment_invites\",\"relay_environment_invites_pkey\"]"
+    }
+  ]
+}

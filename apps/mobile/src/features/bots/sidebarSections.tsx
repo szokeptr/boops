@@ -8,16 +8,9 @@ import {
   renameSidebarSection,
   setSidebarSectionCollapsed,
   sidebarBotKey,
-  sidebarRoomKey,
   sidebarSectionTitle,
 } from "@t3tools/client-runtime/state/sidebar-sections";
-import {
-  type EnvironmentId,
-  type RoomSummary,
-  type SidebarLayout,
-  type SidebarSection,
-  SidebarSectionId,
-} from "@t3tools/contracts";
+import { type SidebarLayout, type SidebarSection, SidebarSectionId } from "@t3tools/contracts";
 import type { MenuAction } from "@react-native-menu/menu";
 import { createContext, use } from "react";
 import { Platform, Pressable, View } from "react-native";
@@ -27,8 +20,6 @@ import { AppText as Text } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
 import { Menu } from "../../components/ui/Menu";
 import { uuidv4 } from "../../lib/uuid";
-import { useEnvironments } from "../../state/environments";
-import { useOpenRooms } from "../../state/rooms";
 import { useSidebarLayout } from "../../state/sidebarLayout";
 
 export interface SidebarSectionsApi {
@@ -38,7 +29,7 @@ export interface SidebarSectionsApi {
 
 export const SidebarSectionsContext = createContext<SidebarSectionsApi | null>(null);
 
-/** One row of the bot list: a section header, a bot, a room in a section, or the "Bots" header. */
+/** One row of the bot list: a section header, a bot, or the "Bots" header. */
 export type BotSidebarItem =
   | {
       readonly type: "section";
@@ -49,28 +40,10 @@ export type BotSidebarItem =
       readonly attention: boolean;
     }
   | { readonly type: "bot"; readonly key: string; readonly row: BotRow }
-  | {
-      readonly type: "room";
-      readonly key: string;
-      readonly environmentId: EnvironmentId;
-      readonly room: RoomSummary;
-    }
   | { readonly type: "bots-header"; readonly key: string };
 
-type Entry =
-  | { readonly kind: "bot"; readonly sidebarKey: string; readonly row: BotRow }
-  | {
-      readonly kind: "room";
-      readonly sidebarKey: string;
-      readonly environmentId: EnvironmentId;
-      readonly room: RoomSummary;
-    };
-
-const roomActivity = (room: RoomSummary) => room.lastMessage?.createdAt ?? room.createdAt;
-const NO_KEYS: ReadonlySet<string> = new Set();
-
 /**
- * The bot list as rows: the viewer's sections with their bots and rooms, then the bots in none.
+ * The bot list as rows: the viewer's sections with their bots, then the bots in none.
  * A search lists matching bots alone, as before sections.
  */
 export function useBotSidebarItems(input: {
@@ -78,29 +51,16 @@ export function useBotSidebarItems(input: {
   readonly listed: ReadonlyArray<BotRow>;
   readonly searchQuery: string;
 }) {
-  const { environments } = useEnvironments();
-  const rooms = useOpenRooms(environments.map((environment) => environment.environmentId));
   const { layout, update } = useSidebarLayout();
   const api: SidebarSectionsApi = { layout, update };
   const bot = (row: BotRow): BotSidebarItem => ({ type: "bot", key: `bot:${row.key}`, row });
   if (input.searchQuery.trim().length > 0 || layout.sections.length === 0) {
-    return { api, items: input.listed.map(bot), placedKeys: NO_KEYS };
+    return { api, items: input.listed.map(bot) };
   }
-  const organized = organizeSidebar<Entry>(layout, [
-    ...input.rows.map((row) => ({
-      kind: "bot" as const,
-      sidebarKey: sidebarBotKey(row.environmentId, row.projectId),
-      row,
-    })),
-    ...[...rooms]
-      .sort((a, b) => roomActivity(b.room).localeCompare(roomActivity(a.room)))
-      .map(({ environmentId, room }) => ({
-        kind: "room" as const,
-        sidebarKey: sidebarRoomKey(environmentId, room.id),
-        environmentId,
-        room,
-      })),
-  ]);
+  const organized = organizeSidebar(
+    layout,
+    input.rows.map((row) => ({ sidebarKey: sidebarBotKey(row.environmentId, row.projectId), row })),
+  );
   const placedKeys = new Set(
     organized.sections.flatMap((entry) => entry.items.map((item) => item.sidebarKey)),
   );
@@ -115,29 +75,16 @@ export function useBotSidebarItems(input: {
       section,
       index,
       itemCount: entries.length,
-      attention: entries.some((entry) =>
-        entry.kind === "bot"
-          ? entry.row.unread || entry.row.status === "needs-you"
-          : entry.room.needsYou || (entry.room.unread && !entry.room.muted),
-      ),
+      attention: entries.some((entry) => entry.row.unread || entry.row.status === "needs-you"),
     });
     if (section.collapsed) return;
     for (const entry of entries) {
-      items.push(
-        entry.kind === "bot"
-          ? { type: "bot", key: `${section.id}:${entry.sidebarKey}`, row: entry.row }
-          : {
-              type: "room",
-              key: `${section.id}:${entry.sidebarKey}`,
-              environmentId: entry.environmentId,
-              room: entry.room,
-            },
-      );
+      items.push({ type: "bot", key: `${section.id}:${entry.sidebarKey}`, row: entry.row });
     }
   });
   if (unsorted.length > 0) items.push({ type: "bots-header", key: "bots-header" });
   items.push(...unsorted.map(bot));
-  return { api, items, placedKeys };
+  return { api, items };
 }
 
 function promptSectionName(title: string, initialValue: string, onName: (name: string) => void) {
@@ -166,7 +113,7 @@ const MOVE_NEW = "move-section:new";
 const MOVE_NONE = "move-section:none";
 const MOVE_PREFIX = "move-section:to:";
 
-/** "Move to section" for a bot's or room's long-press menu; nothing outside the bot list. */
+/** "Move to section" for a bot's long-press menu; nothing outside the bot list. */
 export function useMoveToSectionAction(key: string) {
   const api = use(SidebarSectionsContext);
   if (api === null) return { actions: [] as MenuAction[], handle: (_event: string) => false };

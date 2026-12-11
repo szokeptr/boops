@@ -1,0 +1,323 @@
+import type { Artifact, ArtifactId, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import { htmlRenderFileName } from "@t3tools/shared/htmlRender";
+import { FileTextIcon, Maximize2Icon, Trash2Icon } from "lucide-react";
+import { type ReactNode, useState } from "react";
+
+import { useAssetUrlRefresh } from "~/assets/assetUrls";
+import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
+import { ensureLocalApi } from "~/localApi";
+import { useRightPanelStore } from "~/rightPanelStore";
+import { useArtifact, useArtifactCommands, useArtifacts } from "~/state/artifacts";
+import { useProjects, useQuietThreadShell } from "~/state/entities";
+import { formatRelativeTimeLabel } from "~/timestampFormat";
+
+import { HtmlRenderDialog } from "../chat/HtmlRenderDialog";
+import { HtmlRenderDocument } from "../files/BrowserDocumentFrame";
+import { Button } from "../ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../ui/empty";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import { Switch } from "../ui/switch";
+import { toastManager } from "../ui/toast";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+
+const MIN_URL_LIFE_MS = 5 * 60_000;
+
+function ArtifactsEmpty(props: { readonly title: string; readonly description: string }) {
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <FileTextIcon />
+        </EmptyMedia>
+        <EmptyTitle>{props.title}</EmptyTitle>
+        <EmptyDescription>{props.description}</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  );
+}
+
+function ArtifactListItem(props: { readonly artifact: Artifact; readonly onOpen: () => void }) {
+  const { artifact } = props;
+  const versions = artifact.versions.length;
+  return (
+    <button
+      type="button"
+      onClick={props.onOpen}
+      className="flex w-full cursor-pointer items-start gap-2.5 rounded-(--control-radius) px-2.5 py-2 text-left transition-colors hover:bg-accent/60"
+    >
+      <FileTextIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium text-sm">{artifact.title}</span>
+        {artifact.description ? (
+          <span className="line-clamp-2 text-muted-foreground text-xs">{artifact.description}</span>
+        ) : null}
+        <span className="block text-muted-foreground text-xs">
+          {versions === 1 ? "1 version" : `${versions} versions`} · Updated{" "}
+          {formatRelativeTimeLabel(artifact.updatedAt)}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+/** The current bot's artifacts, or every bot's grouped by bot. */
+export function ArtifactsListPanel(props: { readonly threadRef: ScopedThreadRef }) {
+  const { threadRef } = props;
+  const { environmentId } = threadRef;
+  const projectId = useQuietThreadShell(threadRef)?.projectId ?? null;
+  const { allowed, artifacts, loaded, error } = useArtifacts(environmentId);
+  const projects = useProjects();
+  const [allBots, setAllBots] = useState(false);
+  const open = (artifactId: ArtifactId) =>
+    useRightPanelStore.getState().openArtifact(threadRef, artifactId);
+
+  const shown = allBots
+    ? artifacts
+    : artifacts.filter((artifact) => artifact.projectId === projectId);
+  const botNames = new Map(
+    projects
+      .filter((project) => project.environmentId === environmentId)
+      .map((project) => [project.id, project.title]),
+  );
+  const groups = new Map<Artifact["projectId"], Artifact[]>();
+  for (const artifact of shown) {
+    groups.set(artifact.projectId, [...(groups.get(artifact.projectId) ?? []), artifact]);
+  }
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border px-3">
+        <span className="min-w-0 flex-1 truncate font-medium text-xs">Artifacts</span>
+        {allowed ? (
+          <label className="flex cursor-pointer items-center gap-2 text-muted-foreground text-xs">
+            All bots
+            <Switch size="sm" checked={allBots} onCheckedChange={setAllBots} />
+          </label>
+        ) : null}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        {!allowed ? (
+          <ArtifactsEmpty
+            title="Artifacts are unavailable"
+            description="Only the owner of this machine can see its bots' artifacts."
+          />
+        ) : !loaded ? (
+          error === null ? null : (
+            <ArtifactsEmpty title="Could not load artifacts" description={error} />
+          )
+        ) : shown.length === 0 ? (
+          <ArtifactsEmpty
+            title="No artifacts yet"
+            description="Agents publish pages here as artifacts. You can also save any page a bot shows in a thread."
+          />
+        ) : allBots ? (
+          [...groups.entries()].map(([botId, group]) => (
+            <section key={botId} className="mb-3">
+              <h3 className="px-2.5 py-1 font-medium text-muted-foreground text-xs">
+                {botNames.get(botId) ?? "Unknown bot"}
+              </h3>
+              {group.map((artifact) => (
+                <ArtifactListItem
+                  key={artifact.id}
+                  artifact={artifact}
+                  onOpen={() => open(artifact.id)}
+                />
+              ))}
+            </section>
+          ))
+        ) : (
+          shown.map((artifact) => (
+            <ArtifactListItem
+              key={artifact.id}
+              artifact={artifact}
+              onOpen={() => open(artifact.id)}
+            />
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** One artifact, filling the pane. A null version follows the newest. */
+export function ArtifactViewerPanel(props: {
+  readonly threadRef: ScopedThreadRef;
+  readonly artifactId: ArtifactId;
+  readonly version?: number | undefined;
+  readonly onClose: () => void;
+}) {
+  const { environmentId } = props.threadRef;
+  const { artifact, loaded, error } = useArtifact(environmentId, props.artifactId);
+  const { remove } = useArtifactCommands();
+  const [pickedVersion, setPickedVersion] = useState<number | null>(props.version ?? null);
+  const [deleting, setDeleting] = useState(false);
+
+  if (artifact === null) {
+    return (
+      <div className="flex h-full min-h-0 flex-col items-center justify-center">
+        {loaded ? (
+          <ArtifactsEmpty
+            title="Artifact not found"
+            description="It was deleted, or belongs to another machine."
+          />
+        ) : error !== null ? (
+          <ArtifactsEmpty title="Could not load the artifact" description={error} />
+        ) : null}
+      </div>
+    );
+  }
+
+  const latest = artifact.versions.at(-1);
+  const version =
+    artifact.versions.find((entry) => entry.version === pickedVersion) ?? latest ?? null;
+  const deleteArtifact = async () => {
+    const confirmed = await ensureLocalApi()
+      .dialogs.confirm(`Delete "${artifact.title}" and all its versions?`, {
+        variant: "destructive",
+      })
+      .catch(() => false);
+    if (!confirmed) return;
+    setDeleting(true);
+    const removed = await remove(environmentId, { artifactId: artifact.id });
+    setDeleting(false);
+    if (removed) props.onClose();
+  };
+
+  const actions = (
+    <>
+      {artifact.versions.length > 1 && version !== null ? (
+        <Select
+          value={version.version}
+          onValueChange={(value) => {
+            if (value !== null) setPickedVersion(value === latest?.version ? null : value);
+          }}
+        >
+          <SelectTrigger size="xs" variant="ghost" aria-label="Version">
+            <SelectValue>{(value: number) => `Version ${value}`}</SelectValue>
+          </SelectTrigger>
+          <SelectPopup align="end" alignItemWithTrigger={false}>
+            {artifact.versions.toReversed().map((entry) => (
+              <SelectItem key={entry.version} value={entry.version}>
+                Version {entry.version}
+                {entry === latest ? " (latest)" : ""}
+              </SelectItem>
+            ))}
+          </SelectPopup>
+        </Select>
+      ) : null}
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Delete artifact"
+              disabled={deleting}
+              onClick={() => void deleteArtifact()}
+            />
+          }
+        >
+          <Trash2Icon />
+        </TooltipTrigger>
+        <TooltipPopup side="bottom">Delete artifact</TooltipPopup>
+      </Tooltip>
+    </>
+  );
+  return (
+    <ArtifactPage
+      key={version?.attachmentId ?? "none"}
+      environmentId={environmentId}
+      attachmentId={version?.attachmentId ?? null}
+      title={artifact.title}
+      threadRef={props.threadRef}
+      actions={actions}
+    />
+  );
+}
+
+function ArtifactPage(props: {
+  readonly environmentId: EnvironmentId;
+  readonly attachmentId: string | null;
+  readonly title: string;
+  readonly threadRef: ScopedThreadRef;
+  readonly actions: ReactNode;
+}) {
+  const resource = {
+    _tag: "attachment" as const,
+    attachmentId: props.attachmentId ?? "",
+    fileName: htmlRenderFileName(props.title),
+    mimeType: "text/html",
+    disposition: "inline" as const,
+  };
+  // The frame keeps the first URL it loads, so later mints do not reload the page.
+  const [loaded, setLoaded] = useState<{ src: string; expiresAt: number } | null>(null);
+  const assetUrl = useLongLivedAssetUrl(
+    loaded === null && props.attachmentId !== null ? props.environmentId : null,
+    resource,
+  );
+  if (loaded === null && assetUrl._tag === "Success") {
+    setLoaded({ src: assetUrl.url, expiresAt: assetUrl.expiresAt });
+  }
+  const refresh = useAssetUrlRefresh(props.environmentId, resource);
+  const [expandedSrc, setExpandedSrc] = useState<string | null>(null);
+
+  const openFullScreen = async () => {
+    if (loaded === null) return;
+    const url =
+      loaded.expiresAt - Date.now() > MIN_URL_LIFE_MS
+        ? loaded.src
+        : await refresh().catch(() => null);
+    if (url !== null) setExpandedSrc(url);
+    else
+      toastManager.add({
+        type: "error",
+        title: "Page unavailable",
+        description: "Reconnect to the environment and try again.",
+      });
+  };
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border pr-1 pl-3">
+        <span className="min-w-0 flex-1 truncate font-medium text-xs">{props.title}</span>
+        {props.actions}
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Open full screen"
+                disabled={loaded === null}
+                onClick={() => void openFullScreen()}
+              />
+            }
+          >
+            <Maximize2Icon />
+          </TooltipTrigger>
+          <TooltipPopup side="bottom">Open full screen</TooltipPopup>
+        </Tooltip>
+      </div>
+      {loaded !== null ? (
+        <HtmlRenderDocument
+          src={loaded.src}
+          title={props.title}
+          threadRef={props.threadRef}
+          className="block min-h-0 w-full flex-1"
+        />
+      ) : assetUrl._tag === "Failure" ? (
+        <p className="flex min-h-0 flex-1 items-center justify-center text-muted-foreground text-xs">
+          Unable to load {props.title}
+        </p>
+      ) : null}
+      {expandedSrc !== null ? (
+        <HtmlRenderDialog
+          src={expandedSrc}
+          title={props.title}
+          threadRef={props.threadRef}
+          onClose={() => setExpandedSrc(null)}
+        />
+      ) : null}
+    </div>
+  );
+}

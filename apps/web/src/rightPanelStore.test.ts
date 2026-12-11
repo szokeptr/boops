@@ -166,6 +166,27 @@ describe("rightPanelStore", () => {
     });
   });
 
+  it("keeps artifact tabs and drops malformed ones during migration", () => {
+    const artifacts = { id: "artifacts", kind: "artifacts" };
+    const artifact = { id: "artifact:art-1", kind: "artifact", artifactId: "art-1" };
+    expect(
+      migratePersistedRightPanelState({
+        byThreadKey: {
+          "env-1:thread-A": {
+            isOpen: true,
+            activeSurfaceId: "artifact:art-1",
+            surfaces: [
+              artifacts,
+              artifact,
+              { id: "artifact:art-2", kind: "artifact", artifactId: "art-3" },
+              { id: "artifact:art-4", kind: "artifact" },
+            ],
+          },
+        },
+      }).byThreadKey["env-1:thread-A"],
+    ).toEqual({ isOpen: true, activeSurfaceId: "artifact:art-1", surfaces: [artifacts, artifact] });
+  });
+
   it("upgrades saved single-session terminal surfaces to split-capable surfaces", () => {
     expect(
       migratePersistedRightPanelState({

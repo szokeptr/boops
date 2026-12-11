@@ -133,7 +133,7 @@ function deletePendingUpload(environmentId: EnvironmentId, attachmentId: string)
   });
 }
 
-export function uploadBytes(input: {
+function uploadBytes(input: {
   readonly url: string;
   readonly file: File;
   readonly mimeType: string;

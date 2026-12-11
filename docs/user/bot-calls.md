@@ -20,4 +20,3 @@ Each bot keeps its own voice. To change it, open the bot's settings on any devic
 
 - When you ask for something that needs real work, the bot sends the request into the conversation. It appears there as your own words, marked as said on a call. The bot tells you the result when it is ready, and the reply also stays in the chat.
 - When you hang up, the call's transcript is added to the conversation. The bot reads it and saves anything worth remembering.
-- Only the bot's owner can call it. People you share a bot with cannot.
