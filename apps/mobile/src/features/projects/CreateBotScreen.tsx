@@ -28,8 +28,6 @@ import { cn } from "../../lib/cn";
 import { useEnvironmentServerConfig, useProjects, waitForProject } from "../../state/entities";
 import { projectEnvironment } from "../../state/projects";
 import { useEnvironmentsWithScope } from "../../state/session";
-import { useMemberEnvironments } from "../../state/members";
-import { useRooms } from "../../state/rooms";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { BotAvatarSlot } from "../bots/BotAvatarSlot";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -61,14 +59,7 @@ export function CreateBotScreen() {
     (option) => option.connectionState === "connected",
   );
   const permitted = useEnvironmentsWithScope(allEnvironments, AuthOrchestrationOperateScope);
-  // Someone else's environment shares bots with this device; it cannot host a new one.
-  const memberEnvironmentIds = new Set(
-    useMemberEnvironments().map((option) => option.environmentId),
-  );
-  const environments = allEnvironments.filter(
-    (option) =>
-      permitted.has(option.environmentId) && !memberEnvironmentIds.has(option.environmentId),
-  );
+  const environments = allEnvironments.filter((option) => permitted.has(option.environmentId));
   const [pickedEnvironmentId, setPickedEnvironmentId] = useState<EnvironmentId | null>(null);
   const environment =
     environments.find((option) => option.environmentId === pickedEnvironmentId) ??
@@ -76,7 +67,6 @@ export function CreateBotScreen() {
     null;
   const environmentId = environment?.environmentId ?? null;
   const config = useEnvironmentServerConfig(environmentId);
-  const canCreateRoom = useRooms(environmentId).canCreate;
   const modelOptions = buildModelOptions(config, null, undefined, null).filter(
     (option) => !option.isUnavailable && !option.isHidden,
   );
@@ -248,20 +238,6 @@ export function CreateBotScreen() {
         loading={isSubmitting}
         onPress={() => void submit()}
       />
-      {canCreateRoom ? (
-        <Pressable
-          accessibilityRole="button"
-          disabled={isSubmitting}
-          onPress={() =>
-            navigation.dispatch(
-              StackActions.replace("CreateRoom", { environmentId: environment.environmentId }),
-            )
-          }
-          className="min-h-[44px] items-center justify-center self-center px-4 active:opacity-60"
-        >
-          <Text className="text-[15px] text-foreground-muted">Start a group chat instead</Text>
-        </Pressable>
-      ) : null}
     </AddProjectShell>
   );
 }

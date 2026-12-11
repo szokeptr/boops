@@ -79,7 +79,6 @@ import { startOpeningDetail } from "../workspace/useSelectWorkspaceDetail";
 import { useWorkspaceTabs } from "../workspace/WorkspaceTabsContext";
 import { HomeListOptionsProvider } from "../home/home-list-options";
 import { openAddBot } from "../bots/add-bot";
-import { useMemberOnly } from "../../state/members";
 import { RenderErrorBoundary, RenderFailureView } from "../../components/RenderErrorBoundary";
 import { PaneContext } from "../../components/ui/Pane";
 import { WORKSPACE_PANE_TIMING } from "./workspace-pane-animation";
@@ -605,12 +604,11 @@ function AdaptiveWorkspaceLayoutContent(
   }
   const compactAndroidSettings =
     Platform.OS === "android" && androidSettingsOpen && !layout.usesSplitView;
-  const memberOnly = useMemberOnly();
-  const handleAddBot = memberOnly ? undefined : () => openAddBot(navigation);
+  const handleAddBot = () => openAddBot(navigation);
 
   useHardwareKeyboardCommand("newTask", () => {
-    handleAddBot?.();
-    return handleAddBot !== undefined;
+    handleAddBot();
+    return true;
   });
 
   const inspectorColumnTargetWidth = panes.auxiliaryPaneVisible

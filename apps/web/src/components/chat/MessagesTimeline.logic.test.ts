@@ -2718,24 +2718,6 @@ describe("v2 run and attempt history", () => {
     ]);
     expect(directMessage(true).at(-1)).toEqual(["working-indicator-row", "working"]);
 
-    // In a group chat, replies from different senders never stack into one run.
-    const twoSenders = deriveMessagesTimelineRows({
-      timelineEntries: timelineEntries.map((entry) =>
-        entry.kind === "message" && entry.message.role === "assistant"
-          ? { ...entry, message: { ...entry.message, sender: { key: entry.id, name: entry.id } } }
-          : entry,
-      ),
-      isWorking: false,
-      turnDiffSummaries: [],
-      supportsConversationRollback: false,
-      directMessage: true,
-    }).flatMap((row) => (row.kind === "message" ? [[row.id, row.groupedWithPrevious]] : []));
-    expect(twoSenders).toEqual([
-      ["user-entry", false],
-      ["assistant-thought-entry", false],
-      ["assistant-final-entry", false],
-    ]);
-
     // Reactions reach their bubbles, and a new reaction replaces only the row it is on.
     const heart = [{ emoji: "❤️", by: { kind: "user" as const }, at: "2026-01-01T00:00:00.000Z" }];
     const finalMessage = timelineEntries.find((entry) => entry.id === "assistant-final-entry");

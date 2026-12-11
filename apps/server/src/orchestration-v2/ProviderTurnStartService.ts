@@ -30,7 +30,6 @@ import {
   isHelperTask,
   withBotMessageHeader,
   withHelperTaskHeader,
-  withMemberMessageHeader,
   withReactionsHeader,
 } from "../bots/botMessageHeader.ts";
 import * as ServerConfig from "../config.ts";
@@ -937,10 +936,7 @@ export const layer: Layer.Layer<
           : helperTask
             ? withHelperTaskHeader(composedText)
             : message.senderThreadId === undefined
-              ? withMemberMessageHeader(
-                  withReactionsHeader(composedText, reactions),
-                  projection.thread.linkOrigin,
-                )
+              ? withReactionsHeader(composedText, reactions)
               : composedText;
       // The provider turn marks cancellation work delivered; restart continuations use their own text or resume natively.
       const noteContinuation = isRestartNoteContinuation(

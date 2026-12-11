@@ -1,7 +1,6 @@
 import type { BotRow, BotStatus } from "@t3tools/client-runtime/state/bot-list";
 import { sidebarBotKey } from "@t3tools/client-runtime/state/sidebar-sections";
 import type { EnvironmentMachineKind } from "@t3tools/contracts";
-import { useAtomValue } from "@effect/atom-react";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
@@ -11,7 +10,6 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
 import { cn } from "../../lib/cn";
-import { memberEnvironment, useIsMemberEnvironment } from "../../state/members";
 import { BotAvatarSlot } from "./BotAvatarSlot";
 import { useMoveToSectionAction } from "./sidebarSections";
 
@@ -76,10 +74,9 @@ export interface BotEntryActions {
   readonly onOpen: (row: BotRow) => void;
   readonly onOpenActivity: (row: BotRow) => void;
   readonly onSetPinned: (row: BotRow, pinned: boolean) => void;
-  readonly onShare?: (row: BotRow) => void;
 }
 
-/** Long-press on a bot: pin or unpin it, share it, or open its activity. */
+/** Long-press on a bot: pin or unpin it, or open its activity. */
 function BotEntryMenu(
   props: BotEntryActions & {
     readonly row: BotRow;
@@ -88,25 +85,11 @@ function BotEntryMenu(
 ) {
   const { row } = props;
   const pinned = row.pinnedAt !== null;
-  // A member's device chats with someone else's bot: pinning and sharing stay with the owner.
-  const member = useIsMemberEnvironment(row.environmentId);
-  const canShare = useAtomValue(memberEnvironment.setBotAccess.permissionAtom(row.environmentId));
   const move = useMoveToSectionAction(sidebarBotKey(row.environmentId, row.projectId));
   const actions = [
-    ...(member
-      ? []
-      : [
-          pinned
-            ? {
-                id: "unpin",
-                title: "Unpin",
-                image: "pin.slash",
-              }
-            : { id: "pin", title: "Pin", image: "pin" },
-        ]),
-    ...(props.onShare && canShare && !member
-      ? [{ id: "share", title: "Share…", image: "person.2" }]
-      : []),
+    pinned
+      ? { id: "unpin", title: "Unpin", image: "pin.slash" }
+      : { id: "pin", title: "Pin", image: "pin" },
     ...(row.activityThreadCount > 0
       ? [
           {
@@ -128,7 +111,6 @@ function BotEntryMenu(
           props.onSetPinned(row, !pinned);
         }
         if (nativeEvent.event === "activity") props.onOpenActivity(row);
-        if (nativeEvent.event === "share") props.onShare?.(row);
       }}
     >
       {props.children}

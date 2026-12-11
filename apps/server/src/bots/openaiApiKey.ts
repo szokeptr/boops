@@ -8,7 +8,7 @@ import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
 import type * as ServerSettings from "../serverSettings.ts";
 
 /**
- * The owner's OpenAI API key, which bot calls and group chats share: the one in Settings, else
+ * The owner's OpenAI API key, which voice calls use: the one in Settings, else
  * `OPENAI_API_KEY`. Empty when there is neither.
  */
 export const openaiApiKey = Effect.fn("OpenAI.apiKey")(function* (

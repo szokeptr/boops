@@ -48,8 +48,7 @@ export const BotQuestionCard = memo(function BotQuestionCard({
 }: {
   prompt: PendingUserInput;
   cwd: string | undefined;
-  /** Undefined outside a thread, such as in a group chat. */
-  threadRef: ScopedThreadRef | undefined;
+  threadRef: ScopedThreadRef;
   disabled: boolean;
   isResponding: boolean;
   answers: Record<string, PendingUserInputDraftAnswer>;

@@ -64,16 +64,12 @@ export interface TimelineRowSharedState {
   threadRef: ScopedThreadRef | null;
   /** Heads the agent's messages for screen readers: the bot's name. */
   assistantName: string;
-  /** Who the typing row is for, where several bots share a timeline. */
-  typingName: string | null;
   /** In a bot's own DM, its working face stands in for the typing dots. */
   typingBot: { readonly name: string; readonly avatar: ProjectAvatar | null } | null;
   markdownCwd: string | undefined;
   resolvedTheme: "light" | "dark";
   workspaceRoot: string | undefined;
   skills: ReadonlyArray<ServerProviderSkill>;
-  /** Names whose `@Name` mentions stand out in messages, in a group chat. */
-  mentionNames: ReadonlyArray<string>;
   runs: ReadonlyArray<HandoffTimelineRun>;
   activeThreadEnvironmentId: EnvironmentId;
   onRevertToTurnCount: ((targetTurnCount: number, messageId: MessageId) => void) | undefined;

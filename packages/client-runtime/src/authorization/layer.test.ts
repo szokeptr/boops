@@ -180,8 +180,6 @@ const makeHarness = Effect.fn("TestRemoteAuthorization.makeHarness")(function* (
     createEnvironmentLinkChallenge: unexpected,
     linkEnvironment: unexpected,
     unlinkEnvironment: unexpected,
-    acceptEnvironmentInvite: unexpected,
-    declineEnvironmentInvite: unexpected,
     getManagedTunnelLimit: unexpected,
     getEnvironmentStatus: unexpected,
     connectEnvironment: (request) =>

@@ -6,7 +6,6 @@ import type {
 import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
-import { isRoomAttachmentId } from "../attachmentStore.ts";
 import type { PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
 import type * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 
@@ -228,10 +227,7 @@ export const planThreadDeletion = Effect.fn("ThreadDeletion.planThreadDeletion")
     threadId: command.threadId,
     request: { type: "preview.cleanup" },
   });
-  // A group chat's files stay while its messages show them, even when a bot that read them goes.
-  const attachmentIds = Array.from(new Set(input.attachmentIds)).filter(
-    (id) => !isRoomAttachmentId(id),
-  );
+  const attachmentIds = Array.from(new Set(input.attachmentIds));
   if (attachmentIds.length > 0) {
     effects.push({
       id: `effect:${command.commandId}:attachment.cleanup`,

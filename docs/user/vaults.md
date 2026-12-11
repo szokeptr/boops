@@ -28,5 +28,4 @@ Open **Settings → Vaults**. The same page is in the mobile app under Settings.
 - Each secret shows when a bot last used it. You can add one by hand, replace its value, or remove
   it. Deleting a vault removes its secrets from the server.
 
-Only you keep secrets and choose which bots use a vault; a bot can't do either itself. In
-conversations with people you share a bot with, the bot doesn't use vaults.
+Only you keep secrets and choose which bots use a vault; a bot can't do either itself.

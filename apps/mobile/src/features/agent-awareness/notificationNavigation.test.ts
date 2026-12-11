@@ -66,21 +66,6 @@ describe("extractAgentNotificationDeepLink", () => {
     ).toBe("/threads/env/thread");
   });
 
-  it("opens a group chat from a room push instead of its relay thread id", () => {
-    expect(
-      extractAgentNotificationDeepLink(
-        responseWithData({
-          deepLink: "/rooms/env%201/room-a",
-          environmentId: "env 1",
-          threadId: "room-room-a-owner",
-        }),
-      ),
-    ).toBe("/rooms/env%201/room-a");
-    expect(
-      extractAgentNotificationDeepLink(responseWithData({ deepLink: "/rooms/env/room/extra" })),
-    ).toBeNull();
-  });
-
   it("falls back to the thread route from environment and thread ids", () => {
     expect(
       extractAgentNotificationDeepLink(
@@ -122,9 +107,8 @@ describe("extractAgentNotificationDeepLink", () => {
 });
 
 describe("threadDeepLinkOnScreen", () => {
-  it("names the conversation or group chat on screen, so its banners stay quiet", () => {
+  it("names the conversation on screen, so its banners stay quiet", () => {
     expect(threadDeepLinkOnScreen("/threads/env/thread/files")).toBe("/threads/env/thread");
-    expect(threadDeepLinkOnScreen("/rooms/env/room")).toBe("/rooms/env/room");
     expect(threadDeepLinkOnScreen("/settings")).toBeNull();
   });
 });
@@ -222,7 +206,6 @@ describe("extractAgentNotificationTaskThread", () => {
       },
       expected: { environmentId: "env", threadId: "t" },
     },
-    { name: "a room", payload: { data: { alert_path: "/rooms/env/room" } }, expected: null },
     { name: "an overview alert", payload: { data: { alert_path: "/" } }, expected: null },
     { name: "a malformed body", payload: { data: { dataString: "{" } }, expected: null },
     { name: "a tapped response", payload: { actionIdentifier: "default" }, expected: null },

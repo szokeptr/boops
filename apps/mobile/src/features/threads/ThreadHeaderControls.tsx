@@ -24,8 +24,6 @@ export type ThreadHeaderControlsProps = {
   readonly canOpenTerminal: boolean;
   readonly canOperateTerminal: boolean;
   readonly canOpenFiles: boolean;
-  /** A member's chat with a shared bot has no files or terminals to offer. */
-  readonly member?: boolean;
   readonly terminalSessions: ReadonlyArray<TerminalMenuSession>;
   readonly showActionControls?: boolean;
   readonly showDirectFileControl?: boolean;
@@ -131,7 +129,6 @@ function useThreadHeaderActionItems(props: ThreadHeaderControlsProps) {
 export function useThreadOverflowHeaderItems(props: ThreadHeaderControlsProps): HeaderItems {
   const { files, terminal } = useThreadHeaderActionItems(props);
   const call = props.call === undefined ? [] : [callHeaderItem(props.call)];
-  if (props.member) return call;
   return [
     ...call,
     {
@@ -169,7 +166,7 @@ export function useThreadOverflowHeaderItems(props: ThreadHeaderControlsProps): 
 export function useThreadCenterHeaderItems(props: ThreadHeaderControlsProps): HeaderItems {
   const actionItems = useThreadHeaderActionItems(props);
   const call = props.call === undefined ? [] : [callHeaderItem(props.call)];
-  return props.member ? call : [...call, actionItems.files, actionItems.terminal];
+  return [...call, actionItems.files, actionItems.terminal];
 }
 
 export function ThreadHeaderControls(props: ThreadHeaderControlsProps) {
@@ -186,9 +183,6 @@ export function ThreadHeaderControls(props: ThreadHeaderControlsProps) {
   ) : null;
 
   if (!(props.showActionControls ?? true)) return null;
-  if (props.member) {
-    return callButton === null ? null : <Toolbar placement="right">{callButton}</Toolbar>;
-  }
 
   return (
     <Toolbar placement="right">

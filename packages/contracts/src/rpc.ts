@@ -433,35 +433,6 @@ import {
   SourceControlSignInResult,
 } from "./sourceControl.ts";
 import { VcsError } from "./vcs.ts";
-import {
-  EnvironmentMember,
-  MembersError,
-  MembersInviteInput,
-  MembersRemoveInput,
-  MembersSetBotAccessInput,
-  MembersSetBotConnectionAccessInput,
-  MembersSnapshot,
-  MembersUpdateInput,
-} from "./members.ts";
-import {
-  RoomFeedItem,
-  RoomsCreateInput,
-  RoomsError,
-  RoomsHistory,
-  RoomsHistoryInput,
-  RoomsInterruptInput,
-  RoomsParticipantInput,
-  RoomsPostInput,
-  RoomsMarkReadInput,
-  RoomsRenameInput,
-  RoomsRespondInput,
-  RoomsRoomInput,
-  RoomsSetArchivedInput,
-  RoomsSetMutedInput,
-  RoomsSetListeningInput,
-  RoomsSnapshot,
-  RoomSummary,
-} from "./rooms.ts";
 import { SidebarLayout, SidebarLayoutError, SidebarLayoutSetInput } from "./sidebarLayout.ts";
 import {
   NotificationKeysError,
@@ -615,29 +586,6 @@ export const WS_METHODS = {
   secretVaultsSetBot: "secretVaults.setBot",
   secretVaultsPutEntry: "secretVaults.putEntry",
   secretVaultsRemoveEntry: "secretVaults.removeEntry",
-  membersSubscribe: "members.subscribe",
-  membersInvite: "members.invite",
-  membersUpdate: "members.update",
-  membersRemove: "members.remove",
-  membersSetBotAccess: "members.setBotAccess",
-  membersSetBotConnectionAccess: "members.setBotConnectionAccess",
-  membersLeave: "members.leave",
-  roomsSubscribe: "rooms.subscribe",
-  roomsCreate: "rooms.create",
-  roomsRename: "rooms.rename",
-  roomsAddParticipant: "rooms.addParticipant",
-  roomsRemoveParticipant: "rooms.removeParticipant",
-  roomsLeave: "rooms.leave",
-  roomsSetArchived: "rooms.setArchived",
-  roomsSetMuted: "rooms.setMuted",
-  roomsSetListening: "rooms.setListening",
-  roomsDelete: "rooms.delete",
-  roomsPost: "rooms.post",
-  roomsHistory: "rooms.history",
-  roomsSubscribeFeed: "rooms.subscribeFeed",
-  roomsRespond: "rooms.respond",
-  roomsInterrupt: "rooms.interrupt",
-  roomsMarkRead: "rooms.markRead",
   sidebarLayoutSubscribe: "sidebarLayout.subscribe",
   sidebarLayoutSet: "sidebarLayout.set",
   notificationsRegisterDeviceKey: "notifications.registerDeviceKey",
@@ -975,113 +923,6 @@ const WsConnectorsListRpc = Rpc.make(WS_METHODS.connectorsList, {
   success: ConnectorsSnapshot,
   error: ConnectorRpcError,
 });
-/** The owner's members, then the list again after every change. */
-const WsMembersSubscribeRpc = Rpc.make(WS_METHODS.membersSubscribe, {
-  payload: Schema.Struct({}),
-  success: MembersSnapshot,
-  stream: true,
-  error: Schema.Union([MembersError, EnvironmentAuthorizationError]),
-});
-const WsMembersInviteRpc = Rpc.make(WS_METHODS.membersInvite, {
-  payload: MembersInviteInput,
-  success: EnvironmentMember,
-  error: Schema.Union([MembersError, EnvironmentAuthorizationError]),
-});
-const WsMembersUpdateRpc = Rpc.make(WS_METHODS.membersUpdate, {
-  payload: MembersUpdateInput,
-  success: EnvironmentMember,
-  error: Schema.Union([MembersError, EnvironmentAuthorizationError]),
-});
-const WsMembersRemoveRpc = Rpc.make(WS_METHODS.membersRemove, {
-  payload: MembersRemoveInput,
-  error: Schema.Union([MembersError, EnvironmentAuthorizationError]),
-});
-const WsMembersSetBotAccessRpc = Rpc.make(WS_METHODS.membersSetBotAccess, {
-  payload: MembersSetBotAccessInput,
-  error: Schema.Union([MembersError, EnvironmentAuthorizationError]),
-});
-const WsMembersSetBotConnectionAccessRpc = Rpc.make(WS_METHODS.membersSetBotConnectionAccess, {
-  payload: MembersSetBotConnectionAccessInput,
-  error: Schema.Union([MembersError, EnvironmentAuthorizationError]),
-});
-/** A member leaving on their own; the owner's way out is `members.remove`. */
-const WsMembersLeaveRpc = Rpc.make(WS_METHODS.membersLeave, {
-  payload: Schema.Struct({}),
-  error: Schema.Union([MembersError, EnvironmentAuthorizationError]),
-});
-const RoomsRpcError = Schema.Union([RoomsError, EnvironmentAuthorizationError]);
-/** The rooms the caller is in (the owner also sees the rest), then again after every change. */
-const WsRoomsSubscribeRpc = Rpc.make(WS_METHODS.roomsSubscribe, {
-  payload: Schema.Struct({}),
-  success: RoomsSnapshot,
-  stream: true,
-  error: RoomsRpcError,
-});
-const WsRoomsCreateRpc = Rpc.make(WS_METHODS.roomsCreate, {
-  payload: RoomsCreateInput,
-  success: RoomSummary,
-  error: RoomsRpcError,
-});
-const WsRoomsRenameRpc = Rpc.make(WS_METHODS.roomsRename, {
-  payload: RoomsRenameInput,
-  error: RoomsRpcError,
-});
-const WsRoomsAddParticipantRpc = Rpc.make(WS_METHODS.roomsAddParticipant, {
-  payload: RoomsParticipantInput,
-  error: RoomsRpcError,
-});
-const WsRoomsRemoveParticipantRpc = Rpc.make(WS_METHODS.roomsRemoveParticipant, {
-  payload: RoomsParticipantInput,
-  error: RoomsRpcError,
-});
-const WsRoomsLeaveRpc = Rpc.make(WS_METHODS.roomsLeave, {
-  payload: RoomsRoomInput,
-  error: RoomsRpcError,
-});
-const WsRoomsSetArchivedRpc = Rpc.make(WS_METHODS.roomsSetArchived, {
-  payload: RoomsSetArchivedInput,
-  error: RoomsRpcError,
-});
-const WsRoomsSetMutedRpc = Rpc.make(WS_METHODS.roomsSetMuted, {
-  payload: RoomsSetMutedInput,
-  error: RoomsRpcError,
-});
-const WsRoomsSetListeningRpc = Rpc.make(WS_METHODS.roomsSetListening, {
-  payload: RoomsSetListeningInput,
-  error: RoomsRpcError,
-});
-const WsRoomsDeleteRpc = Rpc.make(WS_METHODS.roomsDelete, {
-  payload: RoomsRoomInput,
-  error: RoomsRpcError,
-});
-const WsRoomsPostRpc = Rpc.make(WS_METHODS.roomsPost, {
-  payload: RoomsPostInput,
-  error: RoomsRpcError,
-});
-const WsRoomsHistoryRpc = Rpc.make(WS_METHODS.roomsHistory, {
-  payload: RoomsHistoryInput,
-  success: RoomsHistory,
-  error: RoomsRpcError,
-});
-const WsRoomsMarkReadRpc = Rpc.make(WS_METHODS.roomsMarkRead, {
-  payload: RoomsMarkReadInput,
-  error: RoomsRpcError,
-});
-const WsRoomsRespondRpc = Rpc.make(WS_METHODS.roomsRespond, {
-  payload: RoomsRespondInput,
-  error: RoomsRpcError,
-});
-/** Stops a bot's turn in a room, and the one it was asked for next; anyone in the room may. */
-const WsRoomsInterruptRpc = Rpc.make(WS_METHODS.roomsInterrupt, {
-  payload: RoomsInterruptInput,
-  error: RoomsRpcError,
-});
-const WsRoomsSubscribeFeedRpc = Rpc.make(WS_METHODS.roomsSubscribeFeed, {
-  payload: RoomsRoomInput,
-  success: RoomFeedItem,
-  stream: true,
-  error: RoomsRpcError,
-});
 const SidebarLayoutRpcError = Schema.Union([SidebarLayoutError, EnvironmentAuthorizationError]);
 /** The caller's own sidebar sections, then again whenever any of their clients changes them. */
 const WsSidebarLayoutSubscribeRpc = Rpc.make(WS_METHODS.sidebarLayoutSubscribe, {
@@ -1095,7 +936,7 @@ const WsSidebarLayoutSetRpc = Rpc.make(WS_METHODS.sidebarLayoutSet, {
   payload: SidebarLayoutSetInput,
   error: SidebarLayoutRpcError,
 });
-/** Lets this environment seal bot reply previews to the calling phone; members register their own. */
+/** Lets this environment seal bot reply previews to the calling phone. */
 const WsNotificationsRegisterDeviceKeyRpc = Rpc.make(WS_METHODS.notificationsRegisterDeviceKey, {
   payload: NotificationsRegisterDeviceKeyInput,
   error: Schema.Union([NotificationKeysError, EnvironmentAuthorizationError]),
@@ -2560,29 +2401,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsDeleteRpc,
   WsBotsCallStartRpc,
   WsBotsCallEndRpc,
-  WsMembersSubscribeRpc,
-  WsMembersInviteRpc,
-  WsMembersUpdateRpc,
-  WsMembersRemoveRpc,
-  WsMembersSetBotAccessRpc,
-  WsMembersSetBotConnectionAccessRpc,
-  WsMembersLeaveRpc,
-  WsRoomsSubscribeRpc,
-  WsRoomsCreateRpc,
-  WsRoomsRenameRpc,
-  WsRoomsAddParticipantRpc,
-  WsRoomsRemoveParticipantRpc,
-  WsRoomsLeaveRpc,
-  WsRoomsSetArchivedRpc,
-  WsRoomsSetMutedRpc,
-  WsRoomsSetListeningRpc,
-  WsRoomsDeleteRpc,
-  WsRoomsPostRpc,
-  WsRoomsHistoryRpc,
-  WsRoomsSubscribeFeedRpc,
-  WsRoomsRespondRpc,
-  WsRoomsInterruptRpc,
-  WsRoomsMarkReadRpc,
   WsSidebarLayoutSubscribeRpc,
   WsSidebarLayoutSetRpc,
   WsNotificationsRegisterDeviceKeyRpc,

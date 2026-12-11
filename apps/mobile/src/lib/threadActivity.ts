@@ -53,7 +53,6 @@ import type {
   OrchestrationV2RunStatus,
   OrchestrationV2TurnItem,
   OrchestrationV2UserMessageInputIntent,
-  ProjectAvatar,
   ProjectId,
   RunAttemptId,
   TurnItemId,
@@ -157,15 +156,6 @@ export interface ThreadFeedMessage {
   readonly creationSource?: OrchestrationV2CreationSource;
   readonly routine?: import("@t3tools/contracts").OrchestrationV2RoutineLabel;
   readonly senderThreadId?: ThreadId;
-  /** In a group chat: who sent it, headed over the bubble. Bots wear their own colours. */
-  readonly sender?: {
-    readonly key: string;
-    readonly name: string;
-    /** `threadId` is the viewer's own conversation with the bot, which its name opens. */
-    readonly bot?: { readonly avatar: ProjectAvatar | null; readonly threadId?: ThreadId | null };
-    /** The room's own note, such as bots pausing: a centred line, not a bubble. */
-    readonly notice?: true;
-  };
   readonly idleCompaction?: import("@t3tools/contracts").OrchestrationV2IdleCompaction;
   readonly visibility: OrchestrationV2ProjectedTurnItem["visibility"];
   readonly sourceThreadId: ThreadId;

@@ -2502,7 +2502,7 @@ function directMessageRows(
     row?.kind !== "message"
       ? null
       : row.message.role === "assistant"
-        ? `assistant:${row.message.sender?.key ?? ""}`
+        ? "assistant"
         : resolveUserMessagePresentation(row.message).attribution === null
           ? "user"
           : null;

@@ -1,5 +1,5 @@
 export function AndroidWorkspaceNavigation(_props: {
-  readonly onNewThread: (() => void) | undefined;
+  readonly onNewThread: () => void;
   readonly rail?: boolean;
   readonly floating?: boolean;
   readonly fillWidth?: boolean;
@@ -14,7 +14,7 @@ export const ANDROID_WORKSPACE_RAIL_WIDTH = 72;
 
 export function FloatingWorkspaceTabs(_props: {
   readonly fillWidth?: boolean;
-  readonly onNewThread: (() => void) | undefined;
+  readonly onNewThread: () => void;
   readonly paneWidth?: number;
   readonly onSelect?: () => void;
 }) {

@@ -10,7 +10,6 @@ import { McpServer } from "effect/ai";
 import { AssetSigner } from "../assets/AssetSigner.ts";
 import { BotCalls } from "../bots/BotCalls.ts";
 import { Bots } from "../bots/Bots.ts";
-import { Rooms } from "../rooms/Rooms.ts";
 import { ServerSecretStore } from "../auth/ServerSecretStore.ts";
 import { ServerConfig } from "../config.ts";
 import { DeviceService } from "../device/DeviceService.ts";
@@ -55,7 +54,6 @@ import budget from "./agentContextBudget.json" with { type: "json" };
 const toolHandlerServices = Layer.mergeAll(
   Layer.mock(AssetSigner)({}),
   Layer.mock(BotCalls)({}),
-  Layer.mock(Rooms)({}),
   Layer.mock(Bots)({}),
   Layer.mock(DeviceService)({}),
   Layer.mock(DocumentText)({}),
