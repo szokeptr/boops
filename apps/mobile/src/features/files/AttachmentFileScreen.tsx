@@ -120,7 +120,7 @@ export function AttachmentFileScreen(props: AttachmentFileScreenProps) {
             initialValue: params.name.replace(/\.html$/i, ""),
             confirmText: "Save",
             onConfirm: (value) => {
-              const title = value.trim().slice(0, ARTIFACT_TITLE_MAX_LENGTH);
+              const title = value.trim().slice(0, ARTIFACT_TITLE_MAX_LENGTH).trim();
               if (title.length === 0) return;
               void saveRender({
                 environmentId,

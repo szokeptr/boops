@@ -127,6 +127,11 @@ it.effect("republishing a file adds versions, and read hands back the file to ed
       assert.strictEqual(third.versions.length, 3);
       assert.strictEqual(third.title, "Q3 report");
       assert.strictEqual(third.sourcePath, draft);
+
+      const racing = yield* Effect.all([publish(draft), publish(draft)], {
+        concurrency: "unbounded",
+      });
+      assert.deepEqual(racing.map((artifact) => artifact.versions.length).toSorted(), [4, 5]);
       assert.strictEqual((yield* artifacts.list(bot)).length, 1);
       assert.strictEqual((yield* artifacts.list(otherBot)).length, 0);
     }),

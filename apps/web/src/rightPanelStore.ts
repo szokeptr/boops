@@ -76,7 +76,7 @@ export type RightPanelSurface =
   | { id: "pull-requests"; kind: "pull-requests" }
   | { id: `side-chat:${string}`; kind: "side-chat"; threadId: ThreadId }
   | { id: "artifacts"; kind: "artifacts" }
-  | { id: `artifact:${string}`; kind: "artifact"; artifactId: ArtifactId };
+  | { id: `artifact:${string}`; kind: "artifact"; artifactId: ArtifactId; version?: number };
 
 const RIGHT_PANEL_STORAGE_KEY = "t3code:right-panel-state:v2";
 const RIGHT_PANEL_STORAGE_VERSION = 14;
@@ -121,7 +121,8 @@ interface RightPanelStoreState {
     kind: Exclude<RightPanelKind, "file" | "terminal" | "pull-request" | "side-chat" | "artifact">,
   ) => void;
   openSideChat: (ref: ScopedThreadRef, threadId: ThreadId) => void;
-  openArtifact: (ref: ScopedThreadRef, artifactId: ArtifactId) => void;
+  /** Without a version the viewer follows the newest one. */
+  openArtifact: (ref: ScopedThreadRef, artifactId: ArtifactId, version?: number) => void;
   openDevice: (ref: ScopedThreadRef, target: DeviceTabTarget, automatic?: boolean) => void;
   renameDevice: (ref: ScopedThreadRef, surfaceId: string, title: string) => void;
   openBrowser: (ref: ScopedThreadRef, tabId: string | null) => void;
@@ -733,11 +734,21 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             upsertSurface(current, { id: `side-chat:${threadId}`, kind: "side-chat", threadId }),
           ),
         ),
-      openArtifact: (ref, artifactId) =>
+      openArtifact: (ref, artifactId, version) =>
         set((state) =>
-          userAction(state, scopedThreadKey(ref), (current) =>
-            upsertSurface(current, { id: `artifact:${artifactId}`, kind: "artifact", artifactId }),
-          ),
+          userAction(state, scopedThreadKey(ref), (current) => {
+            const surface: RightPanelSurface = {
+              id: `artifact:${artifactId}`,
+              kind: "artifact",
+              artifactId,
+              ...(version === undefined ? {} : { version }),
+            };
+            const opened = upsertSurface(current, surface);
+            return {
+              ...opened,
+              surfaces: opened.surfaces.map((entry) => (entry.id === surface.id ? surface : entry)),
+            };
+          }),
         ),
       renameDevice: (ref, surfaceId, title) =>
         set((state) =>

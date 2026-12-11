@@ -105,9 +105,10 @@ export function RightPanelSurfaceContent(props: {
     case "artifact":
       return (
         <ArtifactViewerPanel
-          key={surface.id}
+          key={`${surface.id}:${surface.version ?? "latest"}`}
           threadRef={threadRef}
           artifactId={surface.artifactId}
+          version={surface.version}
           onClose={() => onCloseSurface(surface)}
         />
       );

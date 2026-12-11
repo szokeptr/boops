@@ -98,7 +98,7 @@ export interface TimelineRowSharedState {
    */
   renderHtmlRender: ((row: Extract<TimelineRow, { kind: "html-render" }>) => ReactNode) | undefined;
   /** Unset where artifacts cannot open, as in the guest view: cards show without acting. */
-  onOpenArtifact: ((artifactId: ArtifactId) => void) | undefined;
+  onOpenArtifact: ((artifactId: ArtifactId, version?: number) => void) | undefined;
   /** Unset, expanded rows read detail and command output from the environment. */
   turnItemSource: TurnItemSource | undefined;
   onOpenThread: (threadId: OrchestrationV2TurnItem["threadId"]) => void;

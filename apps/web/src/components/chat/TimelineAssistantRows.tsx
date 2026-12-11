@@ -514,7 +514,7 @@ export function ArtifactTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
             cardClassName,
             "cursor-pointer transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
           )}
-          onClick={() => onOpenArtifact(artifactId)}
+          onClick={() => onOpenArtifact(artifactId, version)}
         >
           {content}
         </button>

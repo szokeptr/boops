@@ -1477,8 +1477,10 @@ export default function ChatView(props: ChatViewProps) {
   const openArtifactsSurfaceStable = useStableCallback(() => {
     if (activeThreadRef) useRightPanelStore.getState().open(activeThreadRef, "artifacts");
   });
-  const openArtifactStable = useStableCallback((artifactId: ArtifactId) => {
-    if (activeThreadRef) useRightPanelStore.getState().openArtifact(activeThreadRef, artifactId);
+  const openArtifactStable = useStableCallback((artifactId: ArtifactId, version?: number) => {
+    if (activeThreadRef) {
+      useRightPanelStore.getState().openArtifact(activeThreadRef, artifactId, version);
+    }
   });
   const { timelineAttachmentUrlById } = useAttachmentPreviewHandoff({
     environmentId,

@@ -22,6 +22,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
+import * as Semaphore from "effect/Semaphore";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
@@ -144,6 +145,8 @@ const make = Effect.gen(function* () {
   const applicationEvents = yield* OrchestrationEventStore.OrchestrationEventStore;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const changes = yield* PubSub.unbounded<void>();
+  // Publishes read the next version before writing it, so two at once would collide.
+  const publishLock = yield* Semaphore.make(1);
 
   const pagePath = (attachmentId: string) =>
     resolveAttachmentPathById({ attachmentsDir: config.attachmentsDir, attachmentId });
@@ -259,11 +262,13 @@ const make = Effect.gen(function* () {
         Option.getOrUndefined(Option.map(existing, (artifact) => artifact.title)) ||
         fileTitle(input.sourcePath) ||
         "Untitled"
-      ).slice(0, ARTIFACT_TITLE_MAX_LENGTH);
+      )
+        .slice(0, ARTIFACT_TITLE_MAX_LENGTH)
+        .trim();
       const description =
         input.description === undefined
           ? Option.getOrNull(Option.map(existing, (artifact) => artifact.description))
-          : input.description.trim().slice(0, ARTIFACT_DESCRIPTION_MAX_LENGTH) || null;
+          : input.description.trim().slice(0, ARTIFACT_DESCRIPTION_MAX_LENGTH).trim() || null;
       const version = Option.match(existing, {
         onNone: () => 1,
         onSome: (artifact) => (artifact.versions.at(-1)?.version ?? 0) + 1,
@@ -324,6 +329,7 @@ const make = Effect.gen(function* () {
       yield* PubSub.publish(changes, undefined);
       return yield* get(artifactId);
     },
+    (effect) => publishLock.withPermits(1)(effect),
   );
 
   const publishFile: Artifacts["Service"]["publishFile"] = Effect.fn("Artifacts.publishFile")(

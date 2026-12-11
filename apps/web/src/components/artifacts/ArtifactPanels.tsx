@@ -74,13 +74,14 @@ export function ArtifactsListPanel(props: { readonly threadRef: ScopedThreadRef 
   const shown = allBots
     ? artifacts
     : artifacts.filter((artifact) => artifact.projectId === projectId);
-  const groups = new Map<string, Artifact[]>();
+  const botNames = new Map(
+    projects
+      .filter((project) => project.environmentId === environmentId)
+      .map((project) => [project.id, project.title]),
+  );
+  const groups = new Map<Artifact["projectId"], Artifact[]>();
   for (const artifact of shown) {
-    const name =
-      projects.find(
-        (project) => project.environmentId === environmentId && project.id === artifact.projectId,
-      )?.title ?? "Unknown bot";
-    groups.set(name, [...(groups.get(name) ?? []), artifact]);
+    groups.set(artifact.projectId, [...(groups.get(artifact.projectId) ?? []), artifact]);
   }
 
   return (
@@ -110,9 +111,11 @@ export function ArtifactsListPanel(props: { readonly threadRef: ScopedThreadRef 
             description="Agents publish pages here as artifacts. You can also save any page a bot shows in a thread."
           />
         ) : allBots ? (
-          [...groups.entries()].map(([name, group]) => (
-            <section key={name} className="mb-3">
-              <h3 className="px-2.5 py-1 font-medium text-muted-foreground text-xs">{name}</h3>
+          [...groups.entries()].map(([botId, group]) => (
+            <section key={botId} className="mb-3">
+              <h3 className="px-2.5 py-1 font-medium text-muted-foreground text-xs">
+                {botNames.get(botId) ?? "Unknown bot"}
+              </h3>
               {group.map((artifact) => (
                 <ArtifactListItem
                   key={artifact.id}
@@ -140,12 +143,13 @@ export function ArtifactsListPanel(props: { readonly threadRef: ScopedThreadRef 
 export function ArtifactViewerPanel(props: {
   readonly threadRef: ScopedThreadRef;
   readonly artifactId: ArtifactId;
+  readonly version?: number | undefined;
   readonly onClose: () => void;
 }) {
   const { environmentId } = props.threadRef;
   const { artifact, loaded, error } = useArtifact(environmentId, props.artifactId);
   const { remove } = useArtifactCommands();
-  const [pickedVersion, setPickedVersion] = useState<number | null>(null);
+  const [pickedVersion, setPickedVersion] = useState<number | null>(props.version ?? null);
   const [deleting, setDeleting] = useState(false);
 
   if (artifact === null) {
