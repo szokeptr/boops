@@ -6,7 +6,6 @@ import { contextChipAccent, contextChipPresentation } from "../lib/composerChipP
 import { CONTEXT_CHIP_ICON_SOURCES } from "../lib/contextChipIcons.generated";
 import { contextChipIconSource } from "../lib/contextChipIconSource";
 import { markdownFileIconSource } from "../lib/markdownFileIcons";
-import { markdownLinkIcon } from "../lib/markdownLinkIcons";
 import { useUniwindTheme } from "../lib/useUniwindTheme";
 import { resolveMarkdownFileIcon, resolveMarkdownLinkPresentation } from "../lib/markdownLinks";
 import type {
@@ -78,14 +77,7 @@ function presentation(
       icon: markdownFileIconSource(link.icon),
       chip: { accent: contextChipPresentation("mention").accent, tintsIcon: false },
     };
-  const icon = link.kind === "external" ? markdownLinkIcon(link.host) : null;
-  return icon
-    ? {
-        color: props.textStyle.linkColor,
-        icon: icon.source,
-        ...(icon.tints ? { iconTintColor: props.textStyle.linkColor } : {}),
-      }
-    : undefined;
+  return undefined;
 }
 
 export function useEnrichedLinkVariants(

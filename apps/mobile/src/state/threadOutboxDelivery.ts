@@ -1,4 +1,3 @@
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import * as Dialog from "../components/ui/Dialog";
 import {
   type EnvironmentProject,
@@ -21,7 +20,6 @@ import {
   type EnvironmentId,
   type MessageId,
 } from "@t3tools/contracts";
-import { buildTemporaryWorktreeBranchName } from "@t3tools/shared/git";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -31,7 +29,6 @@ import { scopedThreadKey } from "../lib/scopedEntities";
 import { buildProjectThreadStartTurnInput } from "../lib/projectThreadStartTurn";
 import { serializeComposerMessageForServer, uploadedComposerContext } from "../lib/composerContext";
 import { prepareTurnAttachments, type PreparedTurnAttachments } from "../lib/attachmentUpload";
-import { randomHex } from "../lib/uuid";
 import {
   describeUnavailableModelSelection,
   isModelSelectionUnavailable,
@@ -55,7 +52,6 @@ import {
   queuedAttachmentsStillUploading,
   uploadingComposerAttachmentKeys,
 } from "../lib/composerAttachmentUploadQueue";
-import { gitEnvironment } from "./git";
 import { environmentSession, readEnvironmentScope, sessionHasScope } from "./session";
 import {
   confirmThreadOutboxMessageQueued,
@@ -461,19 +457,6 @@ export async function restoreRejectedQueuedMessage(
       ...(queuedMessage.modelSelection ? { modelSelection: queuedMessage.modelSelection } : {}),
       ...(queuedMessage.runtimeMode ? { runtimeMode: queuedMessage.runtimeMode } : {}),
       ...(queuedMessage.interactionMode ? { interactionMode: queuedMessage.interactionMode } : {}),
-      ...(queuedMessage.creation
-        ? {
-            workspaceSelection: {
-              mode: queuedMessage.creation.workspaceMode,
-              branch: queuedMessage.creation.branch,
-              worktreePath: queuedMessage.creation.worktreePath,
-              pullRequestReference: queuedMessage.creation.pullRequestReference,
-              ...(queuedMessage.creation.startFromOrigin !== undefined
-                ? { startFromOrigin: queuedMessage.creation.startFromOrigin }
-                : {}),
-            },
-          }
-        : {}),
     });
     const restoredDraft = getComposerDraftSnapshot(draftKey);
     rollback = { snapshot: originalDraft, merged: restoredDraft };
@@ -699,12 +682,9 @@ export function createThreadOutboxDelivery(): {
   // Existing-thread turns the server accepted but whose outbox removal has
   // not landed; the next pass retries only the removal, never the send.
   const acknowledgedExistingThreadMessageIds = new Set<MessageId>();
-  // Revision and workspace each new task's launch carried. Launch replays by command id, so an
-  // unedited task whose reply was lost is resent in that workspace, not handed back.
-  const launchedCreations = new Map<
-    MessageId,
-    { readonly revision: number; readonly workspace: QueuedThreadCreation }
-  >();
+  // Revision each new task's launch carried. Launch replays by command id, so an unedited task
+  // whose reply was lost is resent, not handed back.
+  const launchedCreations = new Map<MessageId, number>();
   // Targets the shell may have left out hold their thread family until they leave the queue, so
   // the row stays readable through dispatch.
   const familyMounts = new Map<MessageId, () => void>();
@@ -955,7 +935,6 @@ export function createThreadOutboxDelivery(): {
   const sendQueuedCreation = async (
     queuedMessage: QueuedThreadMessage,
     creation: QueuedThreadCreation,
-    projectCwd: string,
   ): Promise<boolean> => {
     const hasAccess = () =>
       readEnvironmentScope(queuedMessage.environmentId, AuthOrchestrationOperateScope);
@@ -1039,46 +1018,11 @@ export function createThreadOutboxDelivery(): {
       currentConfig.providers,
     );
     if (!hasAccess()) return true;
-    let workspace = creation;
-    const launched = launchedCreations.get(persistedMessage.messageId);
-    if (launched?.revision === deliveryRevision) {
-      workspace = launched.workspace;
-    } else if (creation.pullRequestReference) {
-      const checkout = await runDeliveryCommand(gitEnvironment.preparePullRequestThread, {
-        environmentId: queuedMessage.environmentId,
-        input: { cwd: projectCwd, reference: creation.pullRequestReference, mode: "worktree" },
-      });
-      if (!isQueuedMessagePayloadCurrent(persistedMessage, deliveryRevision) || !hasAccess())
-        return true;
-      const failure = reportCommandFailure(queuedMessage, checkout, "start-turn");
-      if (failure?.action === "retry") return false;
-      if (failure?.action === "restore")
-        return restoreQueuedMessage(persistedMessage, failure.message);
-      if (!AsyncResult.isSuccess(checkout)) return false;
-      if (!checkout.value.worktreePath || !checkout.value.isOnPullRequestHead) {
-        const { shortLabel } = (
-          sourceControlClients.findByChangeRequestUrl(creation.pullRequestReference) ??
-          sourceControlClients.get(undefined)
-        ).changeRequest;
-        return restoreQueuedMessage(
-          persistedMessage,
-          `The ${shortLabel} worktree has local changes and could not update to the ${shortLabel} head. Resolve them before trying again.`,
-        );
-      }
-      workspace = {
-        ...creation,
-        workspaceMode: "local",
-        branch: checkout.value.branch,
-        worktreePath: checkout.value.worktreePath,
-        startFromOrigin: false,
-      };
-    }
-    launchedCreations.set(persistedMessage.messageId, { revision: deliveryRevision, workspace });
+    launchedCreations.set(persistedMessage.messageId, deliveryRevision);
     const deliveryResult = await runDeliveryCommand(threadEnvironment.startTurn, {
       environmentId: queuedMessage.environmentId,
       input: buildProjectThreadStartTurnInput({
         projectId: creation.projectId,
-        projectCwd,
         threadId: queuedMessage.threadId,
         commandId: queuedMessage.commandId,
         messageId: queuedMessage.messageId,
@@ -1096,11 +1040,6 @@ export function createThreadOutboxDelivery(): {
         modelSelection: sendSettings.modelSelection,
         runtimeMode: sendSettings.runtimeMode,
         interactionMode: sendSettings.interactionMode,
-        workspaceMode: workspace.workspaceMode,
-        branch: workspace.branch,
-        worktreePath: workspace.worktreePath,
-        startFromOrigin: workspace.startFromOrigin ?? false,
-        worktreeBranchName: buildTemporaryWorktreeBranchName(randomHex),
       }),
     });
     if (AsyncResult.isFailure(deliveryResult) && !hasAccess()) return true;
@@ -1303,7 +1242,7 @@ export function createThreadOutboxDelivery(): {
       }
       const resendLaunch =
         creation !== undefined &&
-        launchedCreations.get(messageId)?.revision === threadOutboxRevision(messageId);
+        launchedCreations.get(messageId) === threadOutboxRevision(messageId);
       const deliveryAction = resolveThreadOutboxDeliveryAction({
         isCreation: creation !== undefined,
         // A resend goes through the same gates as the first launch.
@@ -1417,7 +1356,7 @@ export function createThreadOutboxDelivery(): {
             : removeQueuedMessage("[thread-outbox] failed to remove message for a missing thread")
           : creation !== undefined
             ? creationProjectCwd !== null
-              ? sendQueuedCreation(nextQueuedMessage, creation, creationProjectCwd)
+              ? sendQueuedCreation(nextQueuedMessage, creation)
               : removeQueuedMessage("[thread-outbox] dropped pending task for a missing project")
             : thread !== undefined
               ? sendQueuedMessage(nextQueuedMessage, thread)

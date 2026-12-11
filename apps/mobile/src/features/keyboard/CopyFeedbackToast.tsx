@@ -1,4 +1,3 @@
-import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { HeaderHeightContext } from "@react-navigation/elements";
 import { useContext } from "react";
 import { Platform } from "react-native";
@@ -8,15 +7,18 @@ import { Toast } from "../../components/ui/Toast";
 import { useToolbarLayout } from "../../components/ui/useToolbarLayout";
 import { MOBILE_MOTION } from "../../lib/designTokens";
 import { APP_BAR_HEIGHT } from "../../lib/layoutMetrics";
-import type { GitActionProgress } from "../../state/use-vcs-action-state";
 
-export function GitActionProgressOverlay(props: {
-  readonly progress: GitActionProgress;
+export interface CopyFeedback {
+  readonly phase: "idle" | "success" | "error";
+  readonly label: string | null;
+  readonly description: string | null;
+}
+
+export function CopyFeedbackToast(props: {
+  readonly progress: CopyFeedback;
   readonly onDismiss: () => void;
-  readonly onOpenPullRequest?: (url: string) => Promise<boolean>;
 }) {
   const { progress, onDismiss } = props;
-  const openPullRequest = props.onOpenPullRequest;
   const insets = useSafeAreaInsets();
   // Keyboard-copy feedback sits outside the screen's native header context.
   const headerHeight = useContext(HeaderHeightContext) ?? insets.top + APP_BAR_HEIGHT;
@@ -25,14 +27,6 @@ export function GitActionProgressOverlay(props: {
     Platform.OS === "android"
       ? toolbar.paddingTop + toolbar.height + toolbar.paddingBottom + 8
       : headerHeight + 8;
-  const handlePress = () => {
-    if (progress.prUrl) {
-      void (openPullRequest
-        ? openPullRequest(progress.prUrl)
-        : tryOpenExternalUrl(progress.prUrl, "pull-request"));
-      return;
-    }
-  };
 
   if (progress.phase === "idle") {
     return null;
@@ -49,17 +43,9 @@ export function GitActionProgressOverlay(props: {
     >
       <Toast
         singleLine
-        message={progress.label ?? "Source control"}
+        message={progress.label ?? ""}
         description={progress.description ?? undefined}
-        tone={
-          progress.phase === "error"
-            ? "danger"
-            : progress.phase === "success"
-              ? "success"
-              : "default"
-        }
-        busy={progress.phase === "running"}
-        action={progress.prUrl ? { label: "View", onPress: handlePress } : undefined}
+        tone={progress.phase === "error" ? "danger" : "success"}
       />
     </Animated.View>
   );

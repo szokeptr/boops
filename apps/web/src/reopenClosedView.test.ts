@@ -127,7 +127,7 @@ describe("reopenClosedView", () => {
 
 describe("planNextReopen", () => {
   const entries: ClosedViewEntry[] = [
-    { id: "a", kind: "panel-tab", threadRef, surface: { kind: "diff", id: "diff" } },
+    { id: "a", kind: "panel-tab", threadRef, surface: { kind: "device", id: "device" } },
     { id: "b", kind: "panel-tab", threadRef, surface: { kind: "files", id: "files" } },
   ];
   const known: ReopenOwnerState = {
@@ -138,10 +138,10 @@ describe("planNextReopen", () => {
     shellLive: true,
     panel: { isOpen: false, activeSurfaceId: null, surfaces: [] },
   };
-  const openDiff: ThreadRightPanelState = {
+  const openDevice: ThreadRightPanelState = {
     isOpen: true,
-    activeSurfaceId: "diff",
-    surfaces: [{ kind: "diff", id: "diff" }],
+    activeSurfaceId: "device",
+    surfaces: [{ kind: "device", id: "device" }],
   };
 
   it.each([
@@ -182,10 +182,10 @@ describe("planNextReopen", () => {
       [],
       null,
     ],
-    ["drops a tab that is already open", [{ ...known, panel: openDiff }, known], ["a"], "b"],
+    ["drops a tab that is already open", [{ ...known, panel: openDevice }, known], ["a"], "b"],
     [
       "restores a tab whose panel is hidden",
-      [{ ...known, panel: { ...openDiff, isOpen: false } }],
+      [{ ...known, panel: { ...openDevice, isOpen: false } }],
       [],
       "a",
     ],

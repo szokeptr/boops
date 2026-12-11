@@ -1849,11 +1849,6 @@ describe("mobile composer drafts", () => {
       },
       runtimeMode: "approval-required",
       interactionMode: "plan",
-      workspaceSelection: {
-        mode: "worktree",
-        branch: "main",
-        worktreePath: null,
-      },
       project: {
         environmentId: "environment-1",
         projectId: "project-1",
@@ -1961,7 +1956,7 @@ describe("mobile composer drafts", () => {
       expect.arrayContaining([first, second]),
     );
 
-    clearComposerDraftContent(first, { clearModelSelection: true, clearWorkspaceSelection: true });
+    clearComposerDraftContent(first, { clearModelSelection: true });
     expect(appAtomRegistry.get(composerDraftsAtom)[first]).toBeUndefined();
     expect(getComposerDraftSnapshot(second).text).toBe("second idea");
   });
@@ -1982,7 +1977,6 @@ describe("mobile composer drafts", () => {
       [key]: {
         ...getComposerDraftSnapshot(key),
         runtimeMode: "approval-required",
-        workspaceSelection: { mode: "worktree", branch: "feature/a", worktreePath: null },
       },
     });
     const createdAt = getComposerDraftSnapshot(key).project?.createdAt;
@@ -1992,8 +1986,6 @@ describe("mobile composer drafts", () => {
     const moved = getComposerDraftSnapshot(key);
     expect(moved.text).toBe("moving house");
     expect(moved.runtimeMode).toBe("approval-required");
-
-    expect(moved.workspaceSelection).toBeUndefined();
     expect(moved.project).toEqual({ ...to, createdAt });
     expect(findNewTaskDraftKeys(appAtomRegistry.get(composerDraftsAtom), from)).toEqual([]);
     expect(findNewTaskDraftKeys(appAtomRegistry.get(composerDraftsAtom), to)).toEqual([key]);
@@ -2147,7 +2139,7 @@ describe("mobile composer drafts", () => {
     });
   });
 
-  it("clears sent content without clearing the selected model or workspace", () => {
+  it("clears sent content without clearing the selected model", () => {
     const draftKey = "environment-1:thread-1";
     const draft: ComposerDraft = {
       text: "send this",
@@ -2158,17 +2150,11 @@ describe("mobile composer drafts", () => {
         model: "gpt-5.4",
         options: [{ id: "reasoningEffort", value: "xhigh" }],
       },
-      workspaceSelection: {
-        mode: "worktree",
-        branch: "main",
-        worktreePath: null,
-      },
     };
 
     expect(clearComposerDraftContentState({ [draftKey]: draft }, draftKey)).toEqual({
       [draftKey]: {
         modelSelection: draft.modelSelection,
-        workspaceSelection: draft.workspaceSelection,
         text: "",
         attachments: [],
       },

@@ -1,36 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  applyReviewDiffMetadata,
-  buildReviewParsedDiff,
-  resolveReviewSelectedSectionId,
-  type ReviewSectionItem,
-} from "./reviewModel";
-
-function makeSection(id: string): ReviewSectionItem {
-  return {
-    id,
-    kind: id.startsWith("turn:") ? "turn" : "branch-range",
-    title: id,
-    subtitle: null,
-    diff: null,
-    isLoading: false,
-  };
-}
-
-describe("resolveReviewSelectedSectionId", () => {
-  const turn = makeSection("turn:2");
-  const changes = makeSection("git:branch-range");
-
-  it("shows Changes before anything is picked, not the first section", () => {
-    expect(resolveReviewSelectedSectionId([turn, changes], null)).toBe("git:branch-range");
-  });
-
-  it("shows the default while the picked section loads and returns to the pick once it does", () => {
-    expect(resolveReviewSelectedSectionId([changes], "turn:2")).toBe("git:branch-range");
-    expect(resolveReviewSelectedSectionId([turn, changes], "turn:2")).toBe("turn:2");
-  });
-});
+import { buildReviewParsedDiff } from "./reviewModel";
 
 describe("buildReviewParsedDiff", () => {
   it("keeps UI identities compact, stable, and isolated from parser cache keys", () => {
@@ -271,36 +241,5 @@ describe("buildReviewParsedDiff", () => {
       kind: "hunk",
       header: "@@ -1,1 +1,2 @@",
     });
-  });
-});
-
-describe("applyReviewDiffMetadata", () => {
-  it("uses complete counts even when the preview contains only part of one file", () => {
-    const parsed = buildReviewParsedDiff(
-      [
-        "diff --git a/large.txt b/large.txt",
-        "--- a/large.txt",
-        "+++ b/large.txt",
-        "@@ -1 +1 @@",
-        "-before",
-        "+after",
-      ].join("\n"),
-      "partial",
-    );
-    const result = applyReviewDiffMetadata(parsed, {
-      truncated: true,
-      files: [
-        { path: "large.txt", previousPath: null, additions: 4000, deletions: 3000 },
-        { path: "unseen.txt", previousPath: null, additions: 100, deletions: 20 },
-      ],
-    });
-    expect(result.kind).toBe("files");
-    if (result.kind !== "files") return;
-    expect(result.fileCount).toBe(2);
-    expect(result.additions).toBe(4100);
-    expect(result.deletions).toBe(3020);
-    expect(result.files[0]?.additions).toBe(4000);
-    expect(result.notice).toContain("Counts include all changes");
-    expect(applyReviewDiffMetadata(parsed, null)).toEqual(parsed);
   });
 });

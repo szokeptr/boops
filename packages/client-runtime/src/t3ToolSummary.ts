@@ -79,25 +79,6 @@ function quantity(count: number, noun: string, plural = `${noun}s`): string {
   return `${count} ${count === 1 ? noun : plural}`;
 }
 
-/** One PR per single call; a batch counts what its result reports. */
-function pullRequestQuantity(
-  calls: ReadonlyArray<{
-    readonly input: Record<string, unknown> | undefined;
-    readonly output: Record<string, unknown> | undefined;
-  }>,
-  countKey: "linkedCount" | "unlinkedCount",
-): string {
-  let count = 0;
-  for (const call of calls) {
-    const reported = call.output?.[countKey];
-    if (typeof reported === "number") count += reported;
-    else if (call.input?.url !== undefined || call.input?.number !== undefined) count += 1;
-    // A batch result too large to compact loses its count, so the label drops the number.
-    else return "pull requests";
-  }
-  return quantity(count, "pull request");
-}
-
 export function summarizeT3ToolCalls(
   action: T3McpToolSummaryAction,
   calls: ReadonlyArray<T3ToolSummaryCall>,
@@ -317,19 +298,6 @@ export function summarizeT3ToolCalls(
     case "user-action-request":
       label = phrase("Asked for", "ask for", "your help");
       break;
-    case "worktree-handoff":
-      label = phrase(
-        "Handed off to",
-        "hand off to",
-        quantity(countEntities(entityIds("worktreePath")), "worktree"),
-      );
-      break;
-    case "worktree-list":
-      label = phrase("Listed", "list", `workspace branches ${times}`);
-      break;
-    case "worktree-status":
-      label = phrase("Checked", "check", `worktree status ${times}`);
-      break;
     case "project-list":
       label = phrase("Listed", "list", `projects ${times}`);
       break;
@@ -344,13 +312,6 @@ export function summarizeT3ToolCalls(
       break;
     case "project-delete":
       label = phrase("Deleted", "delete", quantity(countEntities(projectIds), "project"));
-      break;
-    case "project-clone":
-      label = phrase(
-        "Cloned",
-        "clone",
-        quantity(countEntities(entityIds("cwd")), "repository", "repositories"),
-      );
       break;
     case "environment-read":
       label = phrase("Checked", "check", `environment preferences ${times}`);
@@ -416,59 +377,6 @@ export function summarizeT3ToolCalls(
       );
       break;
     }
-    case "link-pr":
-      label = phrase("Linked", "link", pullRequestQuantity(selected, "linkedCount"));
-      break;
-    case "unlink-pr":
-      label = phrase("Unlinked", "unlink", pullRequestQuantity(selected, "unlinkedCount"));
-      break;
-    case "watch-pr":
-      label = phrase("Watching", "watch", quantity(selected.length, "pull request"));
-      break;
-    case "unwatch-pr":
-      label = phrase(
-        "Stopped watching",
-        "stop watching",
-        quantity(selected.length, "pull request"),
-      );
-      break;
-    case "list-prs":
-      label = phrase(
-        "Checked",
-        "check",
-        `linked pull requests${selected.length === 1 ? "" : ` ${times}`}`,
-      );
-      break;
-    case "write-pr-guides": {
-      // One call writes many guides, and reports a refusal per guide rather than failing.
-      const outcomes = selected.flatMap((call) =>
-        Array.isArray(call.output?.guides)
-          ? call.output.guides.map((guide) => asRecord(guide)?.outcome)
-          : [],
-      );
-      const started = outcomes.filter((outcome) => outcome !== "failed").length;
-      const failed = outcomes.length - started;
-      failedCount += failed;
-      if (outcomes.length === 0) {
-        label = phrase(
-          "Started writing",
-          "start writing",
-          `review guides${selected.length === 1 ? "" : ` ${times}`}`,
-        );
-      } else if (started === 0) {
-        label = `Could not start ${quantity(failed, "review guide")}`;
-      } else {
-        label = phrase(
-          "Started",
-          "start",
-          `${quantity(started, "review guide")}${failed > 0 ? `, ${failed} failed` : ""}`,
-        );
-      }
-      break;
-    }
-    case "read-pr-guide":
-      label = phrase("Read", "read", quantity(selected.length, "review guide"));
-      break;
     case "browser":
       label = phrase("Used", "use", `browser ${times}`);
       break;

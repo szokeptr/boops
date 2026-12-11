@@ -707,7 +707,6 @@ function makePendingTask(id: string): PendingNewTask {
     projectId: creation.projectId,
     projectTitle: undefined,
     projectCwd: undefined,
-    branch: null,
     title: id,
     createdAt: NOW,
     message: {

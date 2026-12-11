@@ -75,7 +75,7 @@ function routeConnectionKey(
   }
 }
 
-export function pullRequestRoutingPermissionFor(
+function pullRequestRoutingPermissionFor(
   entry: ConnectionCatalogEntry,
   permissions: ReadonlyArray<StoredPullRequestRoutingPermission>,
 ): PullRequestRoutingPermission {

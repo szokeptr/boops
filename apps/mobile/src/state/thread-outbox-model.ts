@@ -244,10 +244,7 @@ export function isQueuedThreadCreationSendable(message: QueuedThreadMessage): bo
     return false;
   }
   const hasContent = message.text.trim().length > 0 || message.attachments.length > 0;
-  if (!hasContent || message.modelSelection === undefined) {
-    return false;
-  }
-  return message.creation.workspaceMode !== "worktree" || Boolean(message.creation.branch);
+  return hasContent && message.modelSelection !== undefined;
 }
 
 function errorMessage(error: unknown): string | null {

@@ -111,16 +111,16 @@ describe("workEntryIndicatesToolFailure", () => {
 describe("resolveWorkEntryToolPresentation", () => {
   it("shows returned MCP errors as failures even in the live activity row", () => {
     const entry: WorkLogPresentationEntry = {
-      id: "clone",
+      id: "register",
       createdAt: "2026-09-19T00:00:00.000Z",
       tone: "tool",
-      label: "T3-code.boops_project_clone",
+      label: "T3-code.boops_project_create",
       toolLifecycleStatus: "inProgress",
       itemType: "dynamic_tool",
       toolData: { output: { isError: true } },
     };
     expect(resolveWorkEntryToolPresentation(entry)?.displayName).toBe(
-      "Failed to clone a repository",
+      "Failed to register a project",
     );
     expect(workEntryDisplayIndicatesToolFailure(entry)).toBe(true);
     const childFailure = {
@@ -172,19 +172,6 @@ describe("resolveWorkEntryToolPresentation", () => {
       resolveWorkEntryToolPresentation({ ...entry, toolLifecycleStatus: "failed" }, "completed")
         ?.displayName,
     ).toBe("Failed to click in the preview browser");
-  });
-
-  it.each([
-    ["https://github.com/acme/web/pull/7", "PR #7"],
-    ["https://gitlab.com/acme/web/-/merge_requests/7", "MR #7"],
-  ])("names a linked change request with its host's term (%s)", (url, target) => {
-    expect(
-      resolveWorkEntryToolPresentation({
-        label: "T3-code.link_pull_request",
-        toolLifecycleStatus: "completed",
-        toolData: { arguments: { url } },
-      })?.displayName,
-    ).toMatch(new RegExp(` ${target}$`));
   });
 
   it("does not brand unknown tools or another server's matching tool name", () => {
