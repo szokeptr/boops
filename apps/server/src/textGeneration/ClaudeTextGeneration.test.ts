@@ -218,23 +218,16 @@ it.layer(layerClaudeTextGenerationTest)("ClaudeTextGeneration", (it) => {
       withFakeClaudeEnv(
         {
           output: JSON.stringify({
-            structured_output: {
-              title: "Improve orchestration flow",
-              body: "Body",
-            },
+            structured_output: { title: "Improve orchestration flow" },
           }),
           argsMustContain: `--model ${SYNTHETIC_CLAUDE_CAPABLE_MODEL}[expanded] --effort max --settings {"disableAllHooks":true,"fastMode":true}`,
           claudeConfig: { customModels: [SYNTHETIC_CLAUDE_COLLIDING_ALIAS] },
         },
         (textGeneration) =>
           Effect.gen(function* () {
-            const generated = yield* textGeneration.generatePrContent({
+            const generated = yield* textGeneration.generateThreadTitle({
               cwd: process.cwd(),
-              baseBranch: "main",
-              headBranch: "feature/claude-effect",
-              commitSummary: "Improve orchestration",
-              diffSummary: "1 file changed",
-              diffPatch: "diff --git a/README.md b/README.md",
+              message: "Improve orchestration",
               modelSelection: {
                 ...createModelSelection(
                   ProviderInstanceId.make("claudeAgent"),

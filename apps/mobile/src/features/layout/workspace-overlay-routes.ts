@@ -12,8 +12,6 @@ const LISTED_OVERLAY_ROUTES: ReadonlySet<string> = new Set([
   "NewTaskAttachment",
   "NewTaskThreadSettings",
   "AddProject",
-  "AddProjectRepository",
-  "AddProjectDestination",
   "AddProjectLocal",
   "AddProjectNew",
   "NewTaskEnvironment",

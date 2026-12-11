@@ -2,6 +2,7 @@ import {
   DEFAULT_CLIENT_SETTINGS,
   type PreviewSessionSnapshot,
   type ScopedThreadRef,
+  ThreadId,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
@@ -127,7 +128,12 @@ describe("reopenClosedView", () => {
 
 describe("planNextReopen", () => {
   const entries: ClosedViewEntry[] = [
-    { id: "a", kind: "panel-tab", threadRef, surface: { kind: "diff", id: "diff" } },
+    {
+      id: "a",
+      kind: "panel-tab",
+      threadRef,
+      surface: { kind: "side-chat", id: "side-chat:side", threadId: ThreadId.make("side") },
+    },
     { id: "b", kind: "panel-tab", threadRef, surface: { kind: "files", id: "files" } },
   ];
   const known: ReopenOwnerState = {
@@ -138,10 +144,10 @@ describe("planNextReopen", () => {
     shellLive: true,
     panel: { isOpen: false, activeSurfaceId: null, surfaces: [] },
   };
-  const openDiff: ThreadRightPanelState = {
+  const openSideChat: ThreadRightPanelState = {
     isOpen: true,
-    activeSurfaceId: "diff",
-    surfaces: [{ kind: "diff", id: "diff" }],
+    activeSurfaceId: "side-chat:side",
+    surfaces: [{ kind: "side-chat", id: "side-chat:side", threadId: ThreadId.make("side") }],
   };
 
   it.each([
@@ -182,10 +188,10 @@ describe("planNextReopen", () => {
       [],
       null,
     ],
-    ["drops a tab that is already open", [{ ...known, panel: openDiff }, known], ["a"], "b"],
+    ["drops a tab that is already open", [{ ...known, panel: openSideChat }, known], ["a"], "b"],
     [
       "restores a tab whose panel is hidden",
-      [{ ...known, panel: { ...openDiff, isOpen: false } }],
+      [{ ...known, panel: { ...openSideChat, isOpen: false } }],
       [],
       "a",
     ],

@@ -1,4 +1,3 @@
-import { SourceControlProviderKind } from "@t3tools/contracts";
 import { assert, it, describe } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Deferred from "effect/Deferred";
@@ -22,22 +21,17 @@ import type {
   VcsStatusRemoteResult,
   VcsStatusStreamEvent,
 } from "@t3tools/contracts";
-import { GitCommandError, GitManagerError } from "@t3tools/contracts";
+import { GitCommandError } from "@t3tools/contracts";
 
 import * as VcsStatusBroadcaster from "./VcsStatusBroadcaster.ts";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
-import * as GitWorkflowService from "../git/GitWorkflowService.ts";
+import * as GitStatusReader from "./GitStatusReader.ts";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 
 const TEST_EPOCH = DateTime.makeUnsafe("1970-01-01T00:00:00.000Z");
 
 const baseLocalStatus: VcsStatusLocalResult = {
   isRepo: true,
-  sourceControlProvider: {
-    kind: SourceControlProviderKind.make("github"),
-    name: "GitHub",
-    baseUrl: "https://github.com",
-  },
   hasPrimaryRemote: true,
   isDefaultRef: false,
   refName: "feature/status-broadcast",
@@ -72,13 +66,13 @@ function layerTestFor(state: {
   localInvalidationCalls: number;
   remoteInvalidationCalls: number;
   remoteStatusRefreshUpstreamValues?: Array<boolean | undefined>;
-  remoteStatusError?: GitManagerError;
+  remoteStatusError?: GitCommandError;
   backgroundWorkEnabled?: boolean;
   automaticFetchInterval?: Effect.Effect<Duration.Duration>;
   beforeRemoteStatus?: Effect.Effect<void>;
   beforeLocalStatus?: Effect.Effect<void>;
   fileSystem?: FileSystem.FileSystem;
-  pullCurrentBranch?: GitWorkflowService.GitWorkflowService["Service"]["pullCurrentBranch"];
+  pullCurrentBranch?: GitStatusReader.GitStatusReader["Service"]["pullCurrentBranch"];
 }) {
   return VcsStatusBroadcaster.layer.pipe(
     Layer.provideMerge(
@@ -94,7 +88,7 @@ function layerTestFor(state: {
       ),
     ),
     Layer.provide(
-      Layer.mock(GitWorkflowService.GitWorkflowService)({
+      Layer.mock(GitStatusReader.GitStatusReader)({
         localStatus: () =>
           Effect.suspend(() => {
             state.localStatusCalls += 1;
@@ -279,7 +273,7 @@ describe("VcsStatusBroadcaster", () => {
     },
   );
 
-  it.effect("clears the previous branch's remote status after an in-flight PR refresh", () => {
+  it.effect("clears the previous branch's remote status after an in-flight remote refresh", () => {
     const remoteReadStarted = Deferred.makeUnsafe<void>();
     const releaseRemoteRead = Deferred.makeUnsafe<void>();
     const state = {
@@ -298,9 +292,7 @@ describe("VcsStatusBroadcaster", () => {
       state.beforeRemoteStatus = Deferred.succeed(remoteReadStarted, undefined).pipe(
         Effect.andThen(Deferred.await(releaseRemoteRead)),
       );
-      const remoteRefresh = yield* broadcaster
-        .refreshPullRequestStatus("/repo")
-        .pipe(Effect.forkScoped);
+      const remoteRefresh = yield* broadcaster.refreshStatus("/repo").pipe(Effect.forkScoped);
       yield* Deferred.await(remoteReadStarted);
       state.currentLocalStatus = { ...baseLocalStatus, refName: "main" };
       const localRefresh = yield* broadcaster
@@ -339,7 +331,7 @@ describe("VcsStatusBroadcaster", () => {
           }),
         ),
         Layer.provide(
-          Layer.mock(GitWorkflowService.GitWorkflowService)({
+          Layer.mock(GitStatusReader.GitStatusReader)({
             localStatus: () => Effect.succeed(localStatus),
             currentBranch: () => Effect.succeed(localStatus.refName),
             remoteStatus: () => Effect.succeed(remoteStatus),
@@ -381,90 +373,6 @@ describe("VcsStatusBroadcaster", () => {
     },
   );
 
-  it.effect("refreshes a loaded cwd without reusing a previous branch's PR", () => {
-    const state = {
-      currentLocalStatus: baseLocalStatus,
-      currentRemoteStatus: baseRemoteStatus,
-      localStatusCalls: 0,
-      remoteStatusCalls: 0,
-      localInvalidationCalls: 0,
-      remoteInvalidationCalls: 0,
-    };
-
-    return Effect.gen(function* () {
-      const broadcaster = yield* VcsStatusBroadcaster.VcsStatusBroadcaster;
-
-      assert.isNull(yield* broadcaster.refreshPullRequestStatus("/repo"));
-      assert.equal(state.remoteStatusCalls, 0);
-
-      yield* broadcaster.getStatus({ cwd: "/repo" });
-      assert.equal(state.remoteStatusCalls, 1);
-
-      state.currentRemoteStatus = remoteStatusWithPr;
-      const refreshed = yield* broadcaster.refreshPullRequestStatus("/repo");
-      assert.deepStrictEqual(refreshed, remoteStatusWithPr);
-      assert.equal(state.remoteStatusCalls, 2);
-      assert.equal(state.remoteInvalidationCalls, 2);
-
-      state.currentLocalStatus = { ...baseLocalStatus, refName: "feature/next" };
-      state.currentRemoteStatus = baseRemoteStatus;
-      yield* broadcaster.refreshLocalStatus("/repo");
-      const refreshedBranch = yield* broadcaster.refreshPullRequestStatus("/repo");
-      assert.deepStrictEqual(refreshedBranch, baseRemoteStatus);
-      assert.equal(state.remoteStatusCalls, 3);
-      const refreshedStatus = yield* broadcaster.getStatus({ cwd: "/repo" });
-      assert.equal(refreshedStatus.refName, "feature/next");
-      assert.isNull(refreshedStatus.pr);
-      assert.equal(state.remoteStatusCalls, 3);
-      assert.equal(state.remoteInvalidationCalls, 3);
-    }).pipe(Effect.provide(layerTestFor(state)));
-  });
-
-  it.effect("a poll that started before the turn-end refresh cannot overwrite its PR", () => {
-    const releaseFirstPoll = Deferred.makeUnsafe<void>();
-    const firstPollStarted = Deferred.makeUnsafe<void>();
-    let remoteReads = 0;
-    const layer = VcsStatusBroadcaster.layer.pipe(
-      Layer.provideMerge(NodeServices.layer),
-      Layer.provide(layerBackgroundPolicy(() => true)),
-      Layer.provide(
-        Layer.mock(GitWorkflowService.GitWorkflowService)({
-          localStatus: () => Effect.succeed(baseLocalStatus),
-          currentBranch: () => Effect.succeed(baseLocalStatus.refName),
-          remoteStatus: () =>
-            Effect.gen(function* () {
-              remoteReads += 1;
-              if (remoteReads === 2) {
-                yield* Deferred.succeed(firstPollStarted, undefined);
-                yield* Deferred.await(releaseFirstPoll);
-                return baseRemoteStatus;
-              }
-              return remoteReads === 1 ? baseRemoteStatus : remoteStatusWithPr;
-            }),
-          invalidateLocalStatus: () => Effect.void,
-          invalidateRemoteStatus: () => Effect.void,
-          invalidateStatus: () => Effect.void,
-        }),
-      ),
-    );
-
-    return Effect.gen(function* () {
-      const broadcaster = yield* VcsStatusBroadcaster.VcsStatusBroadcaster;
-      yield* broadcaster.getStatus({ cwd: "/repo" });
-
-      const poll = yield* broadcaster.refreshStatus("/repo").pipe(Effect.forkScoped);
-      yield* Deferred.await(firstPollStarted);
-      const refresh = yield* broadcaster.refreshPullRequestStatus("/repo").pipe(Effect.forkScoped);
-      yield* Deferred.succeed(releaseFirstPoll, undefined);
-      yield* Fiber.join(poll);
-      const refreshed = yield* Fiber.join(refresh);
-
-      assert.deepStrictEqual(refreshed, remoteStatusWithPr);
-      const final = yield* broadcaster.getStatus({ cwd: "/repo" });
-      assert.deepStrictEqual(final.pr, remoteStatusWithPr.pr);
-    }).pipe(Effect.provide(layer), Effect.scoped);
-  });
-
   it.effect("an initial status read cannot overwrite an explicit refresh", () => {
     const firstReadStarted = Deferred.makeUnsafe<void>();
     const releaseFirstRead = Deferred.makeUnsafe<void>();
@@ -474,7 +382,7 @@ describe("VcsStatusBroadcaster", () => {
       Layer.provideMerge(NodeServices.layer),
       Layer.provide(layerBackgroundPolicy(() => true)),
       Layer.provide(
-        Layer.mock(GitWorkflowService.GitWorkflowService)({
+        Layer.mock(GitStatusReader.GitStatusReader)({
           localStatus: () => Effect.succeed(baseLocalStatus),
           currentBranch: () => Effect.succeed(baseLocalStatus.refName),
           remoteStatus: () =>
@@ -523,7 +431,7 @@ describe("VcsStatusBroadcaster", () => {
       Layer.provideMerge(NodeServices.layer),
       Layer.provide(layerBackgroundPolicy(() => true)),
       Layer.provide(
-        Layer.mock(GitWorkflowService.GitWorkflowService)({
+        Layer.mock(GitStatusReader.GitStatusReader)({
           localStatus: () =>
             Effect.sync(() => {
               state.localStatusCalls += 1;
@@ -535,8 +443,9 @@ describe("VcsStatusBroadcaster", () => {
               state.remoteStatusCalls += 1;
               return state.failRemoteStatus
                 ? Effect.fail(
-                    new GitManagerError({
+                    new GitCommandError({
                       operation: "VcsStatusBroadcaster.test",
+                      command: "git",
                       cwd: "/repo",
                       detail: "remote status failed",
                     }),
@@ -606,7 +515,7 @@ describe("VcsStatusBroadcaster", () => {
         Layer.provideMerge(NodeServices.layer),
         Layer.provide(layerBackgroundPolicy(() => true)),
         Layer.provide(
-          Layer.mock(GitWorkflowService.GitWorkflowService)({
+          Layer.mock(GitStatusReader.GitStatusReader)({
             localStatus: (input) =>
               Effect.sync(() => {
                 seenCwds.push(input.cwd);
@@ -628,7 +537,7 @@ describe("VcsStatusBroadcaster", () => {
               Effect.sync(() => {
                 state.remoteInvalidationCalls += 1;
               }),
-          } satisfies Partial<GitWorkflowService.GitWorkflowService["Service"]>),
+          } satisfies Partial<GitStatusReader.GitStatusReader["Service"]>),
         ),
       );
 
@@ -709,7 +618,7 @@ describe("VcsStatusBroadcaster", () => {
         Layer.provideMerge(NodeServices.layer),
         Layer.provide(layerBackgroundPolicy(() => true)),
         Layer.provide(
-          Layer.mock(GitWorkflowService.GitWorkflowService)({
+          Layer.mock(GitStatusReader.GitStatusReader)({
             localStatus: readLocalStatus,
             invalidateStatus: () =>
               Effect.sync(() => {
@@ -775,7 +684,7 @@ describe("VcsStatusBroadcaster", () => {
       state.beforeRemoteStatus = Deferred.succeed(started, undefined).pipe(
         Effect.andThen(Deferred.await(release)),
       );
-      const earlier = yield* broadcaster.refreshPullRequestStatus("/repo").pipe(Effect.forkScoped);
+      const earlier = yield* broadcaster.refreshStatus("/repo").pipe(Effect.forkScoped);
       yield* Deferred.await(started);
       state.currentLocalStatus = { ...baseLocalStatus, hasWorkingTreeChanges: true };
       const completed = yield* Deferred.make<void>();
@@ -796,8 +705,9 @@ describe("VcsStatusBroadcaster", () => {
   });
 
   it.effect("publishes local changes before a remote error and propagates that error", () => {
-    const remoteError = new GitManagerError({
+    const remoteError = new GitCommandError({
       operation: "VcsStatusBroadcaster.remoteStatus",
+      command: "git",
       cwd: "/repo",
       detail: "The controlled remote lookup failed.",
     });
@@ -944,7 +854,7 @@ describe("VcsStatusBroadcaster", () => {
     },
   );
 
-  it.effect("recovers a discarded branch lookup on the next permitted turn-end refresh", () => {
+  it.effect("recovers a discarded branch lookup on the next refresh", () => {
     const state: Parameters<typeof layerTestFor>[0] = {
       currentLocalStatus: baseLocalStatus,
       currentRemoteStatus: { ...remoteStatusWithPr, aheadCount: 3, behindCount: 5 },
@@ -977,20 +887,10 @@ describe("VcsStatusBroadcaster", () => {
       if (snapshot._tag === "snapshot") assert.isNull(snapshot.remote);
 
       state.beforeRemoteStatus = Effect.void;
-      state.currentRemoteStatus = {
-        ...baseRemoteStatus,
-        aheadCount: 2,
-        pr: { ...remoteStatusWithPr.pr!, number: 2979, headRef: "feature/next-status" },
-      };
-      state.backgroundWorkEnabled = false;
-      yield* broadcaster.refreshPullRequestStatus("/repo");
-      assert.equal(state.remoteStatusCalls, 1);
-      state.backgroundWorkEnabled = true;
-      const recovered = yield* broadcaster.refreshPullRequestStatus("/repo");
-      assert.deepStrictEqual(recovered, state.currentRemoteStatus);
+      state.currentRemoteStatus = { ...baseRemoteStatus, aheadCount: 2 };
+      yield* broadcaster.refreshStatus("/repo");
       const cached = yield* broadcaster.getStatus({ cwd: "/repo" });
       assert.equal(cached.refName, state.currentLocalStatus.refName);
-      assert.deepStrictEqual(cached.pr, state.currentRemoteStatus.pr);
       assert.equal(cached.aheadCount, 2);
       assert.equal(state.remoteStatusCalls, 2);
     }).pipe(Effect.provide(layerTestFor(state)), Effect.scoped);
@@ -1011,7 +911,7 @@ describe("VcsStatusBroadcaster", () => {
       Layer.provideMerge(NodeServices.layer),
       Layer.provide(layerBackgroundPolicy(() => true)),
       Layer.provide(
-        Layer.mock(GitWorkflowService.GitWorkflowService)({
+        Layer.mock(GitStatusReader.GitStatusReader)({
           localStatus: () =>
             Effect.sync(() => {
               state.localStatusCalls += 1;
@@ -1042,7 +942,7 @@ describe("VcsStatusBroadcaster", () => {
             Effect.sync(() => {
               state.remoteInvalidationCalls += 1;
             }),
-        } satisfies Partial<GitWorkflowService.GitWorkflowService["Service"]>),
+        } satisfies Partial<GitStatusReader.GitStatusReader["Service"]>),
       ),
     );
 

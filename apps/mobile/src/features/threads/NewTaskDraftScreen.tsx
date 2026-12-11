@@ -17,7 +17,6 @@ import { ThreadId } from "@t3tools/contracts";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
-import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
@@ -48,7 +47,6 @@ import { ComposerInlineControl } from "../../components/ComposerToolbar";
 
 import {
   composerAttachmentUploadBlockReason,
-  composerAttachmentsStillUploading,
   composerAttachmentUploadsAtom,
 } from "../../state/composer-attachment-uploads";
 
@@ -60,15 +58,9 @@ import { makeTurnCommandMetadata } from "../../lib/commandMetadata";
 import {
   clearComposerDraftContent,
   getComposerDraftSnapshot,
-  updateComposerDraftSettings,
   scheduleUnusedComposerAttachmentCleanup,
 } from "../../state/use-composer-drafts";
 import { useEnvironmentServerConfig, useProjects } from "../../state/entities";
-import { useProjectClone } from "../../state/projectClones";
-import { projectEnvironment } from "../../state/projects";
-import { sourceControlEnvironment } from "../../state/sourceControl";
-import { useAtomCommand } from "../../state/use-atom-command";
-import { ProjectCloneBanner } from "./ProjectCloneBanner";
 import {
   describeUnavailableModelSelection,
   isModelSelectionUnavailable,
@@ -96,9 +88,6 @@ export function NewTaskDraftScreen(props: {
   readonly initialProjectRef?: {
     readonly environmentId?: string;
     readonly projectId?: string;
-    readonly branch?: string | null;
-    readonly worktreePath?: string | null;
-    readonly cloning?: boolean;
   };
   readonly draftId?: string;
   readonly incomingShareId?: string;
@@ -142,56 +131,6 @@ export function NewTaskDraftScreen(props: {
     selectedProject?.environmentId ?? null,
     AuthOrchestrationOperateScope,
   );
-  const projectCloneState = useProjectClone(
-    selectedProject
-      ? { environmentId: selectedProject.environmentId, projectId: selectedProject.id }
-      : null,
-  );
-  const projectClone = projectCloneState === "pending" ? null : projectCloneState;
-  const awaitingKnownClone =
-    projectCloneState === "pending" &&
-    props.initialProjectRef?.cloning === true &&
-    selectedProject !== null &&
-    selectedProject.id === props.initialProjectRef.projectId &&
-    selectedProject.environmentId === props.initialProjectRef.environmentId;
-  const cloneBlocksStart =
-    awaitingKnownClone || (projectClone !== null && projectClone.phase !== "done");
-  const cancelProjectClone = useAtomCommand(sourceControlEnvironment.cancelProjectClone, {
-    reportFailure: false,
-  });
-  const retryProjectClone = useAtomCommand(sourceControlEnvironment.retryProjectClone, {
-    reportFailure: false,
-  });
-  const runCloneAction = async (
-    title: string,
-    action: () => Promise<AsyncResult.AsyncResult<unknown, unknown>>,
-  ) => {
-    const result = await action();
-    if (AsyncResult.isFailure(result)) {
-      const error = Cause.squash(result.cause);
-      Dialog.alert(title, error instanceof Error ? error.message : "An error occurred.");
-    }
-  };
-  const deleteProject = useAtomCommand(projectEnvironment.delete, { reportFailure: false });
-  const removeClonedProject = async () => {
-    if (!selectedProject) return;
-    const removed = selectedProject;
-    const result = await deleteProject({
-      environmentId: removed.environmentId,
-      input: { projectId: removed.id },
-    });
-    if (AsyncResult.isFailure(result)) {
-      const error = Cause.squash(result.cause);
-      Dialog.alert(
-        "Failed to remove project",
-        error instanceof Error ? error.message : "An error occurred.",
-      );
-      return;
-    }
-    if (flow.getSelectedProjectKey() === scopedProjectKey(removed.environmentId, removed.id)) {
-      navigation.dispatch(StackActions.replace("Home"));
-    }
-  };
   const uploadStates = useAtomValue(composerAttachmentUploadsAtom);
   const attachmentBlockReason = selectedProject
     ? composerAttachmentUploadBlockReason({
@@ -202,18 +141,7 @@ export function NewTaskDraftScreen(props: {
         states: uploadStates,
       })
     : null;
-  const attachmentsUploading =
-    environmentConnected &&
-    selectedProject !== null &&
-    composerAttachmentsStillUploading({
-      environmentId: selectedProject.environmentId,
-      attachments: flow.attachments,
-      serverConfig: selectedEnvironmentServerConfig,
-      states: uploadStates,
-    });
-  const queuesInsteadOfStarting = !environmentConnected || attachmentsUploading;
   const promptInputRef = useRef<ComposerEditorHandle>(null);
-  const loadedBranchesProjectKeyRef = useRef<string | null>(null);
   const [isReturningToProjectPicker, setIsReturningToProjectPicker] = useState(false);
   const incomingShare = props.incomingShareId ? getShare(props.incomingShareId) : null;
   const requestedInitialProjectAvailable = Boolean(
@@ -309,10 +237,7 @@ export function NewTaskDraftScreen(props: {
   };
   const cycleEnvironmentCommands = environments.length > 1 ? (["cycleHost"] as const) : [];
   useHardwareKeyboardCommand(cycleEnvironmentCommands, cycleEnvironment);
-  const composerWorkspaceCwd =
-    (flow.workspaceMode === "worktree"
-      ? selectedProject?.workspaceRoot
-      : (flow.selectedWorktreePath ?? selectedProject?.workspaceRoot)) || null;
+  const composerWorkspaceCwd = selectedProject?.workspaceRoot || null;
   const preventRemove =
     (isIncomingShareHoldingRoute && !isProjectPickerReturnActive) || flow.submitting;
   usePreventRemove(preventRemove, () => undefined);
@@ -377,21 +302,6 @@ export function NewTaskDraftScreen(props: {
           flow.draftKey !== null &&
           selectedProject?.environmentId === directProject.environmentId &&
           selectedProject.id === directProject.id;
-        if (props.initialProjectRef?.branch) {
-          if (!showsDirectProject || !flow.draftKey) {
-            setProject(directProject);
-            return;
-          }
-          // Checkout completed before mount; local mode reuses it while worktree mode would create another.
-          updateComposerDraftSettings(flow.draftKey, {
-            workspaceSelection: {
-              mode: "local",
-              branch: props.initialProjectRef.branch,
-              worktreePath: props.initialProjectRef.worktreePath ?? null,
-              startFromOrigin: false,
-            },
-          });
-        }
         appliedInitialProjectKeyRef.current = directProjectKey;
         if (showsDirectProject) return;
         setProject(directProject);
@@ -448,21 +358,6 @@ export function NewTaskDraftScreen(props: {
     setProject,
   ]);
 
-  const { loadBranches } = flow;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- requests the selected project's branch list from the server once per project
-  useEffect(() => {
-    if (!selectedProject) {
-      loadedBranchesProjectKeyRef.current = null;
-      return;
-    }
-    const projectKey = `${selectedProject.environmentId}:${selectedProject.id}`;
-    if (loadedBranchesProjectKeyRef.current === projectKey) {
-      return;
-    }
-    loadedBranchesProjectKeyRef.current = projectKey;
-    loadBranches();
-  }, [loadBranches, selectedProject]);
-
   const selectedEnvironmentLabel =
     flow.environments.find(
       (environment) => environment.environmentId === flow.selectedEnvironmentId,
@@ -485,7 +380,6 @@ export function NewTaskDraftScreen(props: {
     if (
       !selectedProject ||
       !draftKey ||
-      cloneBlocksStart ||
       !isIncomingShareReady ||
       isImportingShare ||
       isComposerInteractionLocked
@@ -506,17 +400,13 @@ export function NewTaskDraftScreen(props: {
         draft.modelSelection ?? null,
         selectedProject.id,
       ) ?? flow.selectedModel;
-    const workspaceSelection = flow.resolveWorkspaceSelection(draft.workspaceSelection);
-    const workspaceMode = workspaceSelection.mode;
-    const selectedBranchName = workspaceSelection.branch;
     const initialMessageText = draft.text.trim();
 
     if (
       attachmentBlockReason !== null ||
       !modelSelection ||
       (initialMessageText.length === 0 && draft.attachments.length === 0) ||
-      flow.submitting ||
-      (workspaceMode === "worktree" && !selectedBranchName)
+      flow.submitting
     ) {
       return null;
     }
@@ -568,9 +458,7 @@ export function NewTaskDraftScreen(props: {
       return null;
     }
 
-    const message = flow.buildPendingTaskMessage(creationMetadata, {
-      currentCheckoutBranch: queuesInsteadOfStarting ? null : flow.currentCheckoutBranchName,
-    });
+    const message = flow.buildPendingTaskMessage(creationMetadata);
     if (!message) {
       return null;
     }
@@ -600,7 +488,6 @@ export function NewTaskDraftScreen(props: {
     // until the write confirms it.
     clearComposerDraftContent(draftKey, {
       clearModelSelection: true,
-      clearWorkspaceSelection: true,
       deferAttachmentCleanup: true,
     });
     scheduleUnusedComposerAttachmentCleanup(draftSnapshot.attachments);
@@ -613,13 +500,9 @@ export function NewTaskDraftScreen(props: {
 
   const setupBlockReason =
     isIncomingShareReady && !isImportingShare
-      ? cloneBlocksStart
-        ? "Wait for the project clone to finish."
-        : flow.submitting
-          ? "Starting the thread…"
-          : flow.workspaceMode === "worktree" && (!flow.selectedBranchName || !flow.isGitRepoKnown)
-            ? "Choose a base branch before creating a worktree."
-            : null
+      ? flow.submitting
+        ? "Starting the thread…"
+        : null
       : "Wait for shared content to finish importing.";
   const chooseProject = () => {
     if (isComposerInteractionLocked) {
@@ -797,8 +680,8 @@ export function NewTaskDraftScreen(props: {
     modelSelection: flow.selectedModel,
     runtimeMode: flow.runtimeMode,
     interactionMode: flow.interactionMode,
-    branch: flow.selectedBranchName,
-    worktreePath: flow.selectedWorktreePath,
+    branch: null,
+    worktreePath: null,
     createdAt: creationMetadata.createdAt,
   });
   return (
@@ -815,34 +698,7 @@ export function NewTaskDraftScreen(props: {
         }
         draftMode={{
           content: heroViewport,
-          controls: (
-            <View className="pb-1">
-              {projectClone && projectClone.phase !== "done" && selectedProject ? (
-                <View className="px-1 pb-2">
-                  <ProjectCloneBanner
-                    clone={projectClone}
-                    onCancel={() =>
-                      void runCloneAction("Failed to cancel clone", () =>
-                        cancelProjectClone({
-                          environmentId: selectedProject.environmentId,
-                          input: { projectId: selectedProject.id },
-                        }),
-                      )
-                    }
-                    onRetry={() =>
-                      void runCloneAction("Failed to retry clone", () =>
-                        retryProjectClone({
-                          environmentId: selectedProject.environmentId,
-                          input: { projectId: selectedProject.id },
-                        }),
-                      )
-                    }
-                    onRemove={() => void removeClonedProject()}
-                  />
-                </View>
-              ) : null}
-            </View>
-          ),
+          controls: <View className="pb-1" />,
           editorRef: promptInputRef,
           sendBlockedReason: setupBlockReason,
           interactionLocked: isComposerInteractionLocked,

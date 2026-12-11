@@ -10,7 +10,6 @@ import {
   type ThreadSearchSubject,
 } from "@t3tools/shared/paletteSearch";
 import { threadSearchSubject } from "@t3tools/client-runtime/state/thread-search";
-import type { CommandPaletteLinkedThreads } from "../commandPaletteBus";
 import {
   type EnvironmentId,
   type ProjectId,
@@ -26,33 +25,11 @@ export const RECENT_THREAD_LIMIT = 12;
 export const ITEM_ICON_CLASS = "size-4 text-icon-muted";
 export const ADDON_ICON_CLASS = "size-4";
 
-export function buildLinkedThreadActionItems(
-  input: CommandPaletteLinkedThreads & {
-    query: string;
-    icon: ReactNode;
-    runThread: (thread: Pick<SidebarThreadSummary, "environmentId" | "id">) => Promise<void>;
-  },
-): CommandPaletteActionItem[] {
-  return input.threads.map((thread) => ({
-    kind: "action",
-    value: `thread:${input.environmentId}:${thread.id}`,
-    title: thread.title || "Untitled thread",
-    description: thread.archivedAt === null ? "Linked thread" : "Archived thread",
-    searchTerms: [input.query, thread.title],
-    icon: input.icon,
-    run: () => input.runThread({ environmentId: input.environmentId, id: thread.id }),
-  }));
-}
-
 export type SearchOverlayMode = "command" | "files" | "content";
 
 export type CommandPaletteOpenIntent =
   | { readonly kind: "new-thread-in" }
-  | {
-      readonly kind: "search";
-      readonly query: string;
-      readonly linkedThreads?: CommandPaletteLinkedThreads;
-    };
+  | { readonly kind: "search"; readonly query: string };
 
 export interface CommandPaletteUiState {
   readonly open: boolean;
@@ -68,11 +45,7 @@ export interface CommandPaletteUiState {
 export type CommandPaletteUiAction =
   | { readonly _tag: "SetOpen"; readonly open: boolean }
   | { readonly _tag: "ToggleMode"; readonly mode: SearchOverlayMode }
-  | {
-      readonly _tag: "OpenSearch";
-      readonly query: string;
-      readonly linkedThreads?: CommandPaletteLinkedThreads;
-    }
+  | { readonly _tag: "OpenSearch"; readonly query: string }
   | { readonly _tag: "OpenNewThreadIn" }
   | {
       readonly _tag: "OpenChildSearch";
@@ -120,11 +93,7 @@ export function reduceCommandPaletteUiState(
           }
         : state;
     case "OpenSearch":
-      return openWithIntent({
-        kind: "search",
-        query: action.query,
-        ...(action.linkedThreads ? { linkedThreads: action.linkedThreads } : {}),
-      });
+      return openWithIntent({ kind: "search", query: action.query });
     case "OpenNewThreadIn":
       return openWithIntent({ kind: "new-thread-in" });
   }
@@ -194,7 +163,6 @@ export interface CommandPaletteView {
 // Child search unmounts the palette; retain search data without its view closures.
 export interface CommandPaletteReturnContext {
   readonly query: string;
-  readonly linkedThreadSearch: Extract<CommandPaletteOpenIntent, { kind: "search" }> | null;
 }
 
 export interface CommandPaletteSearchState {
@@ -365,12 +333,7 @@ export type BuildThreadActionItemsThread = Pick<
   | "title"
   | "worktreePath"
 > &
-  Partial<
-    Pick<
-      SidebarThreadSummary,
-      "pullRequests" | "linkedPullRequest" | "branchPullRequest" | "opens" | "latestUserMessageAt"
-    >
-  > & {
+  Partial<Pick<SidebarThreadSummary, "opens" | "latestUserMessageAt">> & {
     updatedAt: string;
   };
 

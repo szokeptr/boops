@@ -1,6 +1,6 @@
 import {
   CommandId,
-  type GitManagerServiceError,
+  type GitCommandError,
   ProjectId,
   type ThreadId,
   VcsProcessSpawnError,
@@ -21,7 +21,7 @@ import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 
 import * as ServerConfig from "../config.ts";
-import * as GitWorkflow from "../git/GitWorkflowService.ts";
+import * as GitStatusReader from "../vcs/GitStatusReader.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ProjectService from "./ProjectService.ts";
 
@@ -195,8 +195,7 @@ function describeCommitFailure(stderr: string): string {
 
 const isVcsProcessSpawnError = Schema.is(VcsProcessSpawnError);
 
-const isGitMissing = (error: GitManagerServiceError) =>
-  error._tag === "GitManagerError" &&
+const isGitMissing = (error: GitCommandError) =>
   isVcsProcessSpawnError(error.cause) &&
   PlatformError.isPlatformError(error.cause.cause) &&
   error.cause.cause.reason._tag === "NotFound";
@@ -205,7 +204,7 @@ const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const gitWorkflow = yield* GitWorkflow.GitWorkflowService;
+  const gitStatus = yield* GitStatusReader.GitStatusReader;
   const git = yield* GitVcsDriver.GitVcsDriver;
   const projects = yield* ProjectService.ProjectService;
   const random = yield* SecureRandom.SecureRandom;
@@ -232,7 +231,7 @@ const make = Effect.gen(function* () {
 
   // Scratch inside a checkout would inherit its git status and checkpoints; require a data dir outside work trees.
   const [probe, invalidate] = yield* Effect.cachedInvalidateWithTTL(
-    gitWorkflow.isRepository(config.baseDir).pipe(
+    gitStatus.isRepository(config.baseDir).pipe(
       Effect.catchIf(isGitMissing, () => Effect.succeed(false)),
       Effect.map((isRepository) =>
         isRepository ? Option.none<string>() : Option.some(path.resolve(config.baseDir, "scratch")),

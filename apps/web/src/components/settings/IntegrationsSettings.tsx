@@ -39,7 +39,7 @@ import { MoreVertical, Plus as PlusIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { ScreenRotationIcon } from "~/browser/ScreenRotationIcon";
-import { resolveEnvironmentOptionLabel } from "~/components/BranchToolbar.logic";
+import { resolveEnvironmentOptionLabel } from "~/components/environmentOption";
 import { previewBridge } from "~/components/preview/previewBridge";
 import { cn, randomUUID } from "~/lib/utils";
 import { useEnvironments, usePrimaryEnvironment } from "~/state/environments";

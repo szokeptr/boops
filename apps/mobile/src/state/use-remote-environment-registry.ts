@@ -34,15 +34,6 @@ const connectionPairingUrlAtom = Atom.make("").pipe(
   Atom.withLabel("mobile:connection-pairing-url"),
 );
 
-const pendingConnectionErrorAtom = Atom.make<string | null>(null).pipe(
-  Atom.keepAlive,
-  Atom.withLabel("mobile:pending-connection-error"),
-);
-
-export function setPendingConnectionError(message: string | null): void {
-  appAtomRegistry.set(pendingConnectionErrorAtom, message);
-}
-
 export interface PairingOutcome {
   readonly ok: boolean;
   /** Shown beside the pairing form; null when the failure got its own dialog. */
@@ -83,14 +74,6 @@ const remoteEnvironmentProjections = createRemoteEnvironmentProjectionAtoms({
   preparedConnectionAtom: environmentSession.preparedConnectionValueAtom,
   serverConfigAtom: serverEnvironment.configValueAtom,
 });
-
-export const environmentConnectedAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.make(
-    (get) =>
-      get(remoteEnvironmentProjections.runtimeStateAtom(environmentId))?.connectionState ===
-      "connected",
-  ).pipe(Atom.withLabel(`mobile:environment-connected:${environmentId}`)),
-);
 
 const EMPTY_SAVED_CONNECTION_ATOM = Atom.make<SavedRemoteConnection | null>(null).pipe(
   Atom.withLabel("mobile:saved-connection:empty"),
@@ -144,12 +127,11 @@ export function useRemoteConnectionStatus() {
   const state = useWorkspaceConnectionState();
   const connectedEnvironments: ReadonlyArray<ConnectedEnvironmentSummary> =
     useWorkspaceEnvironments();
-  const pendingConnectionError = useAtomValue(pendingConnectionErrorAtom);
 
   return {
     connectedEnvironments,
     connectionState: state.connectionState,
-    connectionError: pendingConnectionError ?? state.connectionError,
+    connectionError: state.connectionError,
   };
 }
 

@@ -1115,7 +1115,7 @@ describe("AntigravityAdapterV2 runtime mode ceiling", () => {
 
 describe("AntigravityAdapterV2 session system prompt", () => {
   it.effect.each(["1.4.5", "1.4.1"])(
-    "carries PR linking once in the %s session setup or once per turn",
+    "sends its identity with each turn and no session system prompt on %s",
     (agentVersion) =>
       Effect.gen(function* () {
         const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -1231,15 +1231,8 @@ describe("AntigravityAdapterV2 session system prompt", () => {
           .map((line) => JSON.parse(line) as { method?: string; params?: { _meta?: unknown } })
           .find((request) => request.method === "session/new");
         const append = JSON.stringify(sessionNew?.params?._meta ?? null);
-        // Identity stays per turn either way.
         assert.include(sent, "through the Antigravity harness, as gemini-test-low");
-        if (agentVersion === "1.4.5") {
-          assert.include(append, "pull_request_linking");
-          assert.notInclude(sent, "<pull_request_linking>");
-        } else {
-          assert.notInclude(append, "systemPrompt");
-          assert.include(sent, "<pull_request_linking>");
-        }
+        assert.notInclude(append, "systemPrompt");
       }).pipe(Effect.provide(layerSession), Effect.scoped),
   );
 });

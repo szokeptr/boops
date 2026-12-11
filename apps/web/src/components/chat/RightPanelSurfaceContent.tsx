@@ -80,11 +80,6 @@ export function RightPanelSurfaceContent(props: {
           surface={surface}
         />
       );
-    // Pocks has no code review; a tab restored from older state shows nothing.
-    case "diff":
-    case "pull-request":
-    case "pull-requests":
-      return null;
     case "side-chat":
       // Not lazy: revealing a suspended tiptap editor tears down its view and crashes the composer.
       return (

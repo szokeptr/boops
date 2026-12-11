@@ -55,10 +55,8 @@ import { BotActivityRouteScreen } from "./features/bots/BotActivityRouteScreen";
 import { BotProfileRouteScreen } from "./features/bots/BotProfileRouteScreen";
 import { CreateRoomRouteScreen } from "./features/rooms/CreateRoomRouteScreen";
 import { RoomRouteScreen } from "./features/rooms/RoomRouteScreen";
-import { AddProjectDestinationRoute } from "./features/projects/AddProjectDestinationRoute";
 import { AddProjectLocalRoute } from "./features/projects/AddProjectLocalRoute";
 import { AddProjectNewRoute } from "./features/projects/AddProjectNewRoute";
-import { AddProjectRepositoryRoute } from "./features/projects/AddProjectRepositoryRoute";
 import { AddProjectSourceRoute } from "./features/projects/AddProjectSourceRoute";
 import { CreateBotScreen } from "./features/projects/CreateBotScreen";
 import { NewTaskEnvironmentPickerRouteScreen } from "./features/threads/NewTaskContextPickerScreens";
@@ -620,16 +618,6 @@ const RootStackConfig = createWorkspaceStackNavigator({
         ...GLASS_HEADER_OPTIONS,
         title: "Add project",
       },
-    }),
-    AddProjectRepository: createNativeStackScreen({
-      linking: "new/add-project/repository",
-      screen: AddProjectRepositoryRoute,
-      options: GLASS_HEADER_OPTIONS,
-    }),
-    AddProjectDestination: createNativeStackScreen({
-      linking: "new/add-project/destination",
-      screen: AddProjectDestinationRoute,
-      options: GLASS_HEADER_OPTIONS,
     }),
     AddProjectLocal: createNativeStackScreen({
       linking: "new/add-project/local",

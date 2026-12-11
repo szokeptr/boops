@@ -150,16 +150,6 @@ export class McpInvocationContext extends Context.Service<
   McpInvocationScope
 >()("boops/mcp/McpInvocationContext") {}
 
-/**
- * `McpSchema.EnabledWhen` for tools a delegated child must not see or call.
- * EnabledWhen only receives the MCP client profile, so read the T3 caller from the request fiber.
- */
-export const hiddenFromSubagents = (): boolean => {
-  const fiber = Fiber.getCurrent();
-  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
-  return scope?.thread?.subagent !== true;
-};
-
 /** `McpSchema.EnabledWhen` for the user's own actions: outside MCP clients see them, agents in a thread do not. */
 export const hiddenFromThreads = (): boolean => {
   const fiber = Fiber.getCurrent();

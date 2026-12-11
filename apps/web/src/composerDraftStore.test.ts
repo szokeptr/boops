@@ -828,7 +828,6 @@ describe("composerDraftStore environment contexts", () => {
     expect(
       buildMessageContext({
         terminalContexts: [],
-        reviewComments: [],
         previewAnnotations: [],
         environmentContexts: restored?.environmentContexts ?? [],
       })?.records,
@@ -2377,18 +2376,6 @@ describe("createDeferredStorage", () => {
 describe("composerDraftStore inline context references", () => {
   const threadId = ThreadId.make("thread-inline-context");
   const threadRef = scopeThreadRef(TEST_ENVIRONMENT_ID, threadId);
-  const reviewComment = {
-    id: "rc-1",
-    sectionId: "file:a/b.ts",
-    sectionTitle: "File comment",
-    filePath: "a/b.ts",
-    startIndex: 3,
-    endIndex: 3,
-    rangeLabel: "L4",
-    text: "Why?",
-    diff: "const x = 1;",
-  };
-  const reviewLink = "[b.ts L4](t3-context://v1/review-comment/review-comment_rc-1)";
   const annotation = {
     id: "ann-1",
     pageUrl: "http://localhost:3000/",
@@ -2407,33 +2394,33 @@ describe("composerDraftStore inline context references", () => {
     resetComposerDraftStore();
   });
 
-  it("appends a link when a review comment is added and strips it on removal", () => {
+  it("appends a link when an annotation is added and strips it on removal", () => {
     const store = useComposerDraftStore.getState();
     store.setPrompt(threadRef, "look");
-    store.addReviewComment(threadRef, reviewComment);
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.prompt).toBe(`look ${reviewLink} `);
-    store.addReviewComment(threadRef, { ...reviewComment, text: "edited" });
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.prompt).toBe(`look ${reviewLink} `);
-    store.removeReviewComment(threadRef, "rc-1");
+    store.addPreviewAnnotation(threadRef, annotation);
+    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.prompt).toBe(`look ${annotationLink} `);
+    store.addPreviewAnnotation(threadRef, { ...annotation, pageTitle: "edited" });
+    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.prompt).toBe(`look ${annotationLink} `);
+    store.removePreviewAnnotation(threadRef, "ann-1");
     expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.prompt).toBe("look");
   });
 
-  it("keeps bulk-set review records and their inline references in sync", () => {
+  it("keeps bulk-set records and their inline references in sync", () => {
     const store = useComposerDraftStore.getState();
-    store.setPrompt(threadRef, "Explain this pull request.");
-    store.setReviewComments(threadRef, [reviewComment]);
+    store.setPrompt(threadRef, "Fix this page.");
+    store.setPreviewAnnotations(threadRef, [annotation]);
 
     expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.prompt).toBe(
-      `Explain this pull request. ${reviewLink} `,
+      `Fix this page. ${annotationLink} `,
     );
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.reviewComments).toEqual([reviewComment]);
+    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.previewAnnotations).toEqual([annotation]);
 
-    store.setReviewComments(threadRef, []);
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.prompt).toBe("Explain this pull request.");
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.reviewComments).toEqual([]);
+    store.setPreviewAnnotations(threadRef, []);
+    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.prompt).toBe("Fix this page.");
+    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.previewAnnotations).toEqual([]);
   });
 
-  it("hands new review comments to a registered caret handler instead of appending", () => {
+  it("hands new context to a registered caret handler instead of appending", () => {
     const store = useComposerDraftStore.getState();
     store.setPrompt(threadRef, "look");
     const seen: string[] = [];
@@ -2441,13 +2428,13 @@ describe("composerDraftStore inline context references", () => {
       seen.push(...references.map((reference) => reference.contextId));
       return true;
     });
-    store.addReviewComment(threadRef, reviewComment);
-    expect(seen).toEqual(["review-comment_rc-1"]);
+    store.addPreviewAnnotation(threadRef, annotation);
+    expect(seen).toEqual(["preview-annotation_ann-1"]);
     expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.prompt).toBe("look");
     store.setContextInsertionHandler(threadRef, null);
-    store.addReviewComment(threadRef, { ...reviewComment, id: "rc-2" });
+    store.addPreviewAnnotation(threadRef, { ...annotation, id: "ann-2" });
     expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.prompt).toBe(
-      "look [b.ts L4](t3-context://v1/review-comment/review-comment_rc-2) ",
+      "look [Bigger](t3-context://v1/preview-annotation/preview-annotation_ann-2) ",
     );
   });
 
@@ -2466,22 +2453,19 @@ describe("composerDraftStore inline context references", () => {
       return true;
     });
 
-    store.addReviewComment(threadRef, reviewComment);
+    store.addPreviewAnnotation(threadRef, annotation);
 
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.prompt).toBe(`before ${reviewLink} after`);
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.reviewComments).toEqual([reviewComment]);
+    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.prompt).toBe(`before ${annotationLink} after`);
+    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.previewAnnotations).toEqual([annotation]);
     store.setContextInsertionHandler(threadRef, null);
   });
 
   it("keeps links for retained context when clearing text and attachments", () => {
     const store = useComposerDraftStore.getState();
-    store.addReviewComment(threadRef, reviewComment);
     store.addPreviewAnnotation(threadRef, annotation);
     store.clearComposerPromptAndImages(threadRef);
     const draft = draftFor(threadId, TEST_ENVIRONMENT_ID);
-    expect(draft?.prompt).toContain(reviewLink);
     expect(draft?.prompt).toContain(annotationLink);
-    expect(draft?.reviewComments).toEqual([reviewComment]);
     expect(draft?.previewAnnotations).toEqual([annotation]);
   });
 });

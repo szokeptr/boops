@@ -1,4 +1,3 @@
-import { applyThreadPullRequestLinkUpdate } from "../threadPullRequests.ts";
 import {
   applyOrchestrationV2ThreadVisit,
   type OrchestrationV2ConversationMessage,
@@ -305,11 +304,9 @@ export function applyOrchestrationV2ProjectionEvent(
   const latestLocalTurnOrdinal = options?.latestLocalTurnOrdinal;
   const base = { ...projection, updatedAt: event.occurredAt };
   switch (event.type) {
+    // Old logs still carry pull request link events; nothing reads those links now.
     case "thread.pull-request-link-updated":
-      return {
-        ...base,
-        thread: applyThreadPullRequestLinkUpdate(projection.thread, event.payload),
-      };
+      return projection;
     case "thread.created":
     case "thread.archived":
     case "thread.unarchived":

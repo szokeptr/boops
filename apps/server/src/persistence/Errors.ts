@@ -113,8 +113,6 @@ export type OrchestrationCommandReceiptRepositoryError =
 
 export type AuthPairingLinkRepositoryError = PersistenceSqlError | PersistenceDecodeError;
 export type AuthSessionRepositoryError = PersistenceSqlError | PersistenceDecodeError;
-export type PullRequestFilesViewedRepositoryError = PersistenceSqlError | PersistenceDecodeError;
-export type PullRequestReviewGuideRepositoryError = PersistenceSqlError | PersistenceDecodeError;
 export type EnvironmentMemberRepositoryError = PersistenceSqlError | PersistenceDecodeError;
 
 export type ProjectionRepositoryError = PersistenceSqlError | PersistenceDecodeError;

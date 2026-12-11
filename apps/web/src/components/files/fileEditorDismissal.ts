@@ -3,7 +3,6 @@ interface FileEditorDismissalOptions {
   editor: {
     setSelections: (selections: []) => void;
   };
-  isBlocked: () => boolean;
   onDismiss: () => void;
 }
 
@@ -30,15 +29,14 @@ function isFileEditorFocused(root: HTMLElement): boolean {
 export function installFileEditorDismissal({
   root,
   editor,
-  isBlocked,
   onDismiss,
 }: FileEditorDismissalOptions): () => void {
   const handlePointerDown = (event: PointerEvent) => {
-    if (isBlocked() || event.composedPath().includes(root)) return;
+    if (event.composedPath().includes(root)) return;
     dismissFileEditorInteraction({ root, editor, onDismiss });
   };
   const handleKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || isBlocked() || !isFileEditorFocused(root)) return;
+    if (event.key !== "Escape" || !isFileEditorFocused(root)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     dismissFileEditorInteraction({ root, editor, onDismiss });

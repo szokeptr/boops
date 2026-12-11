@@ -7,55 +7,12 @@ import {
   buildNestedSearchItems,
   resolveCommandPaletteProject,
   buildThreadActionItems,
-  buildLinkedThreadActionItems,
   filterCommandPaletteGroups,
   reduceCommandPaletteUiState,
   createCommandPaletteSearchState,
   reduceCommandPaletteSearchState,
   type CommandPaletteUiState,
 } from "./CommandPalette.logic";
-
-describe("linked pull request thread navigation", () => {
-  it("keeps archived relations searchable and routes them through the PR environment", async () => {
-    const environmentId = EnvironmentId.make("remote");
-    const id = ThreadId.make("archived-thread");
-    const runThread = vi.fn(async () => {});
-    const query = "https://github.com/acme/web/pull/42";
-    const linkedThreads = {
-      environmentId,
-      threads: [
-        {
-          id,
-          projectId: ProjectId.make("project"),
-          title: "Completed work",
-          archivedAt: "2026-09-01T00:00:00.000Z",
-        },
-      ],
-    };
-    const state = reduceCommandPaletteUiState(
-      { open: false, mode: "command", openIntent: null, session: 0 },
-      {
-        _tag: "OpenSearch",
-        query,
-        linkedThreads,
-      },
-    );
-    expect(state.openIntent).toEqual({ kind: "search", query, linkedThreads });
-    const items = buildLinkedThreadActionItems({ ...linkedThreads, query, icon: null, runThread });
-    const groups = filterCommandPaletteGroups({
-      activeGroups: [],
-      query,
-      isInSubmenu: false,
-      projectSearchItems: [],
-      settingsSearchItems: [],
-      threadSearchItems: items,
-    });
-    expect(groups.flatMap((group) => group.items)).toEqual(items);
-    expect(items[0]?.description).toBe("Archived thread");
-    await items[0]?.run();
-    expect(runThread).toHaveBeenCalledWith({ environmentId, id });
-  });
-});
 
 describe("reduceCommandPaletteUiState", () => {
   it("opens PR search from another overlay and replaces an earlier search", () => {
@@ -751,47 +708,6 @@ describe("buildThreadActionItems", () => {
   });
 });
 
-it.each([
-  "#10839",
-  "10839",
-  "pingdotgg/t3code#10839",
-  "https://github.com/pingdotgg/t3code/pull/10839",
-])("finds linked threads from PR query %s", (query) => {
-  const items = buildThreadActionItems({
-    threads: [
-      makeThread({
-        title: "Implementation",
-        pullRequests: [
-          {
-            host: "github.com",
-            repository: "pingdotgg/t3code",
-            number: 10839,
-            url: "https://github.com/pingdotgg/t3code/pull/10839",
-            source: "manual",
-            linkedAt: "2026-09-08T00:00:00Z",
-            snapshot: null,
-            stack: null,
-          },
-        ],
-      }),
-      makeThread({ id: ThreadId.make("unrelated"), title: "Other work" }),
-    ],
-    projectByKey: new Map(),
-    icon: null,
-    runThread: async () => undefined,
-  });
-  const groups = filterCommandPaletteGroups({
-    activeGroups: [],
-    query,
-    isInSubmenu: false,
-    projectSearchItems: [],
-    threadSearchItems: items,
-  });
-  expect(groups.flatMap((group) => group.items.map((item) => item.title))).toEqual([
-    "Implementation",
-  ]);
-});
-
 describe("command palette search return", () => {
   const picker = { addonIcon: null, groups: [] };
 
@@ -834,36 +750,15 @@ describe("returning from file and content search", () => {
     openIntent: null,
     session: 0,
   };
-  const query = "https://github.com/acme/web/pull/7";
-  const context = {
-    query,
-    linkedThreadSearch: {
-      kind: "search" as const,
-      query,
-      linkedThreads: {
-        environmentId: EnvironmentId.make("remote"),
-        threads: [
-          {
-            id: ThreadId.make("linked-thread"),
-            projectId: ProjectId.make("project"),
-            title: "Completed work",
-            archivedAt: "2026-09-01T00:00:00.000Z",
-          },
-        ],
-      },
-    },
-  };
+  const context = { query: "release notes" };
 
-  it.each(["files", "content"] as const)(
-    "Escape from %s restores the query and linked-thread results",
-    (mode) => {
-      const child = reduceCommandPaletteUiState(root, { _tag: "OpenChildSearch", mode, context });
-      expect(child.mode).toBe(mode);
-      const returned = reduceCommandPaletteUiState(child, { _tag: "BackToCommand" });
-      expect(returned).toEqual({ ...root, restoredSearch: context });
-      expect(reduceCommandPaletteUiState(returned, { _tag: "BackToCommand" })).toEqual(returned);
-    },
-  );
+  it.each(["files", "content"] as const)("Escape from %s restores the query", (mode) => {
+    const child = reduceCommandPaletteUiState(root, { _tag: "OpenChildSearch", mode, context });
+    expect(child.mode).toBe(mode);
+    const returned = reduceCommandPaletteUiState(child, { _tag: "BackToCommand" });
+    expect(returned).toEqual({ ...root, restoredSearch: context });
+    expect(reduceCommandPaletteUiState(returned, { _tag: "BackToCommand" })).toEqual(returned);
+  });
 
   it("closing a child search discards its return context before reopening", () => {
     const child: CommandPaletteUiState = { ...root, mode: "files", parentSearch: context };

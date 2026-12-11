@@ -86,15 +86,13 @@ describe("pending timeline messages", () => {
     );
   });
 
-  it("preserves setup, workflow, and compaction grouping boundaries", () => {
+  it("preserves workflow and compaction grouping boundaries", () => {
     const group = createThreadFeedGrouping();
     const feed = appendPendingThreadMessages([], [], [pending("first"), pending("second")]);
     expect(group(feed, {})[0]?.messageGrouping.groupedWithNext).toBe(true);
-    for (const options of [{ setupAnchorIndex: 0 }, { workflowOpeningMessageId: "first" }]) {
-      const rows = group(feed, options);
-      expect(rows[0]?.messageGrouping.groupedWithNext).toBe(false);
-      expect(rows[1]?.messageGrouping.groupedWithPrevious).toBe(false);
-    }
+    const rows = group(feed, { workflowOpeningMessageId: "first" });
+    expect(rows[0]?.messageGrouping.groupedWithNext).toBe(false);
+    expect(rows[1]?.messageGrouping.groupedWithPrevious).toBe(false);
     const compact = appendPendingThreadMessages(
       [],
       [],

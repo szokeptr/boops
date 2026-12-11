@@ -26,7 +26,6 @@ import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 
 import * as ServerSettings from "../serverSettings.ts";
-import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import * as ProviderInstallationGate from "./ProviderInstallationGate.ts";
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
@@ -966,10 +965,6 @@ describe("providerMaintenanceRunner", () => {
         snapshot: { getSnapshot: Effect.succeed(baseProvider) } as ProviderInstance["snapshot"],
         orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
         textGeneration: TextGeneration.TextGeneration.of({
-          generateCommitMessage: () => Effect.die("unused"),
-          generatePrContent: () => Effect.die("unused"),
-          generateBranchName: () => Effect.die("unused"),
-          generateReviewGuide: () => Effect.die("unused"),
           generateThreadTitle: () =>
             Effect.sync(() => {
               log.push("text generation spawned provider");
@@ -985,9 +980,6 @@ describe("providerMaintenanceRunner", () => {
               getInstance: (id) => Effect.succeed(id === CODEX_INSTANCE_ID ? instance : undefined),
             }),
             ServerSettings.layerTest(),
-            Layer.mock(SourceControlProviderRegistry.SourceControlProviderRegistry)({
-              resolveLink: () => Effect.die("unused"),
-            }),
           ),
         ),
       );
@@ -998,7 +990,6 @@ describe("providerMaintenanceRunner", () => {
         .generateThreadTitle({
           cwd: "/tmp",
           message: "hello",
-          linkedContext: "",
           modelSelection: { instanceId: CODEX_INSTANCE_ID, model: "gpt-5" },
         })
         .pipe(Effect.forkScoped);

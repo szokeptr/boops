@@ -33,10 +33,7 @@ describe("auto-settle settings sync", () => {
     const plan = planAutoSettleSettingsSync(reference, [target]);
 
     expect(plan.mismatches).toEqual([]);
-    expect(plan.patch).toEqual({
-      sidebarAutoSettleAfterDays: 7,
-      sidebarAutoSettleOnMerge: true,
-    });
+    expect(plan.patch).toEqual({ sidebarAutoSettleAfterDays: 7 });
   });
 
   it("applies only auto-settle defaults when another environment differs", () => {
@@ -61,7 +58,6 @@ describe("auto-settle settings sync", () => {
 
     expect(plan.mismatches).toEqual([target]);
     expect(updated.sidebarAutoSettleAfterDays).toBe(7);
-    expect(updated.sidebarAutoSettleOnMerge).toBe(true);
     expect(updated.newWorktreesStartFromOrigin).toBe(true);
     expect(updated.continueThreadsAfterServerUpdate).toBe(true);
     expect(updated.sourceControlWritingStyle).toEqual(target.settings.sourceControlWritingStyle);

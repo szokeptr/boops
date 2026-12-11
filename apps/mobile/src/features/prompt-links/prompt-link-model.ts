@@ -28,7 +28,6 @@ export function withoutPromptLinkParams(params: object | undefined): Record<stri
 export function promptLinkNotice(input: {
   readonly hiddenCharacters: number;
   readonly modelUnavailable?: boolean;
-  readonly pullRequestUnavailable?: number | null;
 }): string {
   return [
     input.hiddenCharacters > 0
@@ -36,9 +35,6 @@ export function promptLinkNotice(input: {
       : "This prompt came from a link. Read it before you send.",
     input.modelUnavailable
       ? "The requested model is not available, so your default is used."
-      : null,
-    input.pullRequestUnavailable != null
-      ? `Pull request #${input.pullRequestUnavailable} could not be loaded, so this task starts from your default branch.`
       : null,
   ]
     .filter((line) => line !== null)

@@ -146,19 +146,15 @@ async function report(
   );
 }
 
-// A first mount loads lazy route chunks, fonts and the connection at varying times. The diff
-// panel and settings load more chunks on first open (the T3 Connect sidebar, the terminal
-// preview's renderer), which can land after a window has gone quiet, so the warm-up opens
-// each once and lets it settle.
+// A first mount loads lazy route chunks, fonts and the connection at varying times. Settings
+// load more chunks on first open (the T3 Connect sidebar, the terminal preview's renderer),
+// which can land after a window has gone quiet, so the warm-up opens each once and lets it
+// settle.
 it("warm up", async () => {
   using _clock = frozenClock();
   const { screen, router } = await openThread(WARM);
   await using _app = screen;
   await document.fonts.ready;
-  await quiet();
-  await toggleDiff("open")();
-  await quiet();
-  await toggleDiff("close")();
   await quiet();
   await openSettings(router, "/settings/general")();
   await openSettings(router, "/settings/appearance")();
@@ -278,22 +274,6 @@ it("app-switch-thread", async () => {
     await expect.element(lastAnswer(threadId)).toBeVisible();
   };
   await report("app-switch-thread", [await measure(go(B)), await measure(go(A))]);
-});
-
-// Through the diff.toggle shortcut, the same handler as the header's diff button.
-const toggleDiff = (to: "open" | "close") => async () => {
-  await userEvent.keyboard("{Control>}d{/Control}");
-  const diff = page.getByRole("group", { name: "Diff layout" });
-  if (to === "open") await expect.element(diff).toBeVisible();
-  else await expect.element(diff).not.toBeInTheDocument();
-};
-
-it("app-toggle-diff-panel", async () => {
-  using _clock = frozenClock();
-  await using _app = (await openThread(A)).screen;
-  const open = await measure(toggleDiff("open"));
-  const close = await measure(toggleDiff("close"));
-  await report("app-toggle-diff-panel", [open, close]);
 });
 
 const openSettings =

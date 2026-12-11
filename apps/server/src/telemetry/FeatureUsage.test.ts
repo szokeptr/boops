@@ -43,22 +43,6 @@ it("leaves thread launches to client.thread.started", () => {
   ).toBe(undefined);
 });
 
-it("tells watching a pull request apart from unwatching it", () => {
-  const watch = (watching: boolean) =>
-    commandFeatureUsage(
-      command({
-        ...ids,
-        type: "thread.pull-request.watch",
-        host: "github.com",
-        repository: "owner/private",
-        number: 7,
-        watching,
-      }),
-    );
-  expect(watch(true)).toEqual({ feature: "thread.pull_request.watch", variant: "on" });
-  expect(watch(false)).toEqual({ feature: "thread.pull_request.watch", variant: "off" });
-});
-
 it("reads RPC variants from enums, never from paths or text", () => {
   expect(
     featureUsage(WS_METHODS.shellOpenInEditor, { cwd: "/Users/someone/secret", editor: "cursor" }),

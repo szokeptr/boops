@@ -124,9 +124,8 @@ Registry agents can schedule work and use Boops' MCP tools. Child-task presentat
 the agent exposes: ACP has no portable native subagent-lineage contract, so richer delegation views
 remain agent-specific.
 
-Registry instances are not used for Boops' app-owned text generation, such as thread titles, commit
-messages, branch names, or pull request descriptions. Configure a text-generation-capable provider
-for those actions.
+Registry instances are not used for Boops' app-owned text generation, such as thread titles.
+Configure a text-generation-capable provider for those.
 
 ## Advanced configuration
 

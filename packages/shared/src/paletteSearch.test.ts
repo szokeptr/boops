@@ -3,7 +3,6 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   findSearchTokenRanges,
   foldSearchQuery,
-  pickedQuery,
   rankMessageMatches,
   rankSearchGroups,
   rankSearchItems,
@@ -187,13 +186,12 @@ describe("scoreThreadSearch", () => {
     ).toBe("T3 Code vs Gemini Token Volume");
   });
 
-  it("matches pull request numbers, branches, and projects with every token somewhere", () => {
+  it("matches branches and projects with every token somewhere", () => {
     const subject = thread("Trim model lists", {
       branch: "t3/trim-mcp-models",
       projectTitle: "t3code",
-      pullRequests: [{ number: 22889, title: "Smaller MCP payloads" }],
     });
-    for (const query of ["#22889", "22889", "trim mcp", "payloads t3code", "models trim"]) {
+    for (const query of ["trim mcp", "mcp t3code", "models trim"]) {
       expect(scoreThreadSearch(foldSearchQuery(query), subject, NOW), query).not.toBeNull();
     }
     expect(scoreThreadSearch("trim lakebed", subject, NOW)).toBeNull();
@@ -206,9 +204,7 @@ describe("scoreThreadSearch", () => {
     expect(
       rankTitles("drga", [thread("Restore drag handles"), thread("Organize indicators")]),
     ).toEqual(["Restore drag handles"]);
-    expect(rankTitles("22889", [thread("Stats", { pullRequests: [{ number: 22189 }] })])).toEqual(
-      [],
-    );
+    expect(rankTitles("22889", [thread("Stats 22189")])).toEqual([]);
     // Words with digits still forgive one.
     expect(rankTitles("t3coed", [thread("t3code perf audit"), thread("Other")])).toEqual([
       "t3code perf audit",
@@ -247,7 +243,7 @@ describe("scoreThreadSearch", () => {
 
 describe("queries that fold to empty words", () => {
   it("returns for a hash and a space, or marks that fold to nothing", () => {
-    expect(rankTitles("# fix", [thread("Fix sidebar lag")])).toEqual(["Fix sidebar lag"]);
+    expect(rankTitles("# fix", [thread("Fix sidebar lag")])).toEqual([]);
     expect(rankTitles("#", [thread("Fix sidebar lag")])).toEqual([]);
     expect(rankTitles("´´´", [thread("Fix sidebar lag")])).toEqual([]);
     expect(scoreSearchTerms("# fix", ["Fix sidebar"])).toBeNull();
@@ -257,179 +253,25 @@ describe("queries that fold to empty words", () => {
 });
 
 describe("scoreThreadSearch beyond Latin text and titles", () => {
-  it("leaves out a row whose words only meet across unrelated fields", () => {
-    const scattered = thread("eMudhra certificate update request", {
-      pullRequests: [
-        { number: 22645, title: "fix model picker" },
-        { number: 22649, title: "CI speedups" },
-      ],
-    });
-    expect(scoreThreadSearch("fix ci", scattered, NOW)).toBeNull();
-    // The project explains its own words; one field explains the rest.
-    const lakebed = thread("Weekly notes", {
-      projectTitle: "lakebed",
-      pullRequests: [{ number: 243, title: "perf: faster cold starts" }],
-    });
+  it("explains a match the title does not show", () => {
+    const lakebed = thread("Weekly notes", { projectTitle: "lakebed", branch: "perf-cold-starts" });
     expect(scoreThreadSearch("lakebed perf", lakebed, NOW)?.explain?.()).toEqual({
-      label: "PR",
-      text: "#243 perf: faster cold starts",
-      ranges: [{ start: 5, end: 9 }],
-    });
-  });
-
-  it("says which field matched when the title does not", () => {
-    const subject = thread("Trim model lists", {
-      branch: "t3/cleanup-payloads",
-      pullRequests: [{ number: 22889, title: "Smaller MCP payloads" }],
-    });
-    for (const query of ["#22889", "pr 22889", "pr22889", "pull request #22889"]) {
-      expect(scoreThreadSearch(foldSearchQuery(query), subject, NOW)?.explain?.(), query).toEqual({
-        label: "PR",
-        text: "#22889 Smaller MCP payloads",
-        ranges: [{ start: 1, end: 6 }],
-      });
-    }
-    // The app's own worktree prefix is not part of what the branch says.
-    expect(scoreThreadSearch("cleanup", subject, NOW)?.explain?.()).toEqual({
       label: "Branch",
-      text: "cleanup-payloads",
-      ranges: [{ start: 0, end: 7 }],
+      text: "perf-cold-starts",
+      ranges: [{ start: 0, end: 4 }],
     });
-    expect(scoreThreadSearch("trim", subject, NOW)?.explain?.()).toBeUndefined();
   });
 
-  it("reads letters and numbers typed together, without forgiving typos in numbers", () => {
-    const threads = [
-      thread("Upgrade to pnpm 12"),
-      thread("GPT-5 eval"),
-      thread("iOS 26 support"),
-      thread("Other"),
-    ];
-    expect(rankTitles("pnpm12", threads)).toEqual(["Upgrade to pnpm 12"]);
-    expect(rankTitles("gpt5", threads)).toEqual(["GPT-5 eval"]);
-    expect(rankTitles("ios26", threads)).toEqual(["iOS 26 support"]);
-    expect(rankTitles("pnpm13", threads)).toEqual([]);
-  });
-
-  it("reads whole words typed together, but not scattered letters", () => {
-    const threads = [
-      thread("VS Code extension settings"),
-      thread("Fix UI bug in sidebar"),
-      thread("I plan to open source all of lakebed in the next few weeks"),
-    ];
-    expect(rankTitles("vscode", threads)).toEqual(["VS Code extension settings"]);
-    expect(rankTitles("fixuibug", threads)).toEqual(["Fix UI bug in sidebar"]);
-    expect(rankTitles("lint", threads)).toEqual([]);
-    // Short words before a mere prefix are a coincidence.
-    expect(rankTitles("inth", [thread("Show skill names in thread overview")])).toEqual([]);
-    expect(rankTitles("tos", [thread("Move Client State to Server")])).toEqual([]);
-    expect(rankTitles("t3co", [thread("T3 Code vs Gemini")])).toEqual(["T3 Code vs Gemini"]);
-    expect(rankTitles('"sidebar lag"', [thread("Fix sidebar lag")])).toEqual(["Fix sidebar lag"]);
-    // A pasted query with a separate accent mark matches the composed title.
-    expect(rankTitles("cafe\u0301", [thread("Café menu")])).toEqual(["Café menu"]);
-    // Three letters of the last word are enough, as it is typed.
-    expect(rankTitles("gomod", [thread("Migrate to Go modules")])).toEqual([
-      "Migrate to Go modules",
-    ]);
-    // Joined words beat an earlier match inside a word.
-    expect(scoreThreadSearch("vscode", thread("Fixvscode and VS Code"), NOW)?.quality).toBe(0.6);
-    // A strong match elsewhere does not hide joined words.
-    expect(
-      rankTitles("vscode", [
-        thread("VS Code remote support"),
-        thread("Old work", { branch: "vscode", activityAt: NOW - 400 * DAY }),
-      ]),
-    ).toContain("VS Code remote support");
-  });
-
-  it("stores picked queries without splitting an emoji", () => {
-    expect(pickedQuery(`${"a".repeat(31)}🚀`)).toBe("a".repeat(31));
-    expect(pickedQuery("  Upl ")).toBe("upl");
-    // Folded before it is cut, as stored and as compared.
-    const spaced = "investigate    workspace thread reset bug";
-    expect(pickedQuery(spaced)).toBe(pickedQuery(foldSearchQuery(spaced)));
-  });
-
-  it("matches emoji in titles", () => {
-    expect(rankTitles("🚀", [thread("🚀 Launch checklist"), thread("Launch notes")])).toEqual([
-      "🚀 Launch checklist",
-    ]);
-  });
-
-  it("treats each Chinese or Japanese character as a word start", () => {
-    expect(scoreThreadSearch("搜索", thread("实现全文搜索"), NOW)).not.toBeNull();
-    expect(scoreThreadSearch("検索", thread("新しい検索機能"), NOW)).not.toBeNull();
-  });
-});
-
-describe("scoreThreadSearch with heavy use and loose input", () => {
-  it("keeps a whole word on a quiet thread above a mid-word hit on a thread opened daily", () => {
-    let opens = recordThreadOpen(null, NOW - 60 * DAY, undefined);
-    for (let day = 59; day >= 1; day--) opens = recordThreadOpen(opens, NOW - day * DAY, undefined);
-    expect(
-      rankTitles("auth", [
-        thread("Fix oauth redirect", { activityAt: NOW, opens }),
-        thread("Share auth across worktrees", { activityAt: NOW - 90 * DAY }),
-      ]),
-    ).toEqual(["Share auth across worktrees", "Fix oauth redirect"]);
-  });
-
-  it("reads a word and the start of the next typed together, highlighting each part", () => {
-    const threads = [thread("Fix sidebar lag"), thread("Unrelated work")];
-    expect(rankTitles("fixsid", threads)).toEqual(["Fix sidebar lag"]);
-    // A later "F" can start the run.
-    expect(rankTitles("fixsid", [thread("Feature: Fix sidebar lag")])).toEqual([
-      "Feature: Fix sidebar lag",
-    ]);
-    expect(scoreThreadSearch("fixsid", threads[0]!, NOW)?.ranges).toEqual([
-      { start: 0, end: 3 },
-      { start: 4, end: 7 },
-    ]);
-    // Initials are not words typed together.
-    expect(rankTitles("fsl", threads)).toEqual([]);
-  });
-
-  it("finds nothing rather than an unrelated thread when no word matches", () => {
-    const threads = [
-      thread("Projectless threads without Git"),
-      thread("Concern about connection setup"),
-      thread("Simplify worktree thread creation"),
-      thread("Start a new conversation"),
-      thread("Setting up the sentinel"),
-      thread("I plan to open source all of lakebed in the next few weeks"),
-      thread("Design notes"),
-      thread("Link pull request to thread"),
-    ];
-    for (const query of ["posthog", "cron", "stripe", "gpu", "fxsb", "lint", "deno"]) {
-      expect(rankTitles(query, threads), query).toEqual([]);
-    }
-  });
-
-  it("matches pieces of references that hold a number, and environment names", () => {
+  it("matches pieces of ids that hold a number, and environment names", () => {
     const subject = thread("Trim model lists", {
       id: "thread-5fe6f59c-4976",
       environmentLabel: "BeeBox",
-      pullRequests: [
-        {
-          number: 22889,
-          references: ["pingdotgg/t3code#22889", "https://github.com/pingdotgg/t3code/pull/22889"],
-        },
-      ],
     });
-    for (const query of [
-      "t3code#22889",
-      "github.com/pingdotgg/t3code/pull/22889",
-      "https://github.com/pingdotgg/t3code/pull/22889/files",
-      "5fe6f59c",
-      "beebox",
-    ]) {
+    for (const query of ["5fe6f59c", "beebox"]) {
       expect(scoreThreadSearch(foldSearchQuery(query), subject, NOW), query).not.toBeNull();
     }
-    expect(scoreThreadSearch("github.com", subject, NOW)).toBeNull();
     // A number is never cut short.
-    for (const query of ["github.com/pingdotgg/t3code/pull/2288", "t3code#2288"]) {
-      expect(scoreThreadSearch(foldSearchQuery(query), subject, NOW), query).toBeNull();
-    }
+    expect(scoreThreadSearch(foldSearchQuery("thread-5fe6f59c-497"), subject, NOW)).toBeNull();
   });
 });
 

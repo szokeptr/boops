@@ -124,12 +124,6 @@ export interface BuildNativeReviewDiffDataInput {
   readonly comments?: ReadonlyArray<ReviewInlineComment>;
 }
 
-interface CachedNativeReviewDiffData {
-  readonly prepared: PreparedNativeReviewDiffData;
-  readonly commentsKey: string;
-  readonly data: NativeReviewDiffData;
-}
-
 interface PreparedNativeReviewFileRows {
   readonly fileId: string;
   readonly filePath: string;
@@ -148,7 +142,6 @@ interface PreparedNativeReviewDiffData extends Omit<NativeReviewDiffData, "rows"
   readonly fileRows: ReadonlyArray<PreparedNativeReviewFileRows>;
 }
 
-const nativeReviewDiffDataCache = new WeakMap<ReviewParsedDiff, CachedNativeReviewDiffData>();
 const nativeReviewFileRowsCache = new WeakMap<ReviewRenderableFile, PreparedNativeReviewFileRows>();
 
 function buildReviewCommentsCacheKey(comments: ReadonlyArray<ReviewInlineComment>): string {
@@ -569,20 +562,4 @@ export function buildNativeReviewDiffData(
   const parsedDiff = "parsedDiff" in input ? input.parsedDiff : input;
   const comments = "parsedDiff" in input ? (input.comments ?? []) : [];
   return buildCommentedNativeReviewDiffData(prepareNativeReviewDiffData(parsedDiff), comments);
-}
-
-export function getCachedNativeReviewDiffData(
-  input: BuildNativeReviewDiffDataInput,
-): NativeReviewDiffData {
-  const comments = input.comments ?? [];
-  const commentsKey = buildReviewCommentsCacheKey(comments);
-  const cached = nativeReviewDiffDataCache.get(input.parsedDiff);
-  if (cached?.commentsKey === commentsKey) {
-    return cached.data;
-  }
-
-  const prepared = cached?.prepared ?? prepareNativeReviewDiffData(input.parsedDiff);
-  const data = buildCommentedNativeReviewDiffData(prepared, comments);
-  nativeReviewDiffDataCache.set(input.parsedDiff, { prepared, commentsKey, data });
-  return data;
 }

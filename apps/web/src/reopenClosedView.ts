@@ -82,9 +82,6 @@ export async function reopenClosedView(
       if (surface.attachment) panels.openAttachment(ref, surface.attachment);
       else panels.openFile(ref, surface.relativePath, surface.revealLine ?? undefined);
       break;
-    case "pull-request":
-      panels.openPullRequest(ref, surface);
-      break;
     case "side-chat":
       panels.openSideChat(ref, surface.threadId);
       break;

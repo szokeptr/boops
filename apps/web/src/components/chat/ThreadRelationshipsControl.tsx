@@ -5,7 +5,6 @@ import { ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { SectionHeaderStatus } from "../ui/collapsible-section-header";
 import { SubagentTooltipContent } from "./SubagentTooltipContent";
-import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   deriveWorkflowGroups,
@@ -50,6 +49,7 @@ import {
   ChevronDownIcon,
   CornerLeftUpIcon,
   GitForkIcon,
+  GitMergeIcon,
   MessagesSquareIcon,
   MoreHorizontalIcon,
   PlusIcon,
@@ -834,7 +834,7 @@ export function ThreadRelationshipsPanel(props: {
                     {busyAction === "merge" ? (
                       <Spinner size="xs" />
                     ) : (
-                      <PullRequestGlyph.merged className="size-3" />
+                      <GitMergeIcon className="size-3" />
                     )}
                   </ThreadDetailsControl>
                 }
