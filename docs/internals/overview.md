@@ -18,16 +18,11 @@ versioned clients and servers. Subscriptions send the state a client needs, so a
 thread does not pay for every thread's history. Authentication of a socket does not authorize every
 method on it. See [environment auth](./environment-auth.md).
 
-### Pull request linking compatibility
+### Retired pull request data
 
-Every protocol-2 environment advertises `threadPullRequests`. Once an environment's server config
-has loaded, clients use persisted `pullRequests[]`, multi-link commands, stack UI, and reverse thread
-lookup. Before that, they hide linking actions.
-
-Environments keep advertising `threadPullRequestLinking`, accepting legacy metadata commands, and
-emitting the derived `linkedPullRequest` field, because older clients still read them. That
-hostless field includes only links in the thread project's own repository. Retain the legacy wire
-fields, projection column, and replay support.
+Boops no longer links threads to pull requests, but old event logs and thread records still carry
+`thread.pull-request-*` events and `pullRequests`, `linkedPullRequest` and `branchPullRequest`
+fields. Keep their schemas so those records decode; projectors ignore the link events.
 
 Provider-specific behavior belongs behind an adapter. Orchestration works with normalized commands
 and events, so adding a provider should not require branches throughout the domain or clients.

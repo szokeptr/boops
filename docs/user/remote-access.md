@@ -35,8 +35,7 @@ matches, and approve. The CLI continues on its own, so you do not need to forwar
 an OAuth callback port.
 
 Boops Connect renews access credentials when needed without disconnecting a healthy
-connection. Pull request diffs and provider settings keep working after the
-previous credential expires. A failed renewal affects that request; it does not
+connection. Provider settings keep working after the previous credential expires. A failed renewal affects that request; it does not
 disconnect an otherwise healthy conversation.
 
 ### Scripts and agents
@@ -176,8 +175,7 @@ Preferences are saved separately in each client.
 
 The composer checks eligible machines when choosing a draft's environment, then keeps
 that choice stable. Choose **Auto balance** again to check current resources, or choose
-a specific machine to override it. Choosing a branch or worktree also keeps the draft
-on that machine. Existing threads stay where they started. If resource checks are
+a specific machine to override it. Existing threads stay where they started. If resource checks are
 unavailable or all eligible machines are full, choose a machine manually to continue.
 Mobile keeps its manual environment selection.
 
@@ -411,11 +409,9 @@ Grouping checkouts does not combine their permissions. Shared project settings
 require `orchestration:operate` on every member environment; actions on one
 checkout use that checkout's permissions.
 
-`source-control:write` covers direct Git and pull request changes made from the
-client: pushing, switching or creating branches, cloning, and removing
-worktrees. It does not restrict what a task does. Starting a task in a new
-worktree still creates that branch and worktree with `orchestration:operate`,
-and the agent it runs can use Git however the environment allows.
+`source-control:write` covers Git changes made from the client, such as pulling or
+initializing a repository. It does not restrict what a task does: the agent can use Git
+however the environment allows.
 
 Settings changes, provider management, environment maintenance, access
 management, and Boops Connect management can each be granted separately. New
