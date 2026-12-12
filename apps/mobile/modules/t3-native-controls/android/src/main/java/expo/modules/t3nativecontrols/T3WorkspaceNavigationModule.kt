@@ -415,6 +415,7 @@ class T3WorkspaceNavigationView(
   private fun tabTitle(tab: String) = when (tab) {
     "threads" -> "Bots"
     "pullRequests" -> "Pulls"
+    "artifacts" -> "Artifacts"
     "usage" -> "Usage"
     else -> "Settings"
   }
@@ -427,6 +428,7 @@ class T3WorkspaceNavigationView(
     when (tab) {
       "threads" -> R.drawable.t3_chats
       "pullRequests" -> R.drawable.t3_pull_requests
+      "artifacts" -> R.drawable.t3_artifacts
       "usage" -> R.drawable.t3_usage
       else -> R.drawable.t3_settings
     }

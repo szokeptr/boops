@@ -1575,6 +1575,17 @@ function OpenCommandPaletteDialog(props: {
     },
   });
 
+  actionItems.push({
+    kind: "action",
+    value: "action:artifacts-page",
+    searchTerms: ["artifacts", "pages", "saved", "html", "all bots", "gallery"],
+    title: "Open all artifacts",
+    icon: <LibraryIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/artifacts" });
+    },
+  });
+
   for (const direction of [1, -1] as const) {
     const title = direction === 1 ? "Focus Next Workspace Area" : "Focus Previous Workspace Area";
     actionItems.push({

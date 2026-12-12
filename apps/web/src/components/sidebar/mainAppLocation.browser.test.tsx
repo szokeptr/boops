@@ -68,10 +68,15 @@ describe("main app return location", () => {
 
     const closingUsage = await returnLocation("/usage", "Close modal");
     const sidebarBack = await returnLocation("/usage", "Back to app");
+    const closingArtifact = await returnLocation(
+      "/artifacts/environment-one/artifact-one",
+      "Close modal",
+    );
 
-    expect({ closingUsage, sidebarBack }).toEqual({
+    expect({ closingUsage, sidebarBack, closingArtifact }).toEqual({
       closingUsage: THREAD_PATH,
       sidebarBack: THREAD_PATH,
+      closingArtifact: THREAD_PATH,
     });
   });
 });

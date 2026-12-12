@@ -15,6 +15,7 @@ export const WORKSPACE_TAB_LABELS = NAVIGATION_TAB_LABELS;
 
 export const NAVIGATION_TAB_ICONS = {
   threads: "text.bubble",
+  artifacts: "square.grid.2x2",
   usage: "chart.bar.xaxis",
 } as const satisfies Readonly<Record<NavigationTab, AppSymbolName>>;
 

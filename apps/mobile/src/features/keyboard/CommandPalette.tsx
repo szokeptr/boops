@@ -310,6 +310,13 @@ export function CommandPalette(props: {
         run: () => selectTab("settings"),
       },
       {
+        key: "artifacts",
+        kind: "action",
+        title: "Artifacts",
+        searchTerms: ["pages", "html", "saved"],
+        run: () => selectTab("artifacts"),
+      },
+      {
         key: "appearance",
         kind: "action",
         title: "Appearance",

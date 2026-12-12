@@ -27,6 +27,10 @@ export const ArtifactVersion = Schema.Struct({
   /** The thread that saved it, if it still exists. */
   threadId: Schema.NullOr(ThreadId),
   createdAt: IsoDateTime,
+  /** JPEG attachments of the page's top per theme, once captured. */
+  thumbnails: Schema.optionalKey(
+    Schema.Struct({ light: TrimmedNonEmptyString, dark: TrimmedNonEmptyString }),
+  ),
 });
 export type ArtifactVersion = typeof ArtifactVersion.Type;
 

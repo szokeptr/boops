@@ -4,7 +4,9 @@ import { FileTextIcon, Maximize2Icon, Trash2Icon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { useAssetUrlRefresh } from "~/assets/assetUrls";
+import { useTheme } from "~/hooks/useTheme";
 import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
+import { cn } from "~/lib/utils";
 import { ensureLocalApi } from "~/localApi";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useArtifact, useArtifactCommands, useArtifacts } from "~/state/artifacts";
@@ -19,10 +21,12 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { ArtifactThumbnail, useArtifactThumbnailUrls } from "./ArtifactThumbnail";
+import { artifactThumbnailId } from "./artifactThumbnails";
 
 const MIN_URL_LIFE_MS = 5 * 60_000;
 
-function ArtifactsEmpty(props: { readonly title: string; readonly description: string }) {
+export function ArtifactsEmpty(props: { readonly title: string; readonly description: string }) {
   return (
     <Empty>
       <EmptyHeader>
@@ -36,24 +40,40 @@ function ArtifactsEmpty(props: { readonly title: string; readonly description: s
   );
 }
 
-function ArtifactListItem(props: { readonly artifact: Artifact; readonly onOpen: () => void }) {
-  const { artifact } = props;
+export function ArtifactsUnavailable() {
+  return (
+    <ArtifactsEmpty
+      title="Artifacts are unavailable"
+      description="Only the owner of this machine can see its bots' artifacts."
+    />
+  );
+}
+
+export function artifactVersionsLabel(artifact: Artifact) {
   const versions = artifact.versions.length;
+  return versions === 1 ? "1 version" : `${versions} versions`;
+}
+
+function ArtifactListItem(props: {
+  readonly artifact: Artifact;
+  readonly thumbnailUrl: string | null;
+  readonly onOpen: () => void;
+}) {
+  const { artifact } = props;
   return (
     <button
       type="button"
       onClick={props.onOpen}
       className="flex w-full cursor-pointer items-start gap-2.5 rounded-(--control-radius) px-2.5 py-2 text-left transition-colors hover:bg-accent/60"
     >
-      <FileTextIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <ArtifactThumbnail url={props.thumbnailUrl} className="w-20" />
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium text-sm">{artifact.title}</span>
         {artifact.description ? (
           <span className="line-clamp-2 text-muted-foreground text-xs">{artifact.description}</span>
         ) : null}
         <span className="block text-muted-foreground text-xs">
-          {versions === 1 ? "1 version" : `${versions} versions`} · Updated{" "}
-          {formatRelativeTimeLabel(artifact.updatedAt)}
+          {artifactVersionsLabel(artifact)} · Updated {formatRelativeTimeLabel(artifact.updatedAt)}
         </span>
       </span>
     </button>
@@ -79,10 +99,19 @@ export function ArtifactsListPanel(props: { readonly threadRef: ScopedThreadRef 
       .filter((project) => project.environmentId === environmentId)
       .map((project) => [project.id, project.title]),
   );
-  const groups = new Map<Artifact["projectId"], Artifact[]>();
-  for (const artifact of shown) {
-    groups.set(artifact.projectId, [...(groups.get(artifact.projectId) ?? []), artifact]);
-  }
+  const groups = groupArtifactsByBot(shown);
+  const { resolvedTheme } = useTheme();
+  const thumbnailIdById = new Map(
+    shown.map((artifact) => [artifact.id, artifactThumbnailId(artifact, resolvedTheme)]),
+  );
+  const thumbnailUrls = useArtifactThumbnailUrls(
+    environmentId,
+    [...thumbnailIdById.values()].filter((id) => id !== null),
+  );
+  const thumbnailUrl = (artifact: Artifact) => {
+    const id = thumbnailIdById.get(artifact.id);
+    return id ? (thumbnailUrls.get(id) ?? null) : null;
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -97,10 +126,7 @@ export function ArtifactsListPanel(props: { readonly threadRef: ScopedThreadRef 
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {!allowed ? (
-          <ArtifactsEmpty
-            title="Artifacts are unavailable"
-            description="Only the owner of this machine can see its bots' artifacts."
-          />
+          <ArtifactsUnavailable />
         ) : !loaded ? (
           error === null ? null : (
             <ArtifactsEmpty title="Could not load artifacts" description={error} />
@@ -120,6 +146,7 @@ export function ArtifactsListPanel(props: { readonly threadRef: ScopedThreadRef 
                 <ArtifactListItem
                   key={artifact.id}
                   artifact={artifact}
+                  thumbnailUrl={thumbnailUrl(artifact)}
                   onOpen={() => open(artifact.id)}
                 />
               ))}
@@ -130,6 +157,7 @@ export function ArtifactsListPanel(props: { readonly threadRef: ScopedThreadRef 
             <ArtifactListItem
               key={artifact.id}
               artifact={artifact}
+              thumbnailUrl={thumbnailUrl(artifact)}
               onOpen={() => open(artifact.id)}
             />
           ))
@@ -139,30 +167,56 @@ export function ArtifactsListPanel(props: { readonly threadRef: ScopedThreadRef 
   );
 }
 
+/** Keeps the list's order: bots in order of their newest artifact. */
+export function groupArtifactsByBot(artifacts: ReadonlyArray<Artifact>) {
+  const groups = new Map<Artifact["projectId"], Artifact[]>();
+  for (const artifact of artifacts) {
+    const group = groups.get(artifact.projectId);
+    if (group) group.push(artifact);
+    else groups.set(artifact.projectId, [artifact]);
+  }
+  return groups;
+}
+
 /** One artifact, filling the pane. A null version follows the newest. */
 export function ArtifactViewerPanel(props: {
-  readonly threadRef: ScopedThreadRef;
+  readonly environmentId: EnvironmentId;
+  /** The thread the viewer sits beside, where its links open. */
+  readonly threadRef?: ScopedThreadRef | undefined;
   readonly artifactId: ArtifactId;
   readonly version?: number | undefined;
   readonly onClose: () => void;
+  readonly leading?: ReactNode;
+  readonly trailing?: ReactNode;
 }) {
-  const { environmentId } = props.threadRef;
-  const { artifact, loaded, error } = useArtifact(environmentId, props.artifactId);
+  const { environmentId } = props;
+  const { allowed, artifact, loaded, error } = useArtifact(environmentId, props.artifactId);
   const { remove } = useArtifactCommands();
   const [pickedVersion, setPickedVersion] = useState<number | null>(props.version ?? null);
   const [deleting, setDeleting] = useState(false);
 
   if (artifact === null) {
     return (
-      <div className="flex h-full min-h-0 flex-col items-center justify-center">
-        {loaded ? (
-          <ArtifactsEmpty
-            title="Artifact not found"
-            description="It was deleted, or belongs to another machine."
-          />
-        ) : error !== null ? (
-          <ArtifactsEmpty title="Could not load the artifact" description={error} />
+      <div className="flex h-full min-h-0 flex-col">
+        {props.leading !== undefined || props.trailing !== undefined ? (
+          <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border px-1">
+            {props.leading}
+            <span className="flex-1" />
+            {props.trailing}
+          </div>
         ) : null}
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
+          {!allowed ? (
+            <ArtifactsUnavailable />
+          ) : loaded ? (
+            <ArtifactsEmpty
+              title="Artifact not found"
+              description="It was deleted, or belongs to another machine."
+            />
+          ) : error !== null ? (
+            <ArtifactsEmpty title="Could not load the artifact" description={error} />
+          ) : null}
+        </div>
       </div>
     );
   }
@@ -230,7 +284,9 @@ export function ArtifactViewerPanel(props: {
       attachmentId={version?.attachmentId ?? null}
       title={artifact.title}
       threadRef={props.threadRef}
+      leading={props.leading}
       actions={actions}
+      trailing={props.trailing}
     />
   );
 }
@@ -239,8 +295,10 @@ function ArtifactPage(props: {
   readonly environmentId: EnvironmentId;
   readonly attachmentId: string | null;
   readonly title: string;
-  readonly threadRef: ScopedThreadRef;
+  readonly threadRef: ScopedThreadRef | undefined;
+  readonly leading: ReactNode;
   readonly actions: ReactNode;
+  readonly trailing: ReactNode;
 }) {
   const resource = {
     _tag: "attachment" as const,
@@ -278,7 +336,13 @@ function ArtifactPage(props: {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border pr-1 pl-3">
+      <div
+        className={cn(
+          "flex h-9 shrink-0 items-center gap-1 border-b border-border pr-1",
+          props.leading === undefined ? "pl-3" : "pl-1",
+        )}
+      >
+        {props.leading}
         <span className="min-w-0 flex-1 truncate font-medium text-xs">{props.title}</span>
         {props.actions}
         <Tooltip>
@@ -297,6 +361,7 @@ function ArtifactPage(props: {
           </TooltipTrigger>
           <TooltipPopup side="bottom">Open full screen</TooltipPopup>
         </Tooltip>
+        {props.trailing}
       </div>
       {loaded !== null ? (
         <HtmlRenderDocument

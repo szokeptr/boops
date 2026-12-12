@@ -106,6 +106,7 @@ export function RightPanelSurfaceContent(props: {
       return (
         <ArtifactViewerPanel
           key={`${surface.id}:${surface.version ?? "latest"}`}
+          environmentId={threadRef.environmentId}
           threadRef={threadRef}
           artifactId={surface.artifactId}
           version={surface.version}

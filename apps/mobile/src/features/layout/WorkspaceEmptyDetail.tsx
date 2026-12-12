@@ -14,7 +14,8 @@ export function WorkspaceEmptyDetail(props: {
   readonly onAddConnection?: () => void;
 }) {
   const settings = props.tab === "settings";
-  if (props.tab === "usage") return <View className="flex-1 bg-screen" />;
+  if (props.tab === "usage" || props.tab === "artifacts")
+    return <View className="flex-1 bg-screen" />;
   return (
     <ScreenContent surface="screen">
       <View

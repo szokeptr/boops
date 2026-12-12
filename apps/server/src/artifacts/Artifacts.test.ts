@@ -35,6 +35,11 @@ const harness = Effect.gen(function* () {
         SqlitePersistence.layerMemory,
         Layer.mock(HtmlRender.HtmlRender)({
           prepare: (html) => Effect.succeed(`<!--prepared-->${html}`),
+          thumbnails: (html) =>
+            Effect.succeedSome({
+              light: Buffer.from(`light:${html}`).toString("base64"),
+              dark: Buffer.from(`dark:${html}`).toString("base64"),
+            }),
         }),
         Layer.mock(ProjectService.ProjectService)({
           getById: () => Effect.succeedSome({ deletedAt: null } as never),
@@ -164,41 +169,52 @@ it.effect("saves a thread's inline page as is, and only that thread's", () =>
   ),
 );
 
-it.effect("deleting an artifact or its bot removes its versions and files", () =>
-  run((events) =>
-    Effect.gen(function* () {
-      const artifacts = yield* Artifacts.Artifacts;
-      const fs = yield* FileSystem.FileSystem;
-      const config = yield* ServerConfig.ServerConfig;
-      const page = (projectId: ProjectId) =>
-        artifacts.publish({
-          projectId,
-          threadId: null,
-          html: "<p>x</p>",
-          sourcePath: null,
-          title: "Page",
-          description: undefined,
-          artifactId: undefined,
-        });
-      const updates = yield* Queue.unbounded<ReadonlyArray<Artifact>>();
-      yield* artifacts.subscribe.pipe(
-        Stream.runForEach((list) => Queue.offer(updates, list)),
-        Effect.forkScoped,
-      );
-      assert.deepEqual(yield* Queue.take(updates), []);
+it.effect(
+  "thumbnails are captured after publishing, and deleting an artifact or its bot removes its versions and files",
+  () =>
+    run((events) =>
+      Effect.gen(function* () {
+        const artifacts = yield* Artifacts.Artifacts;
+        const fs = yield* FileSystem.FileSystem;
+        const config = yield* ServerConfig.ServerConfig;
+        const page = (projectId: ProjectId) =>
+          artifacts.publish({
+            projectId,
+            threadId: null,
+            html: "<p>x</p>",
+            sourcePath: null,
+            title: "Page",
+            description: undefined,
+            artifactId: undefined,
+          });
+        const updates = yield* Queue.unbounded<ReadonlyArray<Artifact>>();
+        yield* artifacts.subscribe.pipe(
+          Stream.runForEach((list) => Queue.offer(updates, list)),
+          Effect.forkScoped,
+        );
+        assert.deepEqual(yield* Queue.take(updates), []);
 
-      const kept = yield* page(otherBot);
-      const removed = yield* page(bot);
-      const pagePath = `${config.attachmentsDir}/${removed.versions[0]!.attachmentId}.html`;
-      yield* artifacts.remove(removed.id);
-      assert.isFalse(yield* fs.exists(pagePath));
-      assert.isFalse(yield* fs.exists(`${pagePath}.source`));
+        const kept = yield* page(otherBot);
+        let thumbnails: { readonly light: string; readonly dark: string } | undefined;
+        while (thumbnails === undefined) {
+          const listed = (yield* Queue.take(updates)).find((artifact) => artifact.id === kept.id);
+          thumbnails = listed?.versions.at(-1)?.thumbnails;
+        }
+        const thumbnailPath = `${config.attachmentsDir}/${thumbnails.dark}.jpg`;
+        assert.strictEqual(yield* fs.readFileString(thumbnailPath), "dark:<!--prepared--><p>x</p>");
 
-      yield* Queue.offer(events, { type: "project.deleted", aggregateId: otherBot });
-      // Each change pushes the whole list; wait for the bot's artifact to leave it.
-      let list = yield* Queue.take(updates);
-      while (list.some((artifact) => artifact.id === kept.id)) list = yield* Queue.take(updates);
-      assert.deepEqual(list, []);
-    }),
-  ),
+        const removed = yield* page(bot);
+        const pagePath = `${config.attachmentsDir}/${removed.versions[0]!.attachmentId}.html`;
+        yield* artifacts.remove(removed.id);
+        assert.isFalse(yield* fs.exists(pagePath));
+        assert.isFalse(yield* fs.exists(`${pagePath}.source`));
+
+        yield* Queue.offer(events, { type: "project.deleted", aggregateId: otherBot });
+        // Each change pushes the whole list; wait for the bot's artifact to leave it.
+        let list = yield* Queue.take(updates);
+        while (list.some((artifact) => artifact.id === kept.id)) list = yield* Queue.take(updates);
+        assert.deepEqual(list, []);
+        assert.isFalse(yield* fs.exists(thumbnailPath));
+      }),
+    ),
 );

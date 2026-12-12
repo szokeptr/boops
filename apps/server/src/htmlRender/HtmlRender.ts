@@ -144,8 +144,18 @@ export class HtmlRender extends Context.Service<
       | PreviewBrowserHost.PreviewBrowserHostError
       | HeadlessChrome.HtmlRenderBrowserError
     >;
+    /** Base64 JPEGs of a prepared page's top, per theme; none without an installed browser. */
+    readonly thumbnails: (
+      html: string,
+    ) => Effect.Effect<
+      Option.Option<Readonly<Record<ThemeAppearance, string>>>,
+      PreviewBrowserHost.PreviewBrowserHostError | HeadlessChrome.HtmlRenderBrowserError
+    >;
   }
 >()("boops/htmlRender/HtmlRender") {}
+
+const THUMBNAIL_WIDTH = 960;
+const THUMBNAIL_HEIGHT = 720;
 
 const IMAGE_MIME_TYPES: Record<string, string> = {
   png: "image/png",
@@ -505,7 +515,34 @@ const make = Effect.gen(function* () {
     } satisfies HtmlPreview;
   });
 
-  return HtmlRender.of({ prepare, publish, preview });
+  const thumbnails = Effect.fn("HtmlRender.thumbnails")(function* (html: string) {
+    const executable = yield* previewBrowser.installed;
+    if (Option.isNone(executable)) return Option.none();
+    const captured = yield* launching(executable.value, (noSandbox) =>
+      HeadlessChrome.captureHtmlThumbnails({
+        executable: executable.value,
+        noSandbox,
+        html,
+        width: THUMBNAIL_WIDTH,
+        height: THUMBNAIL_HEIGHT,
+        scale: 0.5,
+        themes: (["light", "dark"] as const).map((appearance) => ({
+          appearance,
+          urlFragment: htmlRenderThemeFragment(
+            htmlRenderTheme(
+              appearance === "light" ? T3_CODE_LIGHT_THEME_COLORS : T3_CODE_DARK_THEME_COLORS,
+              appearance,
+              HTML_RENDER_MEASURE_FONTS,
+            ),
+          ),
+        })),
+      }).pipe(Effect.provideContext(services)),
+    );
+    const byTheme = Object.fromEntries(captured);
+    return Option.some({ light: byTheme.light!, dark: byTheme.dark! });
+  });
+
+  return HtmlRender.of({ prepare, publish, preview, thumbnails });
 });
 
 export const layer = Layer.effect(HtmlRender, make);

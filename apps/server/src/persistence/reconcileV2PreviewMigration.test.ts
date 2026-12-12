@@ -86,6 +86,7 @@ describe("V2 preview upgrade", () => {
         [104, "TurnItemInlineWorkOutput"],
         [105, "DropCollaboration"],
         [106, "Artifacts"],
+        [107, "ArtifactThumbnails"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);
@@ -215,6 +216,7 @@ describe("V2 preview upgrade", () => {
         [104, "TurnItemInlineWorkOutput"],
         [105, "DropCollaboration"],
         [106, "Artifacts"],
+        [107, "ArtifactThumbnails"],
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );

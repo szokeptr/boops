@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   ArrowLeftIcon,
   ChartNoAxesColumnIcon,
+  LibraryIcon,
   PanelLeftCloseIcon,
   SettingsIcon,
 } from "lucide-react";
@@ -177,6 +178,11 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     void navigate({ to: "/usage" });
   };
 
+  const handleArtifactsClick = () => {
+    closeMobileSidebar();
+    void navigate({ to: "/artifacts" });
+  };
+
   const handleBackClick = () => {
     closeMobileSidebar();
     void navigateToMainApp();
@@ -203,6 +209,11 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
             icon={<ChartNoAxesColumnIcon />}
             label="Usage"
             onClick={handleUsageClick}
+          />
+          <SidebarUtilityItem
+            icon={<LibraryIcon />}
+            label="Artifacts"
+            onClick={handleArtifactsClick}
           />
         </>
       )}

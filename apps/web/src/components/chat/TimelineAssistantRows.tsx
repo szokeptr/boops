@@ -4,7 +4,7 @@ import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thr
 import { memo, use, useState } from "react";
 import { type ChatMessage, type TurnDiffSummary } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
-import { FileTextIcon, GitForkIcon, ReplyIcon } from "lucide-react";
+import { GitForkIcon, ReplyIcon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
 import { Button } from "../ui/button";
@@ -37,6 +37,10 @@ import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../times
 import { useV2ItemSupport } from "../../state/v2ItemSupport";
 import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
 import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
+import { useAssetUrlState } from "~/assets/assetUrls";
+import { useArtifact } from "~/state/artifacts";
+import { ArtifactThumbnail, thumbnailResource } from "../artifacts/ArtifactThumbnail";
+import { artifactThumbnailId } from "../artifacts/artifactThumbnails";
 
 export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
@@ -419,13 +423,20 @@ export function HtmlRenderTimelineRow({
 }
 
 export function ArtifactTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "artifact" }> }) {
-  const { onOpenArtifact } = use(TimelineRowCtx);
+  const { onOpenArtifact, activeThreadEnvironmentId, resolvedTheme } = use(TimelineRowCtx);
   const { artifactId, title, version } = row.artifact;
+  const { artifact } = useArtifact(activeThreadEnvironmentId, artifactId);
+  const thumbnailId = artifact && artifactThumbnailId(artifact, resolvedTheme, version);
+  const thumbnail = useAssetUrlState(
+    activeThreadEnvironmentId,
+    thumbnailId ? thumbnailResource(thumbnailId) : null,
+  );
   const content = (
     <>
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-        <FileTextIcon className="size-4" />
-      </span>
+      <ArtifactThumbnail
+        url={thumbnail._tag === "Success" ? thumbnail.url : null}
+        className="w-20"
+      />
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium text-foreground text-sm">{title}</span>
         <span className="block text-muted-foreground text-xs">Version {version}</span>

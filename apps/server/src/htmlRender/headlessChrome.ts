@@ -45,6 +45,7 @@ const MAX_CONSOLE_MESSAGES = 20;
 const MAX_CONSOLE_TEXT_CHARS = 500;
 const VIEWPORT_HEIGHT = 800;
 const MAX_CAPTURE_HEIGHT = 4_000;
+const THUMBNAIL_JPEG_QUALITY = 80;
 const CAPTURE_TIMEOUT = "20 seconds";
 // Chrome blocks file access; images arrive inlined. Browser-only .localhost permits secure contexts and HTTP resources.
 // publicProxy blocks local networks; pinning the main frame and forbidding popups keeps captures on the page.
@@ -502,13 +503,15 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
       return Math.max(0, Math.ceil(measured.result.value));
     });
 
-    const screenshot = (height: number) =>
+    const screenshot = (height: number, options?: { readonly jpegScale?: number }) =>
       send(
         "Page.captureScreenshot",
         {
-          format: "png",
+          ...(options?.jpegScale === undefined
+            ? { format: "png" }
+            : { format: "jpeg", quality: THUMBNAIL_JPEG_QUALITY }),
           captureBeyondViewport: true,
-          clip: { x: 0, y: 0, width, height, scale: 1 },
+          clip: { x: 0, y: 0, width, height, scale: options?.jpegScale ?? 1 },
         },
         Schema.Struct({ data: Schema.String }),
         sessionId,
@@ -570,6 +573,52 @@ export const captureHtmlScreenshot = Effect.fn("headlessChrome.captureHtmlScreen
     const capturedHeight = Math.max(1, Math.min(contentHeight, MAX_CAPTURE_HEIGHT));
     const png = yield* page.screenshot(capturedHeight);
     return { png, contentHeight, capturedHeight, consoleMessages: page.consoleMessages() };
+  },
+  Effect.scoped,
+  Effect.timeoutOrElse({
+    duration: CAPTURE_TIMEOUT,
+    orElse: () =>
+      Effect.fail(
+        new HtmlRenderBrowserError({
+          reason: `the page did not finish loading within ${CAPTURE_TIMEOUT}`,
+        }),
+      ),
+  }),
+);
+
+/** The top of a page as a scaled-down JPEG per theme, from one browser launch. */
+export const captureHtmlThumbnails = Effect.fn("headlessChrome.captureHtmlThumbnails")(
+  function* (input: {
+    readonly executable: string;
+    readonly noSandbox: boolean;
+    readonly html: string;
+    readonly width: number;
+    readonly height: number;
+    readonly scale: number;
+    readonly themes: ReadonlyArray<{
+      readonly appearance: ThemeAppearance;
+      readonly urlFragment: string;
+    }>;
+  }) {
+    const path = yield* Path.Path;
+    const directory = yield* scratchDirectory;
+    const browser = yield* launchBrowser({
+      executable: input.executable,
+      noSandbox: input.noSandbox,
+      profileDirectory: path.join(directory, "profile"),
+    });
+    const body = pageBody(input.html);
+    return yield* Effect.forEach(input.themes, (theme) =>
+      browser.openPage(input.width, theme.appearance).pipe(
+        Effect.flatMap((page) =>
+          page.load(body, theme.urlFragment).pipe(
+            Effect.flatMap(() => page.screenshot(input.height, { jpegScale: input.scale })),
+            Effect.ensuring(page.close),
+          ),
+        ),
+        Effect.map((jpeg) => [theme.appearance, jpeg] as const),
+      ),
+    );
   },
   Effect.scoped,
   Effect.timeoutOrElse({

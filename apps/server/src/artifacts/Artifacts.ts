@@ -22,6 +22,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
+import * as Queue from "effect/Queue";
 import * as Semaphore from "effect/Semaphore";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
@@ -133,6 +134,8 @@ interface VersionRow {
   readonly attachmentId: string;
   readonly threadId: string | null;
   readonly sourceSha256: string | null;
+  readonly thumbnailLightId: string | null;
+  readonly thumbnailDarkId: string | null;
   readonly createdAt: string;
 }
 
@@ -147,6 +150,11 @@ const make = Effect.gen(function* () {
   const changes = yield* PubSub.unbounded<void>();
   // Publishes read the next version before writing it, so two at once would collide.
   const publishLock = yield* Semaphore.make(1);
+  const thumbnailQueue = yield* Queue.unbounded<{
+    readonly artifactId: string;
+    readonly version: number;
+    readonly attachmentId: string;
+  }>();
 
   const pagePath = (attachmentId: string) =>
     resolveAttachmentPathById({ attachmentsDir: config.attachmentsDir, attachmentId });
@@ -168,6 +176,9 @@ const make = Effect.gen(function* () {
       attachmentId: version.attachmentId,
       threadId: version.threadId as ThreadId | null,
       createdAt: version.createdAt,
+      ...(version.thumbnailLightId === null || version.thumbnailDarkId === null
+        ? {}
+        : { thumbnails: { light: version.thumbnailLightId, dark: version.thumbnailDarkId } }),
     })),
   });
 
@@ -183,7 +194,9 @@ const make = Effect.gen(function* () {
       `;
       const versions = yield* sql<VersionRow>`
         SELECT v.artifact_id AS "artifactId", v.version, v.attachment_id AS "attachmentId",
-          v.thread_id AS "threadId", v.source_sha256 AS "sourceSha256", v.created_at AS "createdAt"
+          v.thread_id AS "threadId", v.source_sha256 AS "sourceSha256",
+          v.thumbnail_light_id AS "thumbnailLightId", v.thumbnail_dark_id AS "thumbnailDarkId",
+          v.created_at AS "createdAt"
         FROM artifact_versions v JOIN artifacts a ON a.artifact_id = v.artifact_id
         WHERE ${where.projectId === undefined ? sql`1 = 1` : sql`a.project_id = ${where.projectId}`}
           AND ${where.artifactId === undefined ? sql`1 = 1` : sql`a.artifact_id = ${where.artifactId}`}
@@ -222,6 +235,13 @@ const make = Effect.gen(function* () {
       );
     }),
   );
+
+  const versionFiles = (version: ArtifactVersion) => [
+    version.attachmentId,
+    ...(version.thumbnails === undefined
+      ? []
+      : [version.thumbnails.light, version.thumbnails.dark]),
+  ];
 
   const removeFiles = (attachmentIds: ReadonlyArray<string>) =>
     Effect.forEach(
@@ -327,6 +347,7 @@ const make = Effect.gen(function* () {
         Effect.mapError(failure("Could not save the artifact.")),
       );
       yield* PubSub.publish(changes, undefined);
+      yield* Queue.offer(thumbnailQueue, { artifactId, version, attachmentId });
       return yield* get(artifactId);
     },
     (effect) => publishLock.withPermits(1)(effect),
@@ -418,9 +439,7 @@ const make = Effect.gen(function* () {
         }),
       )
       .pipe(Effect.mapError(failure("Could not delete the artifact.")));
-    yield* removeFiles(
-      artifacts.flatMap((artifact) => artifact.versions.map((version) => version.attachmentId)),
-    );
+    yield* removeFiles(artifacts.flatMap((artifact) => artifact.versions.flatMap(versionFiles)));
     yield* PubSub.publish(changes, undefined);
     return true;
   });
@@ -443,6 +462,80 @@ const make = Effect.gen(function* () {
       }
     }
   });
+
+  const writeThumbnail = Effect.fn("Artifacts.writeThumbnail")(function* (
+    artifactId: string,
+    jpegBase64: string,
+  ) {
+    const attachmentId = createAttachmentId(`artifact-${artifactId}`, "jpg");
+    const path =
+      attachmentId === null
+        ? null
+        : resolveAttachmentRelativePath({
+            attachmentsDir: config.attachmentsDir,
+            relativePath: `${attachmentId}.jpg`,
+          });
+    if (attachmentId === null || path === null) {
+      return yield* new ArtifactsError({ message: "Could not name the thumbnail's file." });
+    }
+    yield* fileSystem.writeFile(path, Buffer.from(jpegBase64, "base64"));
+    return attachmentId;
+  });
+
+  const captureThumbnails = Effect.fn("Artifacts.captureThumbnails")(function* (target: {
+    readonly artifactId: string;
+    readonly version: number;
+    readonly attachmentId: string;
+  }) {
+    const page = pagePath(target.attachmentId);
+    if (page === null) return;
+    const html = yield* fileSystem.readFileString(page);
+    const captured = yield* htmlRender.thumbnails(html);
+    if (Option.isNone(captured)) return;
+    const light = yield* writeThumbnail(target.artifactId, captured.value.light);
+    const dark = yield* writeThumbnail(target.artifactId, captured.value.dark);
+    const updated = yield* sql<{ readonly version: number }>`
+      UPDATE artifact_versions SET thumbnail_light_id = ${light}, thumbnail_dark_id = ${dark}
+      WHERE artifact_id = ${target.artifactId} AND version = ${target.version}
+      RETURNING version
+    `;
+    // Deleted while capturing.
+    if (updated.length === 0) return yield* removeFiles([light, dark]);
+    yield* PubSub.publish(changes, undefined);
+  });
+
+  // One capture at a time: each launches a headless browser.
+  yield* forkParked(
+    Effect.gen(function* () {
+      const missing = yield* sql<{
+        readonly artifactId: string;
+        readonly version: number;
+        readonly attachmentId: string;
+      }>`
+        SELECT v.artifact_id AS "artifactId", v.version, v.attachment_id AS "attachmentId"
+        FROM artifact_versions v
+        WHERE v.thumbnail_light_id IS NULL
+          AND v.version = (SELECT MAX(version) FROM artifact_versions
+            WHERE artifact_id = v.artifact_id)
+      `.pipe(NodeSqliteClient.readOnly);
+      yield* Queue.offerAll(thumbnailQueue, missing);
+      return yield* Effect.forever(
+        Queue.take(thumbnailQueue).pipe(
+          Effect.flatMap((target) =>
+            captureThumbnails(target).pipe(
+              Effect.catch((cause) =>
+                Effect.logWarning("Could not capture an artifact thumbnail", { cause }),
+              ),
+            ),
+          ),
+        ),
+      );
+    }).pipe(
+      Effect.catch((cause) =>
+        Effect.logWarning("Stopped capturing artifact thumbnails", { cause }),
+      ),
+    ),
+  );
 
   // Every way a bot is deleted commits `project.deleted`; reacting here covers them all.
   yield* forkParked(

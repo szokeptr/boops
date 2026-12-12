@@ -5,7 +5,9 @@ import { Pressable, View, type ColorValue } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import { useArtifacts } from "../../state/artifacts";
 import { useQuietThreadShell } from "../../state/entities";
+import { ArtifactThumbnail } from "./ArtifactThumbnail";
 
 /** The card an `artifact` tool call leaves in its thread; opens the artifact. */
 export function ThreadArtifactCard(props: {
@@ -19,6 +21,9 @@ export function ThreadArtifactCard(props: {
     scopeThreadRef(props.environmentId, props.threadId),
   )?.projectId;
   const { artifact } = props;
+  const thumbnails = useArtifacts(props.environmentId)
+    .artifacts.find((candidate) => candidate.id === artifact.artifactId)
+    ?.versions.find((candidate) => candidate.version === artifact.version)?.thumbnails;
   return (
     <View className="mb-2 px-1">
       <Pressable
@@ -38,7 +43,14 @@ export function ThreadArtifactCard(props: {
           );
         }}
       >
-        <SymbolView name="doc.text" size={18} tintColor={props.iconColor} type="monochrome" />
+        <View className="w-16">
+          <ArtifactThumbnail
+            environmentId={props.environmentId}
+            thumbnails={thumbnails}
+            className="rounded-md"
+            iconSize={18}
+          />
+        </View>
         <View className="min-w-0 flex-1">
           <Text numberOfLines={1} className="font-t3-medium text-base text-foreground">
             {artifact.title}

@@ -12,11 +12,13 @@ import type {
   ArtifactsSaveRenderInput,
   EnvironmentId,
 } from "@t3tools/contracts";
+import { AsyncResult, Atom } from "effect/reactivity";
 
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { useAtomCommand } from "./use-atom-command";
-import { useEnvironmentQuery } from "./query";
+import { environmentPresentations } from "./presentation";
+import { formatEnvironmentQueryError, useEnvironmentQuery } from "./query";
 
 const artifactsEnvironment = createArtifactsEnvironmentAtoms(connectionAtomRuntime);
 
@@ -42,9 +44,53 @@ export function useArtifacts(environmentId: EnvironmentId | null) {
   };
 }
 
+export interface EnvironmentArtifacts {
+  readonly environmentId: EnvironmentId;
+  readonly label: string;
+  readonly allowed: boolean;
+  readonly artifacts: ReadonlyArray<Artifact>;
+  readonly loaded: boolean;
+  readonly error: string | null;
+}
+
+const allEnvironmentArtifactsAtom = Atom.make((get): ReadonlyArray<EnvironmentArtifacts> =>
+  Array.from(get(environmentPresentations.presentationsAtom), ([environmentId, presentation]) => {
+    const label = presentation.entry.target.label;
+    if (!get(artifactsEnvironment.saveRender.permissionAtom(environmentId))) {
+      return {
+        environmentId,
+        label,
+        allowed: false,
+        artifacts: NO_ARTIFACTS,
+        loaded: false,
+        error: null,
+      };
+    }
+    const result = get(artifactsEnvironment.artifacts({ environmentId, input: {} }));
+    const artifacts = AsyncResult.getOrElse(result, () => null);
+    return {
+      environmentId,
+      label,
+      allowed: true,
+      artifacts: artifacts ?? NO_ARTIFACTS,
+      loaded: artifacts !== null,
+      error:
+        artifacts === null && result._tag === "Failure"
+          ? formatEnvironmentQueryError(result.cause)
+          : null,
+    };
+  }),
+);
+
+/** Artifacts of every environment this client knows, one entry per environment. */
+export function useAllEnvironmentArtifacts() {
+  return useAtomValue(allEnvironmentArtifactsAtom);
+}
+
 export function useArtifact(environmentId: EnvironmentId | null, artifactId: ArtifactId | null) {
-  const { artifacts, loaded, error } = useArtifacts(environmentId);
+  const { allowed, artifacts, loaded, error } = useArtifacts(environmentId);
   return {
+    allowed,
     artifact: artifacts.find((artifact) => artifact.id === artifactId) ?? null,
     loaded,
     error,

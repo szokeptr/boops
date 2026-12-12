@@ -12,7 +12,7 @@ Before publishing, agents check their work with screenshots from a small headles
 
 An artifact is a page a bot keeps: a report, plan, dashboard, or small tool you come back to. Agents make one when a page is worth keeping, or when you ask ("keep this as an artifact"). It appears in the thread as a card that opens it. To keep a page that appeared inline, use its Save as artifact button.
 
-Find a bot's artifacts in the Artifacts tab of the side panel on web and desktop, or from the bot's profile on mobile. Switch to All bots to see every bot's artifacts on that machine. Ask the agent to change an artifact and it saves a new version. Earlier versions stay, and you can switch between them while viewing it.
+Find a bot's artifacts in the Artifacts tab of the side panel on web and desktop, or from the bot's profile on mobile. Switch to All bots to see every bot's artifacts on that machine. On web and desktop, Artifacts at the bottom of the sidebar opens every bot's artifacts from all your machines at once, with a preview of each. Ask the agent to change an artifact and it saves a new version. Earlier versions stay, and you can switch between them while viewing it.
 
 Artifacts belong to the bot, not the thread, so deleting a thread keeps them. Deleting a bot deletes its artifacts. People you invited to a bot can't see its artifacts.
 
