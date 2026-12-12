@@ -63,7 +63,6 @@ const SETTINGS_SEARCH_TERMS = {
     "provider accounts",
     "codex",
     "claude",
-    "cursor",
     "opencode",
     "sign in",
     "login",

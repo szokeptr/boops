@@ -52,7 +52,6 @@ describe("installFileEditorDismissal", () => {
       [Symbol.dispose]: installFileEditorDismissal({
         root: screen.getByTestId("file-surface").element() as HTMLElement,
         editor: editor!,
-        isBlocked: () => false,
         onDismiss: () => {},
       }),
     };

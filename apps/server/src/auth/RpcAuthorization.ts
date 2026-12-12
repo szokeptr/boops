@@ -1,6 +1,5 @@
 import {
   CLIENT_GUARDED_RPC_SCOPES,
-  type DeviceListInput,
   clientRpcRequiredScopes,
   authScopeRequiredResponse,
   AssetCreateUrlInput,
@@ -103,17 +102,10 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.serverSetAcpRegistryProvider]: AuthProvidersManageScope,
   [WS_METHODS.serverDisableAcpRegistryProvider]: AuthProvidersManageScope,
   [WS_METHODS.serverLogoutAcpRegistry]: AuthProvidersManageScope,
-  [WS_METHODS.serverDiscoverSourceControl]: AuthOrchestrationReadScope,
-  [WS_METHODS.serverGetTraceDiagnostics]: AuthDiagnosticsReadScope,
-  [WS_METHODS.serverGetProcessDiagnostics]: AuthDiagnosticsReadScope,
   // Thread load balancing reads host load, so it needs thread scope rather than diagnostics scope.
   [WS_METHODS.serverGetHostResources]: AuthOrchestrationReadScope,
-  [WS_METHODS.serverGetProcessResourceHistory]: AuthDiagnosticsReadScope,
-  [WS_METHODS.serverGetResourceTelemetryHistory]: AuthDiagnosticsReadScope,
-  [WS_METHODS.serverRetryResourceTelemetry]: AuthDiagnosticsReadScope,
   [WS_METHODS.serverGetUsageSummary]: AuthDiagnosticsReadScope,
   [WS_METHODS.serverRefreshUsageRates]: AuthDiagnosticsReadScope,
-  [WS_METHODS.serverSignalProcess]: AuthEnvironmentMaintainScope,
   [WS_METHODS.serverReportClientActivity]: AuthOrchestrationReadScope,
   [WS_METHODS.scheduledTasksSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.secretsAnswerRequest]: AuthOrchestrationOperateScope,
@@ -122,32 +114,6 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.scheduledTasksGetWebhookDelivery]: AuthOrchestrationOperateScope,
   [WS_METHODS.cloudGetRelayClientStatus]: AuthRelayReadScope,
   [WS_METHODS.cloudInstallRelayClient]: AuthRelayWriteScope,
-  [WS_METHODS.pullRequestsList]: AuthOrchestrationReadScope,
-  [WS_METHODS.pullRequestsListStats]: AuthOrchestrationReadScope,
-  [WS_METHODS.pullRequestsFilterOptions]: AuthOrchestrationReadScope,
-  [WS_METHODS.pullRequestsSummary]: AuthOrchestrationReadScope,
-  [WS_METHODS.pullRequestsRouting]: AuthOrchestrationReadScope,
-  [WS_METHODS.pullRequestsRoutingIdentity]: AuthOrchestrationReadScope,
-  [WS_METHODS.pullRequestsStack]: AuthOrchestrationReadScope,
-  [WS_METHODS.pullRequestsLinkedThreads]: AuthOrchestrationReadScope,
-  [WS_METHODS.pullRequestsDetail]: AuthOrchestrationReadScope,
-  [WS_METHODS.pullRequestsPreview]: AuthOrchestrationReadScope,
-  [WS_METHODS.pullRequestsChecks]: AuthOrchestrationReadScope,
-  [WS_METHODS.pullRequestsActivity]: AuthOrchestrationReadScope,
-  [WS_METHODS.pullRequestsReviewGuide]: AuthOrchestrationReadScope,
-  [WS_METHODS.pullRequestsThreadComments]: AuthOrchestrationReadScope,
-  [WS_METHODS.pullRequestsDiffFileContents]: AuthOrchestrationReadScope,
-  [WS_METHODS.pullRequestsFilesViewed]: AuthOrchestrationReadScope,
-  [WS_METHODS.pullRequestsChangeBreakdown]: AuthOrchestrationReadScope,
-  [WS_METHODS.pullRequestsInvalidate]: AuthOrchestrationReadScope,
-  [WS_METHODS.pullRequestsReportState]: AuthOrchestrationReadScope,
-  [WS_METHODS.pullRequestsSubscribeRefreshes]: AuthOrchestrationReadScope,
-  [WS_METHODS.pullRequestsReviewerCandidates]: AuthOrchestrationReadScope,
-  [WS_METHODS.pullRequestsLabelCandidates]: AuthOrchestrationReadScope,
-  [WS_METHODS.sourceControlLookupRepository]: AuthOrchestrationReadScope,
-  [WS_METHODS.sourceControlAppAccess]: AuthOrchestrationReadScope,
-  [WS_METHODS.sourceControlStarred]: AuthOrchestrationReadScope,
-  [WS_METHODS.subscribeProjectClones]: AuthOrchestrationReadScope,
   [WS_METHODS.projectsListEntries]: AuthFilesystemReadScope,
   [WS_METHODS.projectsListIgnoredFiles]: AuthFilesystemReadScope,
   [WS_METHODS.projectsReadFile]: AuthFilesystemReadScope,
@@ -159,8 +125,6 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.shellOpenInEditor]: AuthOrchestrationOperateScope,
   [WS_METHODS.filesystemBrowse]: AuthFilesystemReadScope,
   [WS_METHODS.filesystemGetMetadata]: AuthFilesystemReadScope,
-  [WS_METHODS.agentSessionsScan]: AuthOrchestrationReadScope,
-  [WS_METHODS.agentSessionsImport]: AuthOrchestrationOperateScope,
   [WS_METHODS.assetsCreateUrl]: AuthOrchestrationReadScope,
   [WS_METHODS.assetsPersistChatAttachments]: AuthOrchestrationOperateScope,
   [WS_METHODS.attachmentsCreateUploadUrl]: AuthOrchestrationOperateScope,
@@ -171,15 +135,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.mcpAppsReadResource]: AuthOrchestrationReadScope,
   [WS_METHODS.mcpAppsUpdateModelContext]: AuthOrchestrationOperateScope,
   [WS_METHODS.subscribeVcsStatus]: AuthOrchestrationReadScope,
-  [WS_METHODS.subscribeWorktreeSetup]: AuthOrchestrationReadScope,
-  [WS_METHODS.worktreeSetupCancel]: AuthOrchestrationOperateScope,
-  [WS_METHODS.subscribeResourceTelemetry]: AuthDiagnosticsReadScope,
   [WS_METHODS.vcsRefreshStatus]: AuthOrchestrationReadScope,
-  [WS_METHODS.gitResolvePullRequest]: AuthOrchestrationReadScope,
-  [WS_METHODS.vcsListRefs]: AuthOrchestrationReadScope,
-  [WS_METHODS.reviewGetBranchCommits]: AuthFilesystemReadScope,
-  [WS_METHODS.reviewGetDiffPreview]: AuthFilesystemReadScope,
-  [WS_METHODS.reviewGetDiffFileContents]: AuthFilesystemReadScope,
   [WS_METHODS.terminalOpen]: AuthTerminalOperateScope,
   [WS_METHODS.terminalAttach]: AuthTerminalOperateScope,
   [WS_METHODS.terminalObserve]: AuthTerminalReadScope,
@@ -199,17 +155,6 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.previewStopLocalServer]: AuthTerminalOperateScope,
   [WS_METHODS.subscribePreviewEvents]: AuthOrchestrationReadScope,
   [WS_METHODS.subscribeDiscoveredLocalServers]: AuthOrchestrationReadScope,
-  [WS_METHODS.deviceConfigure]: AuthSettingsWriteScope,
-  [WS_METHODS.deviceTestHost]: AuthSettingsWriteScope,
-  [WS_METHODS.deviceEasAccount]: AuthSettingsWriteScope,
-  [WS_METHODS.deviceSimlockIdentity]: AuthSettingsWriteScope,
-  [WS_METHODS.deviceList]: AuthOrchestrationReadScope,
-  [WS_METHODS.deviceOpen]: AuthOrchestrationOperateScope,
-  [WS_METHODS.deviceClose]: AuthOrchestrationOperateScope,
-  [WS_METHODS.deviceShutdown]: AuthOrchestrationOperateScope,
-  [WS_METHODS.deviceDetail]: AuthOrchestrationReadScope,
-  [WS_METHODS.deviceAction]: AuthOrchestrationOperateScope,
-  [WS_METHODS.subscribeDeviceState]: AuthOrchestrationReadScope,
   [WS_METHODS.subscribeServerConfig]: AuthOrchestrationReadScope,
   [WS_METHODS.subscribeServerLifecycle]: AuthOrchestrationReadScope,
   [WS_METHODS.subscribeAuthAccess]: AuthAccessReadScope,
@@ -235,7 +180,7 @@ export function requiredScopeForRpcMethod(method: string): AuthEnvironmentScope 
   return requiredScope;
 }
 
-export const rpcAuthorizationError = (requiredScope: AuthEnvironmentScope) =>
+const rpcAuthorizationError = (requiredScope: AuthEnvironmentScope) =>
   new EnvironmentAuthorizationError({
     message: `The authenticated token is missing required scope: ${requiredScope}.`,
     ...authScopeRequiredResponse(requiredScope),
@@ -264,9 +209,6 @@ const requiredScopesForRpcCall = (
   method: string,
   payload: unknown,
 ): ReadonlyArray<AuthEnvironmentScope> => {
-  if (method === WS_METHODS.serverRetryResourceTelemetry) {
-    return [AuthEnvironmentMaintainScope, AuthDiagnosticsReadScope];
-  }
   if (method === WS_METHODS.assetsCreateUrl) {
     const { resource } = decodeAssetCreateUrlInput(payload);
     return [
@@ -303,9 +245,3 @@ export const layer = (
       ? effect
       : Effect.tap(effect, () => onAuthorized(rpc._tag, payload));
   });
-
-/** Retrying can install or restart tools even though ordinary listing is readable. */
-export const requiredScopeForDeviceList = (input: DeviceListInput): AuthEnvironmentScope =>
-  input.retryHostId || input.updateTool
-    ? AuthOrchestrationOperateScope
-    : AuthOrchestrationReadScope;

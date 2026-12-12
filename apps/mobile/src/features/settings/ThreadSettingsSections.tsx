@@ -134,13 +134,6 @@ export function AutoSettleSettingsRows(props: {
       ) : null}
       <SettingsSection title="Auto-settle">
         <SettingsSwitchRow
-          icon="arrow.triangle.branch"
-          label="Auto-settle merged threads"
-          value={referenceSettings.sidebarAutoSettleOnMerge}
-          disabled={disabledFor("sidebarAutoSettleOnMerge")}
-          onValueChange={(value) => writeToAll({ sidebarAutoSettleOnMerge: value })}
-        />
-        <SettingsSwitchRow
           icon="clock"
           label="Auto-settle inactive threads"
           value={afterDays !== null}
@@ -171,7 +164,7 @@ export function AutoSettleSettingsRows(props: {
             <Button
               label="Apply auto-settle defaults"
               tone="secondary"
-              disabled={disabledFor("sidebarAutoSettleOnMerge", "sidebarAutoSettleAfterDays")}
+              disabled={disabledFor("sidebarAutoSettleAfterDays")}
               onPress={() => writeToAll(autoSettlePatch)}
             />
           </View>

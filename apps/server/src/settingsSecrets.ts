@@ -2,29 +2,17 @@ import {
   AntigravitySettings,
   ClaudeSettings,
   CodexSettings,
-  EasDeviceHostConfig,
   type ProviderInstanceConfig,
   type ServerSettings,
   type SettingsSecretValue,
-  SimlockDeviceHostConfig,
   UsageLimitSourceConfig,
   VoiceCallSettings,
   isSecretReference,
   secretSettingsFields,
 } from "@t3tools/contracts";
 import { acpRegistryClient } from "@t3tools/provider-acp-registry/client";
-import { cursorClient } from "@t3tools/provider-cursor/client";
-import { grokClient } from "@t3tools/provider-grok/client";
-import { kiroClient } from "@t3tools/provider-kiro/client";
-import { museClient } from "@t3tools/provider-muse/client";
 import { openCodeClient } from "@t3tools/provider-opencode/client";
-import { piClient } from "@t3tools/provider-pi/client";
-import {
-  readSecretFieldValues,
-  SOURCE_CONTROL_HOST_SECRET_FIELDS,
-  sourceControlHostSecretName,
-  writeSecretFieldValues,
-} from "./sourceControl/sourceControlHostSecrets.ts";
+import { readSecretFieldValues, writeSecretFieldValues } from "./secrets/settingsSecretFields.ts";
 
 export const SECRET_REDACTED = "\u2022\u2022\u2022\u2022\u2022\u2022";
 
@@ -32,22 +20,12 @@ const providerSecretFields = new Map([
   ["codex", secretSettingsFields(CodexSettings)],
   ["claudeAgent", secretSettingsFields(ClaudeSettings)],
   ["antigravity", secretSettingsFields(AntigravitySettings)],
-  ...[
-    cursorClient,
-    grokClient,
-    kiroClient,
-    museClient,
-    openCodeClient,
-    piClient,
-    acpRegistryClient,
-  ].map(
+  ...[openCodeClient, acpRegistryClient].map(
     (definition) =>
       [definition.driverKind, secretSettingsFields(definition.settingsSchema)] as const,
   ),
 ]);
 const usageLimitSecretFields = secretSettingsFields(UsageLimitSourceConfig);
-const easDeviceHostSecretFields = secretSettingsFields(EasDeviceHostConfig);
-const simlockDeviceHostSecretFields = secretSettingsFields(SimlockDeviceHostConfig);
 const voiceCallSecretFields = secretSettingsFields(VoiceCallSettings);
 const encode = (value: string) => Buffer.from(value, "utf8").toString("base64url");
 
@@ -185,15 +163,6 @@ function mapSecretFieldGroups(
     }),
   );
 
-  const sourceControlHosts = Object.fromEntries(
-    Object.entries(settings.sourceControlHosts).map(([kind, fields]) => [
-      kind,
-      mapFields(fields, SOURCE_CONTROL_HOST_SECRET_FIELDS.get(kind) ?? [], (field, serverHost) =>
-        sourceControlHostSecretName({ kind, field, serverHost }),
-      ),
-    ]),
-  ) as ServerSettings["sourceControlHosts"];
-
   const usageLimitSources = Object.fromEntries(
     Object.entries(settings.usageLimitSources).map(([id, source]) => [
       id,
@@ -209,29 +178,6 @@ function mapSecretFieldGroups(
     ]),
   ) as ServerSettings["usageLimitSources"];
 
-  const easDeviceHosts = settings.easDeviceHosts.map(
-    (host) =>
-      mapFields(
-        host,
-        easDeviceHostSecretFields,
-        (field, serverHost) =>
-          `device-host-${encode(host.id)}-${encode(field)}` +
-          (serverHost === null ? "" : `-${encode(serverHost)}`),
-      ) as EasDeviceHostConfig,
-  );
-
-  // Its own prefix: an EAS and a Simlock host may share an id.
-  const simlockDeviceHosts = settings.simlockDeviceHosts.map(
-    (host) =>
-      mapFields(
-        host,
-        simlockDeviceHostSecretFields,
-        (field, serverHost) =>
-          `simlock-device-host-${encode(host.id)}-${encode(field)}` +
-          (serverHost === null ? "" : `-${encode(serverHost)}`),
-      ) as SimlockDeviceHostConfig,
-  );
-
   const voiceCalls = mapFields(
     settings.voiceCalls,
     voiceCallSecretFields,
@@ -242,10 +188,9 @@ function mapSecretFieldGroups(
   return {
     ...settings,
     providerInstances,
-    sourceControlHosts,
+    // Nothing reads host tokens anymore; dropping them keeps old ones out of settings.json and clients.
+    sourceControlHosts: {},
     usageLimitSources,
-    easDeviceHosts,
-    simlockDeviceHosts,
     voiceCalls,
   };
 }

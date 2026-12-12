@@ -31,7 +31,6 @@ import * as Layer from "effect/Layer";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import * as GitWorkflow from "../git/GitWorkflowService.ts";
 import { withWorkspaceLease } from "../workspace/workspaceLease.ts";
 import { ProviderWorkspaceMissingError } from "../provider/Errors.ts";
 import { resolveCodexRollbackTurnCount } from "./Adapters/CodexAdapterV2.ts";
@@ -55,7 +54,6 @@ const layerCheckpointRollbackService = CheckpointRollbackService.layer.pipe(
       NodeServices.layer,
       Layer.mock(ServerConfig.ServerConfig)({ worktreesDir: "/synthetic-worktrees" } as never),
       ServerSettings.layerTest(),
-      Layer.mock(GitWorkflow.GitWorkflowService)({}),
       Layer.mock(ProjectStore.ProjectStoreV2)({ get: () => Effect.succeed(unrelatedProject) }),
     ),
   ),
@@ -173,8 +171,8 @@ it.effect.each(["initial", "waiting"])(
 it.effect.each([
   { order: "cleanup-first", restoreFiles: true },
   { order: "rollback-first", restoreFiles: true },
-  { order: "cleanup-first", restoreFiles: false, unmanaged: true },
-])("locks rollback with %s", ({ order, restoreFiles, unmanaged = false }) =>
+  { order: "cleanup-first", restoreFiles: false },
+])("locks rollback with %s", ({ order, restoreFiles }) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -182,9 +180,7 @@ it.effect.each([
       yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-rollback-" }),
     );
     const worktreesDir = path.join(workspaceRoot, "worktrees");
-    const worktreePath = unmanaged
-      ? path.join(workspaceRoot, "elsewhere", "feature")
-      : path.join(worktreesDir, "repo", "feature");
+    const worktreePath = path.join(worktreesDir, "repo", "feature");
     yield* fileSystem.makeDirectory(worktreePath, { recursive: true });
     const threadId = ThreadId.make("rollback-worktree");
     const projectId = ProjectId.make("rollback-worktree-project");
@@ -231,24 +227,6 @@ it.effect.each([
               assert.equal(id, projectId);
               return Effect.succeedSome({ workspaceRoot } as never);
             },
-          }),
-          Layer.mock(GitWorkflow.GitWorkflowService)({
-            pruneWorktrees: (input) =>
-              Effect.sync(() => {
-                assert.deepEqual(input, { cwd: workspaceRoot });
-                calls.push("prune");
-              }),
-            createWorktree: (input) =>
-              Effect.gen(function* () {
-                assert.deepEqual(input, {
-                  cwd: workspaceRoot,
-                  refName: branch,
-                  path: worktreePath,
-                });
-                calls.push("create");
-                yield* fileSystem.makeDirectory(worktreePath).pipe(Effect.orDie);
-                return {} as never;
-              }),
           }),
           Layer.mock(CheckpointService.CheckpointServiceV2)({
             restore: () =>
@@ -325,7 +303,7 @@ it.effect.each([
       if (order === "rollback-first") assert.isFalse(cleanupEntered);
       yield* Deferred.succeed(release, undefined);
       if (cleanup !== undefined) yield* Fiber.join(cleanup);
-      if (unmanaged) {
+      if (order === "cleanup-first") {
         const error = yield* Fiber.join(rollback).pipe(Effect.flip);
         assert.equal(error._tag, "CheckpointRollbackExecutionError");
         assert.deepEqual(calls, ["cleanup"]);
@@ -336,12 +314,7 @@ it.effect.each([
       const rollbackCalls = restoreFiles
         ? ["session", "files", "projection"]
         : ["session", "projection"];
-      assert.deepEqual(
-        calls,
-        order === "cleanup-first"
-          ? ["cleanup", "prune", "create", ...rollbackCalls]
-          : [...rollbackCalls, "cleanup"],
-      );
+      assert.deepEqual(calls, [...rollbackCalls, "cleanup"]);
     }).pipe(Effect.provide(testLayer));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

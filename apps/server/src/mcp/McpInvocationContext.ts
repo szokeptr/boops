@@ -14,13 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { formatThreadLink, hostedThreadLink } from "@t3tools/shared/threadLinks";
 
-const ALL_MCP_CAPABILITIES = [
-  "preview",
-  "orchestration",
-  "worktree",
-  "device",
-  "pull-requests",
-] as const;
+const ALL_MCP_CAPABILITIES = ["preview", "orchestration", "worktree", "pull-requests"] as const;
 export type McpCapability = (typeof ALL_MCP_CAPABILITIES)[number];
 
 export interface McpThreadCaller {
@@ -156,16 +150,6 @@ export class McpInvocationContext extends Context.Service<
   McpInvocationScope
 >()("boops/mcp/McpInvocationContext") {}
 
-/**
- * `McpSchema.EnabledWhen` for tools a delegated child must not see or call.
- * EnabledWhen only receives the MCP client profile, so read the T3 caller from the request fiber.
- */
-export const hiddenFromSubagents = (): boolean => {
-  const fiber = Fiber.getCurrent();
-  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
-  return scope?.thread?.subagent !== true;
-};
-
 /** `McpSchema.EnabledWhen` for the user's own actions: outside MCP clients see them, agents in a thread do not. */
 export const hiddenFromThreads = (): boolean => {
   const fiber = Fiber.getCurrent();
@@ -214,14 +198,29 @@ export const requireMcpCapability = <const C extends McpCapability>(
     Effect.withSpan("mcp.requireCapability"),
   );
 
-export const requireThreadMcpCapability = <const C extends "preview" | "device">(
-  capability: C,
-): Effect.Effect<McpThreadInvocationScope, McpCapabilityError<C>, McpInvocationContext> =>
+export const requireThreadMcpCapability = (
+  capability: "preview",
+): Effect.Effect<
+  McpThreadInvocationScope,
+  PreviewAutomationUnavailableError,
+  McpInvocationContext
+> =>
   McpInvocationContext.pipe(
     Effect.filterOrFail(
       (invocation): invocation is McpThreadInvocationScope =>
         invocation.capabilities.has(capability) && invocation.thread !== undefined,
-      (invocation) => missingCapability(invocation, capability) as McpCapabilityError<C>,
+      (invocation) =>
+        new PreviewAutomationUnavailableError({
+          capability,
+          environmentId: invocation.environmentId,
+          ...(invocation.thread === undefined
+            ? {}
+            : {
+                threadId: invocation.thread.threadId,
+                providerSessionId: invocation.thread.providerSessionId,
+                providerInstanceId: invocation.thread.providerInstanceId,
+              }),
+        }),
     ),
     Effect.withSpan("mcp.requireCapability"),
   );

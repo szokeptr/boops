@@ -201,7 +201,7 @@ describe("getComposerProviderState", () => {
 
   it("defaults fastMode to false when the provider reports true but the user has not selected it", () => {
     const state = getComposerProviderState({
-      provider: ProviderDriverKind.make("cursor"),
+      provider: ProviderDriverKind.make("opencode"),
       model: MODEL,
       models: modelWith([booleanDescriptor("fastMode", true)]),
       modelOptions: undefined,
@@ -334,20 +334,20 @@ describe("getComposerReasoningStep", () => {
   });
 
   it("keeps a provider-default Fast mode off unless the user chose it", () => {
-    const cursor = {
-      provider: ProviderDriverKind.make("cursor"),
-      instanceId: ProviderInstanceId.make("cursor"),
+    const opencode = {
+      provider: ProviderDriverKind.make("opencode"),
+      instanceId: ProviderInstanceId.make("opencode"),
       models: modelWith([
         selectDescriptor("reasoning_effort", LEVELS),
         booleanDescriptor("fastMode", true),
       ]),
     };
 
-    expect(step({ ...cursor, modelOptions: undefined })?.modelOptions).toStrictEqual(
+    expect(step({ ...opencode, modelOptions: undefined })?.modelOptions).toStrictEqual(
       selections(["reasoning_effort", "high"], ["fastMode", false]),
     );
     expect(
-      step({ ...cursor, modelOptions: selections(["fastMode", true]) })?.modelOptions,
+      step({ ...opencode, modelOptions: selections(["fastMode", true]) })?.modelOptions,
     ).toStrictEqual(selections(["reasoning_effort", "high"], ["fastMode", true]));
   });
 

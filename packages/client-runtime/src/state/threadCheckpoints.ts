@@ -76,16 +76,3 @@ export function deriveThreadCheckpointSummaries(
     ];
   });
 }
-
-export function checkpointFileTotals(
-  checkpoint: Pick<ThreadCheckpointSummary, "files" | "filesTotal">,
-): OrchestrationV2CheckpointFileTotals {
-  if (checkpoint.filesTotal !== undefined) return checkpoint.filesTotal;
-  let additions = 0;
-  let deletions = 0;
-  for (const file of checkpoint.files) {
-    additions += file.additions;
-    deletions += file.deletions;
-  }
-  return { count: checkpoint.files.length, additions, deletions };
-}

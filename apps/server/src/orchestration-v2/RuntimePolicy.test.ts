@@ -64,10 +64,10 @@ function makeThread(input: {
   };
 }
 
-const grokInstanceId = ProviderInstanceId.make("grok");
+const acpInstanceId = ProviderInstanceId.make("acp");
 const antigravityInstanceId = ProviderInstanceId.make("antigravity");
 const supportedRuntimeModesByInstance = new Map<ProviderInstanceId, ReadonlyArray<RuntimeMode>>([
-  [grokInstanceId, ["approval-required", "auto", "full-access"]],
+  [acpInstanceId, ["approval-required", "auto", "full-access"]],
   [antigravityInstanceId, ["approval-required", "auto-accept-edits", "full-access"]],
 ]);
 const providerInstanceFor = (instanceId: ProviderInstanceId) =>
@@ -160,9 +160,9 @@ it.layer(layerTest)("RuntimePolicyV2", (it) => {
           })
           .pipe(Effect.map((resolved) => resolved.runtimeMode));
 
-      assert.equal(yield* modeFor(grokInstanceId, "auto-accept-edits"), "approval-required");
-      assert.equal(yield* modeFor(grokInstanceId, "auto"), "auto");
-      assert.equal(yield* modeFor(grokInstanceId, "full-access"), "full-access");
+      assert.equal(yield* modeFor(acpInstanceId, "auto-accept-edits"), "approval-required");
+      assert.equal(yield* modeFor(acpInstanceId, "auto"), "auto");
+      assert.equal(yield* modeFor(acpInstanceId, "full-access"), "full-access");
       assert.equal(yield* modeFor(providerInstanceId, "auto-accept-edits"), "auto-accept-edits");
     }),
   );

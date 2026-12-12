@@ -17,7 +17,7 @@ const TEMP_WORKTREE_BRANCH_PATTERN = new RegExp(
   `^(?:${WORKTREE_BRANCH_PREFIX}[-/]${TEMP_WORKTREE_HEX_TOKEN}|t3code(?:[-/]${TEMP_WORKTREE_HEX_TOKEN}|\\/${TEMP_WORKTREE_UUID_V4_TOKEN}))$`,
 );
 
-export function sanitizeBranchFragment(raw: string): string {
+function sanitizeBranchFragment(raw: string): string {
   const normalized = raw
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
@@ -92,14 +92,6 @@ export function resolveAutoFeatureBranchName(
   return resolved;
 }
 
-export function deriveLocalBranchNameFromRemoteRef(branchName: string): string {
-  const firstSeparatorIndex = branchName.indexOf("/");
-  if (firstSeparatorIndex <= 0 || firstSeparatorIndex === branchName.length - 1) {
-    return branchName;
-  }
-  return branchName.slice(firstSeparatorIndex + 1);
-}
-
 export function buildTemporaryWorktreeBranchName(
   randomHex: (byteLength: number) => string,
 ): string {
@@ -134,7 +126,7 @@ function lowerCaseRemote(value: string): string {
  * The host and repository path a remote names, lower case and without a port, or null for a
  * remote that names no host, such as a local path.
  */
-export function parseGitRemoteRepository(
+function parseGitRemoteRepository(
   value: string,
 ): { readonly host: string; readonly path: string } | null {
   const normalized = lowerCaseRemote(value);
@@ -160,14 +152,20 @@ export function parseGitRemoteRepository(
   return scpHost && scpPath ? { host: scpHost, path: scpPath } : null;
 }
 
-/**
- * `host/path` for a remote that names a host, otherwise the remote itself, lower case. A host that
- * spells repositories differently over SSH has its source control registry's
- * `repositoryKeyFromRemote` rewrite this, so persisted keys come from that, not from here.
- */
+/** `host/path` for a remote that names a host, otherwise the remote itself, lower case. */
 export function normalizeGitRemoteUrl(value: string): string {
   const repository = parseGitRemoteRepository(value);
   return repository === null ? lowerCaseRemote(value) : `${repository.host}/${repository.path}`;
+}
+
+/** The remote's repository path in its own spelling, such as `Owner/Repo`. */
+export function repositoryPathFromRemoteUrl(url: string | null): string | null {
+  const match =
+    /^(?:[^@/\s]+@[^:/\s]+:|[^@:/\\\s]{2,}:(?!:)|(?:ssh|https?|git):\/\/[^/]+\/)((?:[^/\s]+\/)+[^/\s]+?)(?:\.git)?\/?$/iu.exec(
+      url?.trim() ?? "",
+    );
+  const path = match?.[1]?.trim() ?? "";
+  return path.length > 0 ? path : null;
 }
 
 function* gitConfigLines(configText: string) {
@@ -265,6 +263,14 @@ export function parseOriginUrlFromGitConfig(configText: string): string | null {
   return originUrl ?? firstRemoteUrl;
 }
 
+function deriveLocalBranchNameFromRemoteRef(branchName: string): string {
+  const firstSeparatorIndex = branchName.indexOf("/");
+  if (firstSeparatorIndex <= 0 || firstSeparatorIndex === branchName.length - 1) {
+    return branchName;
+  }
+  return branchName.slice(firstSeparatorIndex + 1);
+}
+
 function deriveLocalBranchNameCandidatesFromRemoteRef(
   branchName: string,
   remoteName?: string,
@@ -286,9 +292,6 @@ function deriveLocalBranchNameCandidatesFromRemoteRef(
 }
 
 // Replace only Git-rejected whitespace; nonbreaking spaces are valid ref characters.
-export function sanitizeNewRefName(rawName: string): string {
-  return rawName.trim().replace(/[ \t\n\r\f\v]+/g, "-");
-}
 
 export function dedupeRemoteBranchesWithLocalMatches(
   refs: ReadonlyArray<VcsRef>,
@@ -349,9 +352,6 @@ function toRemoteStatusPart(status: VcsStatusResult): VcsStatusRemoteResult {
 function toLocalStatusPart(status: VcsStatusResult): VcsStatusLocalResult {
   return {
     isRepo: status.isRepo,
-    ...(status.sourceControlProvider
-      ? { sourceControlProvider: status.sourceControlProvider }
-      : {}),
     hasPrimaryRemote: status.hasPrimaryRemote,
     isDefaultRef: status.isDefaultRef,
     refName: status.refName,

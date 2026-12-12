@@ -35,8 +35,7 @@ matches, and approve. The CLI continues on its own, so you do not need to forwar
 an OAuth callback port.
 
 Boops Connect renews access credentials when needed without disconnecting a healthy
-connection. Pull request diffs and provider settings keep working after the
-previous credential expires. A failed renewal affects that request; it does not
+connection. Provider settings keep working after the previous credential expires. A failed renewal affects that request; it does not
 disconnect an otherwise healthy conversation.
 
 ### Scripts and agents
@@ -156,8 +155,7 @@ Preferences are saved separately in each client.
 
 The composer checks eligible machines when choosing a draft's environment, then keeps
 that choice stable. Choose **Auto balance** again to check current resources, or choose
-a specific machine to override it. Choosing a branch or worktree also keeps the draft
-on that machine. Existing threads stay where they started. If resource checks are
+a specific machine to override it. Existing threads stay where they started. If resource checks are
 unavailable or all eligible machines are full, choose a machine manually to continue.
 Mobile keeps its manual environment selection.
 
@@ -198,34 +196,6 @@ reachable or convert HTTP to HTTPS.
 For a plain HTTP LAN endpoint, use the direct pairing URL in a browser that can
 open it, or pair from the desktop app. On mobile, an IP address entered without a
 scheme uses HTTP, so include `https://` when your server uses HTTPS.
-
-## Desktop-managed SSH
-
-In the desktop app, open **Settings → Environments → Add environment**, choose
-**SSH**, and enter a host or SSH alias such as `user@example.com`. Boops starts
-or reuses a server there and opens the port forward for you. Projects, provider
-credentials, and agent work stay on the remote machine.
-
-The remote host must be Linux or an Apple Silicon Mac with `curl` or `wget`,
-`tar`, `sha256sum` or `shasum`, and [provider setup](./install.md#providers).
-The first launch downloads Boops' server to `~/.boops/runtime` on the host, so
-it takes longer than later ones.
-Provider CLIs must be on the `PATH` of a non-interactive login shell there;
-check with:
-
-```bash
-ssh user@example.com 'sh -lc "command -v claude codex"'
-```
-
-If SSH reconnecting fails after an app update, retry the launch once. Removing
-the connection stops a server that Boops launched; a server that was already
-running is left alone.
-
-Each desktop app keeps one session on the host for its SSH connection and reuses
-it when it reconnects. Revoke sessions you no longer use in **Settings →
-Sharing & access** on the host, or on a headless host with `boops auth session list` and
-`boops auth session revoke <id>`. A desktop that can still sign in over SSH pairs
-again on its next connect.
 
 For Antigravity's Google callback on a remote host, see
 [remote sign-in](./providers-antigravity.md#sign-in-from-a-remote-device).
@@ -391,11 +361,9 @@ Grouping checkouts does not combine their permissions. Shared project settings
 require `orchestration:operate` on every member environment; actions on one
 checkout use that checkout's permissions.
 
-`source-control:write` covers direct Git and pull request changes made from the
-client: pushing, switching or creating branches, cloning, and removing
-worktrees. It does not restrict what a task does. Starting a task in a new
-worktree still creates that branch and worktree with `orchestration:operate`,
-and the agent it runs can use Git however the environment allows.
+`source-control:write` covers Git changes made from the client, such as pulling or
+initializing a repository. It does not restrict what a task does: the agent can use Git
+however the environment allows.
 
 Settings changes, provider management, environment maintenance, access
 management, and Boops Connect management can each be granted separately. New

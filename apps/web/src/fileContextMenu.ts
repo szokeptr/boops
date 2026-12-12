@@ -5,16 +5,15 @@ import {
   type EnvironmentId,
 } from "@t3tools/contracts";
 
-import { resolveDiffPathForWorkspace } from "./diffFileActions";
 import {
   revealInFileExplorerLabelForKind,
   revealInFileExplorerLabelForOs,
 } from "~/components/preview/fileExplorerLabel";
-import { readLocalApi } from "./localApi";
 import { serverEnvironment } from "./state/server";
 import { shellEnvironment } from "./state/shell";
 import { useAtomCommand } from "./state/use-atom-command";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
+import { isAbsolutePath } from "@t3tools/shared/path";
 import { toastManager } from "./components/ui/toast";
 import { useAtomValue } from "@effect/atom-react";
 
@@ -27,25 +26,19 @@ export type FileContextMenuAction =
 
 export interface FileContextMenuTarget {
   readonly environmentId: EnvironmentId | null;
-  /** Repo- or workspace-relative file path, as shown in diffs. */
+  /** Workspace-relative file path. */
   readonly filePath: string;
   readonly workspaceRoot: string | undefined;
-  readonly repositoryRoot?: string | undefined;
 }
 
 export function resolveFileContextMenuAbsolutePath(target: FileContextMenuTarget): string | null {
-  const workspaceFilePath = resolveDiffPathForWorkspace({
-    filePath: target.filePath,
-    workspaceRoot: target.workspaceRoot,
-    repositoryRoot: target.repositoryRoot,
-  });
-  if (workspaceFilePath === null) return null;
-  if (target.workspaceRoot === undefined) {
-    return workspaceFilePath.startsWith("/") || /^[a-zA-Z]:/.test(workspaceFilePath)
-      ? workspaceFilePath
-      : null;
-  }
-  return resolvePathLinkTarget(workspaceFilePath, target.workspaceRoot);
+  if (target.workspaceRoot === undefined || isAbsolutePath(target.filePath)) return null;
+  const segments = target.filePath
+    .replaceAll("\\", "/")
+    .split("/")
+    .filter((segment) => segment.length > 0 && segment !== ".");
+  if (segments.length === 0 || segments.includes("..")) return null;
+  return resolvePathLinkTarget(segments.join("/"), target.workspaceRoot);
 }
 
 const EDITOR_LABEL_BY_ID = new Map(EDITORS.map((editor) => [editor.id, editor.label]));
@@ -136,21 +129,6 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
     });
   };
 
-  const show = async (
-    target: FileContextMenuTarget,
-    position?: { x: number; y: number },
-  ): Promise<void> => {
-    const api = readLocalApi();
-    const items = buildFileContextMenuItems({
-      hasAbsolutePath: resolveFileContextMenuAbsolutePath(target) !== null,
-      capabilities,
-    });
-    if (items.length === 0 || api === undefined) return;
-    const clicked = await api.contextMenu.show(items, position);
-    if (clicked === null) return;
-    await activate(clicked as FileContextMenuAction, target);
-  };
-
   return {
     buildItems: (target: FileContextMenuTarget) =>
       buildFileContextMenuItems({
@@ -159,13 +137,5 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
       }),
     capabilities,
     activate,
-    show,
-  };
-}
-
-export function useFileContextMenuHandler(environmentId: EnvironmentId | null) {
-  const contextMenu = useFileContextMenu(environmentId);
-  return (target: FileContextMenuTarget, event?: { clientX: number; clientY: number }) => {
-    void contextMenu.show(target, event ? { x: event.clientX, y: event.clientY } : undefined);
   };
 }

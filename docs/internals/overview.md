@@ -18,16 +18,11 @@ versioned clients and servers. Subscriptions send the state a client needs, so a
 thread does not pay for every thread's history. Authentication of a socket does not authorize every
 method on it. See [environment auth](./environment-auth.md).
 
-### Pull request linking compatibility
+### Retired pull request data
 
-Every protocol-2 environment advertises `threadPullRequests`. Once an environment's server config
-has loaded, clients use persisted `pullRequests[]`, multi-link commands, stack UI, and reverse thread
-lookup. Before that, they hide linking actions.
-
-Environments keep advertising `threadPullRequestLinking`, accepting legacy metadata commands, and
-emitting the derived `linkedPullRequest` field, because older clients still read them. That
-hostless field includes only links in the thread project's own repository. Retain the legacy wire
-fields, projection column, and replay support.
+Boops no longer links threads to pull requests, but old event logs and thread records still carry
+`thread.pull-request-*` events and `pullRequests`, `linkedPullRequest` and `branchPullRequest`
+fields. Keep their schemas so those records decode; projectors ignore the link events.
 
 Provider-specific behavior belongs behind an adapter. Orchestration works with normalized commands
 and events, so adding a provider should not require branches throughout the domain or clients.
@@ -122,9 +117,8 @@ rewriting an identical entry while the portal may be reading it. On Wayland, Ele
 shortcut-registration result only confirms submission; it does not confirm desktop consent or
 an active binding.
 
-Native modules never load in the Electron main process on the startup path, and the two the
-snapshot feature keeps are isolated: `@crowecawcaw/xa11y` runs only in forked Node-mode children
-(`SnapShotAccessibilityWorker`, `RegionSnapShotWorker`) and a worker thread, and `ffi-rs` loads
+Native modules never load in the Electron main process on the startup path:
+`@crowecawcaw/xa11y` runs only in the `WindowsForegroundFocusWorker` worker, and `ffi-rs` loads
 lazily inside `WindowsForeground.ts` for a handful of Win32 calls. macOS window lookup shells out
 to `osascript` instead of a native addon. A crash or stall in any of these must not take the app
 down, so new native capability goes in a child with a deadline, not an `import` in main.

@@ -65,7 +65,6 @@ export function createThreadFeedGrouping() {
     feed: ReadonlyArray<ThreadFeedRow>,
     options: {
       readonly workflowOpeningMessageId?: string;
-      readonly setupAnchorIndex?: number;
       /** A bot's DM also stacks the bot's run of replies. */
       readonly directMessage?: boolean;
     },
@@ -96,8 +95,8 @@ export function createThreadFeedGrouping() {
             ? ungrouped
             : resolveUserMessageGrouping(
                 message,
-                index - 1 === options.setupAnchorIndex ? undefined : groupingMessage(index - 1),
-                index === options.setupAnchorIndex ? undefined : groupingMessage(index + 1),
+                groupingMessage(index - 1),
+                groupingMessage(index + 1),
               );
       const previous = rows.get(entry);
       if (

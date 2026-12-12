@@ -13,13 +13,6 @@ export function toolGroupSummaryIconName(
   kind: Extract<TimelineRow, { kind: "work-toggle" }>["summaryKind"],
 ): WorkEntryIconName {
   switch (kind) {
-    case "pull-request":
-    case "link-pr":
-    case "unlink-pr":
-    case "list-prs":
-    case "watch-pr":
-    case "unwatch-pr":
-      return "pull-request";
     case "read":
       return "eye";
     case "edit":
@@ -30,8 +23,6 @@ export function toolGroupSummaryIconName(
       return "t3-code";
     case "browser":
       return "browser";
-    case "device":
-      return "device";
     case "search":
       return "globe";
     case "code-search":

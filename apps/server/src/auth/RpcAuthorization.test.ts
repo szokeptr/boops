@@ -1,6 +1,4 @@
 import {
-  AuthEnvironmentMaintainScope,
-  AuthDiagnosticsReadScope,
   AuthFilesystemReadScope,
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
@@ -11,7 +9,6 @@ import {
   ThreadId,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
-  AuthSourceControlWriteScope,
   AuthTerminalReadScope,
   AuthTerminalOperateScope,
   WS_METHODS,
@@ -20,14 +17,9 @@ import {
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Stream from "effect/Stream";
 import * as RpcTest from "effect/rpc/RpcTest";
 
-import {
-  RPC_REQUIRED_SCOPES,
-  requiredScopeForRpcMethod,
-  requiredScopeForDeviceList,
-} from "./RpcAuthorization.ts";
+import { RPC_REQUIRED_SCOPES, requiredScopeForRpcMethod } from "./RpcAuthorization.ts";
 import * as RpcAuthorization from "./RpcAuthorization.ts";
 
 describe("RPC authorization scopes", () => {
@@ -43,12 +35,6 @@ describe("RPC authorization scopes", () => {
     ]) {
       expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
     }
-  });
-
-  it("keeps triage, which seeds an agent that reads logs and the database, behind operate scope", () => {
-    expect(requiredScopeForRpcMethod(WS_METHODS.serverPrepareTriage)).toBe(
-      AuthOrchestrationOperateScope,
-    );
   });
 
   it("separates passive terminal observation from operations that can change a shell", () => {
@@ -75,62 +61,6 @@ describe("RPC authorization scopes", () => {
       );
     }
   });
-});
-
-it("requires operate permission for host retry while preserving read-only listing", () => {
-  expect(requiredScopeForDeviceList({})).toBe(AuthOrchestrationReadScope);
-  expect(requiredScopeForDeviceList({ retryHostId: "remote-host" })).toBe(
-    AuthOrchestrationOperateScope,
-  );
-});
-
-it("requires operate permission for tool updates even alongside a read-only check", () => {
-  expect(requiredScopeForDeviceList({ updateTool: "agent", inspectOnly: true })).toBe(
-    AuthOrchestrationOperateScope,
-  );
-  expect(requiredScopeForDeviceList({ updateTool: "hub" })).toBe(AuthOrchestrationOperateScope);
-});
-
-describe("RPC scope middleware", () => {
-  const tested = [WS_METHODS.serverProbe, WS_METHODS.serverRetryResourceTelemetry] as const;
-  const group = WsRpcGroup.omit(
-    ...[...WsRpcGroup.requests.keys()].filter(
-      (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, (typeof tested)[number]> =>
-        !(tested as ReadonlyArray<string>).includes(tag),
-    ),
-  );
-
-  it.effect.each([
-    { scopes: [AuthOrchestrationReadScope], missing: AuthEnvironmentMaintainScope },
-    {
-      scopes: [AuthOrchestrationReadScope, AuthEnvironmentMaintainScope],
-      missing: AuthDiagnosticsReadScope,
-    },
-  ])("rejects telemetry retry without $missing before its handler runs", ({ scopes, missing }) =>
-    Effect.gen(function* () {
-      const handled: Array<string> = [];
-      const client = yield* RpcTest.makeClient(group).pipe(
-        Effect.provide(
-          Layer.mergeAll(
-            group.toLayerHandler(WS_METHODS.serverProbe, () => Effect.succeed({})),
-            group.toLayerHandler(WS_METHODS.serverRetryResourceTelemetry, () =>
-              Effect.sync(() => handled.push("retry")).pipe(Effect.andThen(Effect.never)),
-            ),
-            RpcAuthorization.layer(scopes),
-          ),
-        ),
-      );
-
-      expect(yield* client[WS_METHODS.serverProbe]({})).toEqual({});
-      expect(
-        yield* client[WS_METHODS.serverRetryResourceTelemetry]({}).pipe(Effect.flip),
-      ).toMatchObject({
-        _tag: "EnvironmentAuthorizationError",
-        requiredPermission: missing,
-      });
-      expect(handled).toEqual([]);
-    }).pipe(Effect.scoped),
-  );
 });
 
 describe("settings mutation authorization", () => {
@@ -225,96 +155,6 @@ describe("settings mutation authorization", () => {
       ).toMatchObject({ requiredPermission: AuthProvidersManageScope });
       expect(handled).toBe(false);
     }).pipe(Effect.scoped),
-  );
-});
-
-it.effect("requires task permission before attaching a prepared worktree to a thread", () =>
-  Effect.gen(function* () {
-    const group = WsRpcGroup.omit(
-      ...[...WsRpcGroup.requests.keys()].filter(
-        (
-          tag,
-        ): tag is Exclude<
-          keyof typeof RPC_REQUIRED_SCOPES,
-          typeof WS_METHODS.gitPreparePullRequestThread
-        > => tag !== WS_METHODS.gitPreparePullRequestThread,
-      ),
-    );
-    let handled = false;
-    const client = yield* RpcTest.makeClient(group).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          group.toLayerHandler(WS_METHODS.gitPreparePullRequestThread, () =>
-            Effect.sync(() => {
-              handled = true;
-            }).pipe(Effect.andThen(Effect.never)),
-          ),
-          RpcAuthorization.layer([AuthSourceControlWriteScope]),
-        ),
-      ),
-    );
-    expect(
-      yield* client[WS_METHODS.gitPreparePullRequestThread]({
-        cwd: "/repo",
-        reference: "42",
-        mode: "worktree",
-        threadId: ThreadId.make("thread"),
-      }).pipe(Effect.flip),
-    ).toMatchObject({ requiredPermission: AuthOrchestrationOperateScope });
-    expect(handled).toBe(false);
-  }).pipe(Effect.scoped),
-);
-
-describe("thread context authorization", () => {
-  const group = WsRpcGroup.omit(
-    ...[...WsRpcGroup.requests.keys()].filter(
-      (
-        tag,
-      ): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, typeof WS_METHODS.gitRunStackedAction> =>
-        tag !== WS_METHODS.gitRunStackedAction,
-    ),
-  );
-
-  it.effect.each(["commit", "create_pr", "commit_push_pr"] as const)(
-    "%s needs thread read permission only when generating a PR from a thread",
-    (action) =>
-      Effect.gen(function* () {
-        const handled: string[] = [];
-        const handler = group.toLayerHandler(WS_METHODS.gitRunStackedAction, ({ actionId }) =>
-          Stream.fromEffect(Effect.sync(() => handled.push(actionId))).pipe(Stream.drain),
-        );
-        const client = yield* RpcTest.makeClient(group).pipe(
-          Effect.provide(
-            Layer.merge(handler, RpcAuthorization.layer([AuthSourceControlWriteScope])),
-          ),
-        );
-        const input = { actionId: "without-thread", cwd: "/repo", action };
-        const withThread = { ...input, actionId: "with-thread", threadId: ThreadId.make("thread") };
-        yield* Stream.runDrain(client[WS_METHODS.gitRunStackedAction](input));
-        if (action === "create_pr" || action === "commit_push_pr") {
-          expect(
-            yield* Stream.runDrain(client[WS_METHODS.gitRunStackedAction](withThread)).pipe(
-              Effect.flip,
-            ),
-          ).toMatchObject({ requiredPermission: AuthOrchestrationReadScope });
-          expect(handled).toEqual(["without-thread"]);
-        } else {
-          yield* Stream.runDrain(client[WS_METHODS.gitRunStackedAction](withThread));
-          expect(handled).toEqual(["without-thread", "with-thread"]);
-        }
-        const reader = yield* RpcTest.makeClient(group).pipe(
-          Effect.provide(
-            Layer.merge(
-              handler,
-              RpcAuthorization.layer([AuthSourceControlWriteScope, AuthOrchestrationReadScope]),
-            ),
-          ),
-        );
-        yield* Stream.runDrain(
-          reader[WS_METHODS.gitRunStackedAction]({ ...withThread, actionId: "allowed" }),
-        );
-        expect(handled.at(-1)).toBe("allowed");
-      }).pipe(Effect.scoped),
   );
 });
 

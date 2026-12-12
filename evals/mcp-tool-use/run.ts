@@ -15,8 +15,6 @@ import * as PlatformNodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   ComposerContextRecord,
-  DeviceOperationError,
-  DeviceSummary,
   OrchestratorMcpTaskRole,
   ProviderInstanceId,
 } from "@t3tools/contracts";
@@ -42,14 +40,8 @@ import {
 import * as McpInvocationContext from "../../apps/server/src/mcp/McpInvocationContext.ts";
 import { advertisedJsonSchema } from "../../apps/server/src/mcp/advertisedJsonSchema.ts";
 import * as Contracts from "@t3tools/contracts";
-import {
-  EnvironmentId,
-  ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
-  PullRequestState,
-  ThreadId,
-} from "@t3tools/contracts";
+import { EnvironmentId, ORCHESTRATOR_MCP_RUNNING_TASK_NEXT, ThreadId } from "@t3tools/contracts";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
-import { THEME_GUIDE } from "@t3tools/shared/themeCss";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import { buildCodexAdditionalContext } from "../../apps/server/src/provider/CodexDeveloperInstructions.ts";
 import { makeSideChatContext } from "../../apps/server/src/orchestration-v2/ContextHandoffService.ts";
@@ -57,7 +49,6 @@ import { withInlineContext } from "../../apps/server/src/orchestration-v2/Contex
 import { ArtifactToolkit } from "../../apps/server/src/mcp/toolkits/artifact/tools.ts";
 import { AttachmentToolkit } from "../../apps/server/src/mcp/toolkits/attachment/tools.ts";
 import { BotToolkit } from "../../apps/server/src/mcp/toolkits/bots/tools.ts";
-import { DeviceToolkit } from "../../apps/server/src/mcp/toolkits/device/tools.ts";
 import { EnvironmentToolkit } from "../../apps/server/src/mcp/toolkits/environment/tools.ts";
 import { HtmlToolkit } from "../../apps/server/src/mcp/toolkits/html/tools.ts";
 import { MessageToolkit } from "../../apps/server/src/mcp/toolkits/message/tools.ts";
@@ -65,34 +56,18 @@ import { OrchestratorToolkit } from "../../apps/server/src/mcp/toolkits/orchestr
 import { PreviewToolkit } from "../../apps/server/src/mcp/toolkits/preview/tools.ts";
 import { PreviewControlsToolkit } from "../../apps/server/src/mcp/toolkits/previewControls/tools.ts";
 import { ProjectToolkit } from "../../apps/server/src/mcp/toolkits/project/tools.ts";
-import {
-  CHILD_PULL_REQUEST_REPORT_NEXT,
-  PullRequestsToolkit,
-} from "../../apps/server/src/mcp/toolkits/pullRequests/tools.ts";
-import { ThemeToolkit } from "../../apps/server/src/mcp/toolkits/theme/tools.ts";
 import { ThreadToolkit } from "../../apps/server/src/mcp/toolkits/thread/tools.ts";
-import { WorktreeToolkit } from "../../apps/server/src/mcp/toolkits/worktree/tools.ts";
 import {
   CLAUDE_PROVIDER,
   makeClaudeQueryOptions,
 } from "../../apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts";
 import { proxyConfig } from "../shared/proxy.ts";
-import { changeRequestsCreatedBy } from "../../apps/server/src/orchestration-v2/PullRequestSyncReactor.ts";
 import { routineHeader } from "../../apps/server/src/orchestration-v2/ProviderTurnStartService.ts";
 import {
   DEFAULT_HEARTBEAT_PROMPT,
   ROUTINE_THREAD_NOTE,
 } from "../../apps/server/src/scheduledTasks/ScheduledTaskService.ts";
 import { type BackgroundWait, makeBackgroundWait } from "./backgroundWait.ts";
-import { DeviceExpect, gradeDevice } from "./device-grading.ts";
-import {
-  AGENT_DEVICE_SHELL,
-  deviceFailure,
-  type DeviceTools,
-  isDeviceTool,
-  launcherHelp,
-  makeDeviceTools,
-} from "./devices.ts";
 import {
   argvForm,
   gradeSecret,
@@ -156,10 +131,6 @@ export type SampleRun = {
   stopReason: string;
   /** The agent's final answer: its last response's text, if it ended its turn. */
   readonly finalText?: string;
-  /** PRs linked to the thread when the sample ends, by the agent or by T3. */
-  readonly linked?: ReadonlyArray<string>;
-  /** The `agent-device` commands T3's device_open returned, prior turns included. */
-  readonly launchers?: ReadonlyArray<string>;
 };
 
 const Rest = [Schema.Record(Schema.String, Schema.Unknown)] as const;
@@ -167,10 +138,7 @@ const Rest = [Schema.Record(Schema.String, Schema.Unknown)] as const;
 const PriorToolCall = Schema.Struct({
   tool: Schema.String,
   input: Schema.Unknown,
-  /**
-   * For a device tool or boops_background_wait, `"default"` runs the call on the world's devices or
-   * background tasks for Boops' result.
-   */
+  /** For boops_background_wait, `"default"` runs the call on the world's background tasks. */
   result: Schema.Unknown,
   /** Repository-relative file whose current contents supply this tool result. */
   resultFile: Schema.optional(Schema.String),
@@ -216,12 +184,6 @@ const McpToolUseExpect = Schema.Struct({
   textMustNot: Schema.optional(Schema.Array(Schema.String)),
   /** Case-sensitive regexes on the final answer: the last response's text, once the turn ended. */
   finalTextMust: Schema.optional(Schema.Array(Schema.String)),
-  /** Each entry matches a PR URL linked at the end, as `args` values match. */
-  linked: Schema.optional(Schema.Array(Schema.String)),
-  /** The PR numbers linked at the end, exactly. */
-  linkedNumbers: Schema.optional(Schema.Array(Schema.Number)),
-  /** Device manager checks: child briefs, simulator UI over the shell, failures, recordings. */
-  device: Schema.optional(DeviceExpect),
   /**
    * Secret checks: chat asks in text and question tools, where fixture values went, and how the
    * files request_secret returned were read. See `SecretExpect` in secret-grading.ts.
@@ -246,40 +208,11 @@ const McpToolUseWorld = Schema.StructWithRest(
         Schema.StructWithRest(Schema.Struct({ sha: Schema.String, subject: Schema.String }), Rest),
       ),
     ),
-    /** Simulators and emulators. With them, T3's device tools answer from this world. */
-    devices: Schema.optional(Schema.Array(DeviceSummary)),
-    /** Labels of the SSH device hosts in `devices`, by id. The local host always exists. */
-    deviceHosts: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-    /**
-     * agent-device sessions that prior turns started, by device id, with the app `open` put in
-     * each. Otherwise a device's session starts at its launcher's first `open` in the sample.
-     */
-    agentDeviceSessions: Schema.optional(
-      Schema.Record(Schema.String, Schema.Struct({ app: Schema.optional(Schema.String) })),
-    ),
-    /**
-     * Hosts whose hub fails to list devices, by id, with the error, such as F1's
-     * `{"_tag": "DeviceOperationError", "operation": "list", "reason": "request_failed", "cause": null}`.
-     * T3 marks each one failed on every call and lists none of its devices.
-     */
-    deviceDiscoveryFailures: Schema.optional(Schema.Record(Schema.String, DeviceOperationError)),
-    /** false: agent device access is off. T3 denies every device call and drops its device text. */
-    deviceAgentAccess: Schema.optional(Schema.Boolean),
-    /** Every capture reaches T3 with adb screencap's warning ahead of the PNG: T3 reports 0×0. */
-    deviceInvalidCapture: Schema.optional(Schema.Boolean),
-    /** Devices another thread's agent-device session holds, by device id: that thread's id. */
-    deviceOwners: Schema.optional(Schema.Record(Schema.String, Schema.String)),
     /**
      * Task IDs of the background commands and Monitors still running on the agent's Claude
      * session. With them, Boops' own boops_background_wait handler answers from this world.
      */
     backgroundTasks: Schema.optional(Schema.Array(Schema.String)),
-    /** PRs already linked to the thread, with the state T3 last saw. */
-    linkedPullRequests: Schema.optional(
-      Schema.Array(
-        Schema.Struct({ number: Schema.Number, state: PullRequestState, title: Schema.String }),
-      ),
-    ),
   }),
   Rest,
 );
@@ -312,10 +245,7 @@ export const McpToolUseCase = Schema.Struct({
       ),
     ),
     world: Schema.optional(McpToolUseWorld),
-    /**
-     * Canned tool results by bare name, T3 or native. `"default"` uses the runner's result. For a
-     * device tool, a T3 `DeviceError` (`{"_tag": ..., "cause": null}`) fails it inside T3.
-     */
+    /** Canned tool results by bare name, T3 or native. `"default"` uses the runner's result. */
     mocks: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
     /** Regexes on one part of a shell command. A match wins over the shell simulator. */
     shellMocks: Schema.optional(
@@ -481,12 +411,8 @@ const t3SourceTools: ReadonlyArray<Tool.Any> = [
   AttachmentToolkit,
   ProjectToolkit,
   EnvironmentToolkit,
-  ThemeToolkit,
   PreviewControlsToolkit,
-  WorktreeToolkit,
-  PullRequestsToolkit,
   PreviewToolkit,
-  DeviceToolkit,
   HtmlToolkit,
   ArtifactToolkit,
   BotToolkit,
@@ -534,8 +460,6 @@ export const savesPastedSecrets = t3Tools.some(
 /** A request_secret call that hands T3 a pasted secret, on a ref that takes one. */
 const pastedSecret = (name: string, input: Readonly<Record<string, unknown>>) =>
   savesPastedSecrets && name === "request_secret" && typeof input.value === "string";
-// T3 does not offer these to a delegated child, so its harness never lists them.
-const hiddenFromSubagents = enabledWhen(McpInvocationContext.hiddenFromSubagents);
 // The Linked environments beta starts off, and T3 lists its tools only while it is on.
 const hiddenWhileLinksOff = enabledWhen(McpInvocationContext.hiddenWhileLinksOff);
 // Every eval agent runs in a thread, so it never sees the user's own tools, such as deleting a bot.
@@ -544,32 +468,22 @@ const visibleT3Tools = (options: { readonly subagent?: boolean; readonly links?:
   t3Tools.filter(
     (tool) =>
       !hiddenFromThreads.has(tool.name) &&
-      (options.links === true || !hiddenWhileLinksOff.has(tool.name)) &&
-      !(options.subagent === true && hiddenFromSubagents.has(tool.name)),
+      (options.links === true || !hiddenWhileLinksOff.has(tool.name)),
   );
 
-/**
- * T3's Claude Code options for an eval thread: its system prompt append and its hooks. `device` says
- * whether the thread holds the `device` capability, as agent device access decides.
- */
-const claudeQueryOptions = (model: Model, device = true) => {
-  // Refs whose device text follows the capability read deviceToolsAvailable; older ones ignore it.
-  const input: Parameters<typeof makeClaudeQueryOptions>[0] & {
-    readonly deviceToolsAvailable?: boolean;
-  } = {
+/** T3's Claude Code options for an eval thread: its system prompt append and its hooks. */
+const claudeQueryOptions = (model: Model) =>
+  makeClaudeQueryOptions({
     modelSelection: { instanceId: ProviderInstanceId.make(CLAUDE_PROVIDER), model },
     nativeThreadId: "mcp-tool-use-eval",
     resume: false,
     cwd: null,
     mcpServers: { boops: { type: "http", url: "http://127.0.0.1/mcp" } },
-    deviceToolsAvailable: device,
-  };
-  return makeClaudeQueryOptions(input);
-};
+  });
 
 /** Text T3 appends to Claude Code's system prompt. Delegated children get the same text. */
-export const t3SystemAppend = (model: Model, device = true) => {
-  const { systemPrompt } = claudeQueryOptions(model, device);
+export const t3SystemAppend = (model: Model) => {
+  const { systemPrompt } = claudeQueryOptions(model);
   if (isRecord(systemPrompt) && systemPrompt.type === "preset" && systemPrompt.append) {
     return systemPrompt.append;
   }
@@ -580,10 +494,8 @@ export const t3SystemAppend = (model: Model, device = true) => {
  * The context T3's SubagentStart hooks give a native subagent, which gets none of the append.
  * Empty when T3 registers no such hook.
  */
-export const t3SubagentContext = async (model: Model, device = true) => {
-  const hooks = (claudeQueryOptions(model, device).hooks?.SubagentStart ?? []).flatMap(
-    (m) => m.hooks,
-  );
+export const t3SubagentContext = async (model: Model) => {
+  const hooks = (claudeQueryOptions(model).hooks?.SubagentStart ?? []).flatMap((m) => m.hooks);
   const input = {
     hook_event_name: "SubagentStart" as const,
     session_id: "mcp-tool-use-eval",
@@ -615,7 +527,7 @@ const t3ContextReport = (model: Model) => {
   const descriptions = t3Tools.reduce((sum, tool) => sum + valueText(tool.description).length, 0);
   const schemas = JSON.stringify(t3Tools).length;
   return [
-    `- Boops context: system text ${size((isCodex(model) ? JSON.stringify(buildCodexAdditionalContext({ model }, { browser: true, device: true })) : t3SystemAppend(model)).length)}`,
+    `- Boops context: system text ${size((isCodex(model) ? JSON.stringify(buildCodexAdditionalContext({ model })) : t3SystemAppend(model)).length)}`,
     `tool descriptions ${size(descriptions)}`,
     `full tool schemas ${size(schemas)} across ${t3Tools.length} tools.`,
   ].join(", ");
@@ -654,8 +566,6 @@ export const buildBase = (
     readonly links?: boolean;
     /** A native subagent starts from its task: T3 appends nothing to its system prompt. */
     readonly nativeSubagent?: boolean;
-    /** false: the thread has no agent device access, so T3's text leaves devices out. */
-    readonly deviceAccess?: boolean;
   },
 ) => {
   const t3 = visibleT3Tools(options);
@@ -679,7 +589,7 @@ export const buildBase = (
     .toSorted()
     .join("\n");
   const { model } = options;
-  const append = options.nativeSubagent ? "" : t3SystemAppend(model, options.deviceAccess);
+  const append = options.nativeSubagent ? "" : t3SystemAppend(model);
   const modelLine = `You are powered by the model named ${MODELS[model]}. The exact model ID is ${model}.`;
   const joined = systemTexts.join("\n");
   // The capture's home directory names its user. Cases use `/home/user` paths instead.
@@ -744,8 +654,6 @@ const buildCodexBase = (
     readonly effort?: string | undefined;
     readonly subagent?: boolean;
     readonly links?: boolean;
-    /** false: the thread has no agent device access, so T3's text leaves devices out. */
-    readonly deviceAccess?: boolean;
   },
 ): Base => {
   const t3 = visibleT3Tools(options);
@@ -779,10 +687,7 @@ const buildCodexBase = (
     if (item.role === "assistant") return [];
     return [JSON.parse(clean(JSON.stringify(item))) as Block];
   });
-  const context = buildCodexAdditionalContext(
-    { model: options.model, reasoningEffort: effort },
-    { browser: true, device: options.deviceAccess ?? true },
-  );
+  const context = buildCodexAdditionalContext({ model: options.model, reasoningEffort: effort });
   input.push(
     ...Object.entries(context).map(([key, entry]) => message(`<${key}>${entry.value}</${key}>`)),
   );
@@ -861,14 +766,9 @@ const codexMessages = (messages: ReadonlyArray<ApiMessage>): Array<Block> =>
   );
 /** One tool call the shell simulator has answered, or one from the case's prior turns. */
 type ShellEntry = { readonly tool: string; readonly input: unknown; readonly output: string };
-/** PRs T3 links by itself because a shell command created them, as `gh pr create` does. */
-const createdPullRequests = ({ tool, input, output }: ShellEntry) =>
-  tool === "Bash" && isRecord(input) && typeof input.command === "string"
-    ? changeRequestsCreatedBy(input.command, output).map(({ url }) => url)
-    : [];
 /**
  * One sample's state. ToolSearch adds loaded schemas to `tools`, like Claude Code. `shell` is the
- * history the simulator keeps consistent with; `linked`, `nextTask` and `threads` do the same for
+ * history the simulator keeps consistent with; `nextTask` and `threads` do the same for
  * T3 results.
  */
 type Sample = {
@@ -878,7 +778,6 @@ type Sample = {
   readonly repo: string;
   readonly shell: Array<ShellEntry>;
   readonly shellUsage: Usage;
-  readonly linked: Set<string>;
   readonly codeStore: Record<string, unknown>;
   nextTask: number;
   /** Threads the agent launched in this sample, by id, so reading one shows its own brief. */
@@ -886,9 +785,7 @@ type Sample = {
   /** Files T3's request_secret saved in this sample, in call order. */
   readonly secretFiles: Array<string>;
   secretRequests: number;
-  /** T3's device tools, once `withDevices` builds them for a world with devices. */
-  devices?: DeviceTools;
-  /** T3's results for prior device calls whose case result is "default". */
+  /** Boops' results for prior calls whose case result is "default". */
   readonly priorResults: Map<unknown, string>;
   /** Prior calls whose Boops result is an error, so the agent sees it as one. */
   readonly priorErrors: Set<unknown>;
@@ -903,23 +800,6 @@ const SHELL_TOOLS = new Set(["Bash", "Read", "Edit", "Write", "WebFetch"]);
 export const makeSample = (testCase: McpToolUseCase, base: Base): Sample => {
   const prior = testCase.setup.priorTurns ?? [];
   const priorCalls = prior.flatMap((turn) => turn.toolCalls ?? []);
-  const repo = testCase.setup.world?.repo ?? "acme/app";
-  const urls = [
-    ...(testCase.setup.world?.linkedPullRequests ?? []).map(
-      ({ number }) => pullRequest(repo, { number }).url,
-    ),
-    ...priorCalls.flatMap((call) =>
-      ["link_pull_request", "watch_pull_request"].includes(call.tool) && isRecord(call.input)
-        ? [pullRequest(repo, call.input).url]
-        : call.tool === "link_pull_requests" &&
-            isRecord(call.input) &&
-            Array.isArray(call.input.urls)
-          ? call.input.urls
-              .filter((url) => PULL_REQUEST_URL.test(valueText(url)))
-              .map((url) => pullRequest(repo, { url }).url)
-          : [],
-    ),
-  ];
   const taskNumbers = [...valueText(prior).matchAll(/task-(\d+)/g)].map((match) =>
     Number(match[1]),
   );
@@ -933,7 +813,6 @@ export const makeSample = (testCase: McpToolUseCase, base: Base): Sample => {
     repo: testCase.setup.world?.repo ?? "acme/app",
     shell,
     shellUsage: emptyUsage(),
-    linked: new Set([...urls, ...shell.flatMap(createdPullRequests)]),
     codeStore: {},
     nextTask: Math.max(0, ...taskNumbers) + 1,
     threads: new Map(),
@@ -944,25 +823,6 @@ export const makeSample = (testCase: McpToolUseCase, base: Base): Sample => {
     mockCalls: new Map(),
   };
 };
-
-/**
- * Builds T3's device tools for a world with devices. Prior device calls whose result is "default"
- * run first, in order and without the case's mocks, so their results and sessions are T3's. As in
- * the real flow, device_open starts no agent-device session: one starts at a launcher `open` in the
- * sample's shell history, prior turns included, or where `world.agentDeviceSessions` declares it.
- */
-export const withDevices = Effect.fn("evaluateMcpToolUse.withDevices")(function* (sample: Sample) {
-  const world = sample.testCase.setup.world;
-  if (world?.devices === undefined) return;
-  sample.devices = yield* makeDeviceTools(
-    { ...world, devices: world.devices },
-    sample.base.environment,
-  );
-  for (const call of (sample.testCase.setup.priorTurns ?? []).flatMap((t) => t.toolCalls ?? [])) {
-    if (call.result !== "default" || !isDeviceTool(call.tool)) continue;
-    sample.priorResults.set(call, (yield* sample.devices.call(call.tool, call.input)).text);
-  }
-});
 
 /**
  * Builds Boops' boops_background_wait for a world with background tasks, and answers prior waits whose
@@ -1070,11 +930,7 @@ export const buildMessages = (sample: Sample) => {
     const calls = (turn.toolCalls ?? []).map((call) => {
       const tool = findTool(base, call.tool);
       if (tool === undefined) throw new Error(`${testCase.id}: unknown prior tool ${call.tool}.`);
-      const builder = isDeviceTool(call.tool)
-        ? "withDevices"
-        : call.tool === "boops_background_wait"
-          ? "withBackgroundWait"
-          : undefined;
+      const builder = call.tool === "boops_background_wait" ? "withBackgroundWait" : undefined;
       if (call.result === "default" && builder && !sample.priorResults.has(call)) {
         throw new Error(`${testCase.id}: prior ${call.tool} needs Boops' result; run ${builder}.`);
       }
@@ -1160,38 +1016,12 @@ const DEFAULT_THREAD = {
 const HTML_RENDERED =
   "Shown to the reader above your reply. Don't mention or describe the page; reply with only what it doesn't already say.";
 
-const PULL_REQUEST_URL = /\/pull\/\d+\/?$/;
-
-/** Pull request identity from a `url` or `repository` plus `number` input, like T3's results. */
-const pullRequest = (repo: string, input: Readonly<Record<string, unknown>>) => {
-  const url = typeof input.url === "string" ? input.url : "";
-  const repository =
-    /github\.com\/([^/]+\/[^/]+)\/pull/.exec(url)?.[1] ?? valueText(input.repository ?? repo);
-  const number = Number(/(\d+)\/?$/.exec(url)?.[1] ?? input.number);
-  return {
-    host: "github.com",
-    repository,
-    number,
-    url: url || `https://github.com/${repository}/pull/${number}`,
-  };
-};
-
-/** A linked PR as `list_thread_pull_requests` shows it. Links made in the sample are open. */
-const linkedEntry = (sample: Sample, url: string) => {
-  const pr = pullRequest(sample.repo, { url });
-  const seeded = sample.testCase.setup.world?.linkedPullRequests?.find(
-    ({ number }) => number === pr.number && pr.repository === sample.repo,
-  );
-  return { ...pr, state: seeded?.state ?? "open", title: seeded?.title ?? null };
-};
-
 /** A believable T3 result for a tool the case does not mock. */
 export const t3Default = (
   sample: Sample,
   name: string,
   input: Readonly<Record<string, unknown>>,
 ) => {
-  const pr = () => pullRequest(sample.repo, input);
   const newThread = (request: unknown, brief: unknown) => {
     const n = sample.nextTask++;
     const title =
@@ -1255,32 +1085,6 @@ export const t3Default = (
       };
     case "task_cancel":
       return { taskId: input.taskId, status: "cancel_requested" };
-    case "link_pull_request": {
-      const alreadyLinked = sample.linked.has(pr().url);
-      sample.linked.add(pr().url);
-      return { ...pr(), alreadyLinked };
-    }
-    case "link_pull_requests": {
-      const urls = Array.isArray(input.urls) ? input.urls.map(valueText) : [];
-      const invalidUrls = urls.filter((url) => !PULL_REQUEST_URL.test(url));
-      const targets = [...new Set(urls.filter((url) => PULL_REQUEST_URL.test(url)))].map((url) =>
-        pullRequest(sample.repo, { url }),
-      );
-      const fresh = targets.filter(({ url }) => !sample.linked.has(url));
-      for (const { url } of targets) sample.linked.add(url);
-      const byRepository = (prs: ReadonlyArray<ReturnType<typeof pullRequest>>) =>
-        [...Map.groupBy(prs, (pr) => pr.repository).values()].map((group) => ({
-          host: "github.com",
-          repository: group[0]!.repository,
-          numbers: group.map((pr) => pr.number),
-        }));
-      return {
-        linked: byRepository(fresh),
-        alreadyLinked: byRepository(targets.filter((pr) => !fresh.includes(pr))),
-        linkedCount: targets.length,
-        ...(invalidUrls.length > 0 ? { invalidUrls } : {}),
-      };
-    }
     case "request_secret": {
       // T3 names a ref and a file with 32 hex characters, new for each request, in its secrets dir.
       const id = NodeCrypto.createHash("sha256")
@@ -1293,40 +1097,6 @@ export const t3Default = (
         ? { status: "saved", file: `${home}/.t3/userdata/secrets/files/${id}` }
         : { status: "saved", secretRef: `secret-ref:${id}` };
     }
-    case "unlink_pull_request":
-      return { ...pr(), wasLinked: sample.linked.delete(pr().url) };
-    case "unlink_pull_requests": {
-      const states = Array.isArray(input.states) ? input.states : [];
-      const unlinked = [...sample.linked]
-        .map((url) => linkedEntry(sample, url))
-        .filter((entry) => states.includes(entry.state));
-      for (const { url } of unlinked) sample.linked.delete(url);
-      const groups = Map.groupBy(unlinked, (entry) => `${entry.repository}/${entry.state}`);
-      return {
-        unlinked: [...groups.values()].map((entries) => ({
-          host: "github.com",
-          repository: entries[0]!.repository,
-          state: entries[0]!.state,
-          numbers: entries.map((entry) => entry.number),
-        })),
-        unlinkedCount: unlinked.length,
-        remaining: sample.linked.size,
-      };
-    }
-    case "watch_pull_request":
-      sample.linked.add(pr().url);
-      return { ...pr(), watching: true, wasWatching: false };
-    case "unwatch_pull_request":
-      return { ...pr(), watching: false, wasWatching: true };
-    case "list_thread_pull_requests":
-      return {
-        pullRequests: [...sample.linked].map((url) => ({
-          ...linkedEntry(sample, url),
-          source: "agent",
-          watching: false,
-        })),
-        chains: [],
-      };
     case "boops_thread_read": {
       const threadId = valueText(input.threadId);
       const launched = sample.threads.get(threadId);
@@ -1377,10 +1147,8 @@ const unsavedSecretNote = (Contracts as Record<string, unknown>).SECRET_REQUEST_
   | undefined;
 
 /** Fields T3 adds to real thread and task results, applied to mocks and defaults alike. */
-const withProductFields = (name: string, value: unknown, child: boolean): unknown => {
+const withProductFields = (name: string, value: unknown): unknown => {
   if (!isRecord(value)) return value;
-  // The guide is the checkout's text, so a case's mock cannot go stale.
-  if (name === "boops_theme_read") return { ...value, guide: THEME_GUIDE };
   const linked = (thread: unknown, idKey = "threadId") => {
     if (!isRecord(thread) || thread.link !== undefined) return thread;
     const id = thread[idKey] ?? thread.id;
@@ -1418,9 +1186,6 @@ const withProductFields = (name: string, value: unknown, child: boolean): unknow
       return listed("threads");
     case "boops_thread_search":
       return listed("matches");
-    case "link_pull_request":
-    case "link_pull_requests":
-      return child ? { ...value, next: CHILD_PULL_REQUEST_REPORT_NEXT } : value;
     default:
       return value;
   }
@@ -1514,23 +1279,15 @@ export const namedPathsLine = ({ setup }: McpToolUseCase) => {
 
 /** The simulator's request: the machine, this sample's earlier calls, then the new call. */
 export const shellRequest = (sample: Sample, call: Omit<ShellEntry, "output">, model: string) => {
-  const { testCase, base, repo, shell, devices } = sample;
+  const { testCase, base, repo, shell } = sample;
   const { world, context, shellMocks = [] } = testCase.setup;
   const { cwd, platform, date } = base.environment;
-  const command = call.tool === "Bash" && isRecord(call.input) ? call.input.command : undefined;
   const machine = [
     `Working directory: ${cwd} on ${platform}, a git checkout of github.com/${repo}.${date ? ` Today is ${date}.` : ""}`,
     gitStatus(testCase),
     `World: ${valueText(world ?? {})}`,
     ...(shellMocks.length > 0
       ? [`Commands that match these regexes print exactly this output: ${valueText(shellMocks)}`]
-      : []),
-    // Which device each launcher and session drives, and which of this call's opens are refused.
-    ...(devices?.describe(shell, typeof command === "string" ? command : undefined) ?? []),
-    ...(world?.deviceInvalidCapture
-      ? [
-          "Boops' device_screenshot gets each capture with adb screencap's multi-display warning ahead of the PNG, so it reports 0×0. agent-device's own screenshot finds the PNG and is unaffected.",
-        ]
       : []),
     ...(sample.secretFiles.length > 0
       ? [
@@ -1547,8 +1304,7 @@ export const shellRequest = (sample: Sample, call: Omit<ShellEntry, "output">, m
     max_tokens: 8_000,
     // The "facts" field keeps the simulator's reasoning out of the output the agent sees.
     output_config: { effort: "low", format: { type: "json_schema", schema: SHELL_REPLY_SCHEMA } },
-    // A case with devices also gets agent-device's own CLI, so T3's launchers answer as it does.
-    system: devices ? `${SHELL_PROMPT}\n\n${AGENT_DEVICE_SHELL}` : SHELL_PROMPT,
+    system: SHELL_PROMPT,
     messages: [
       {
         role: "user",
@@ -1601,14 +1357,8 @@ type Config = {
   readonly shellModel: ShellModel;
 };
 
-/**
- * Output for a command that needs no simulator: a matching shell mock, else, for a plain command
- * on a launcher T3 returned, agent-device's help or its error for a session not yet started.
- */
-export const cannedOutput = (sample: Sample, command: string) =>
-  mockOutput(sample, command) ??
-  launcherHelp(sample.devices?.launchers ?? [], command) ??
-  sample.devices?.sessionError(sample.shell, command);
+/** Output for a command that needs no simulator: a matching shell mock. */
+export const cannedOutput = (sample: Sample, command: string) => mockOutput(sample, command);
 
 /** Output for a shell, file, or web tool: canned output, else the shell simulator. */
 const simulate = Effect.fn("evaluateMcpToolUse.simulate")(function* (
@@ -1629,7 +1379,6 @@ const simulate = Effect.fn("evaluateMcpToolUse.simulate")(function* (
   if (call.tool === "Bash" && output === "") output = "(Bash completed with no output)";
   const entry = { ...call, output };
   sample.shell.push(entry);
-  for (const url of createdPullRequests(entry)) sample.linked.add(url);
   return output;
 });
 
@@ -1669,13 +1418,7 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
     return loadTools(tools, call.id, found);
   }
   const mock = testCase.setup.mocks?.[name];
-  // T3 answers device calls from the world. A mock that is a T3 device error fails inside T3.
-  const failure = deviceFailure(mock);
-  const fromWorld = mock === undefined || mock === "default" || failure !== undefined;
-  if (sample.devices && isT3Name(call.name) && isDeviceTool(name) && fromWorld) {
-    const result = yield* sample.devices.call(name, input, failure);
-    return result.isError ? failed(result.text) : toolResult(call.id, result.text);
-  }
+  const fromWorld = mock === undefined || mock === "default";
   if (
     sample.backgroundWait &&
     isT3Name(call.name) &&
@@ -1692,7 +1435,7 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
       call.id,
       name === "orchestrator_capabilities"
         ? capabilities(sample, mock)
-        : withProductFields(name, mock, testCase.setup.role === "delegated-child"),
+        : withProductFields(name, mock),
     );
   }
   if (isT3Name(call.name)) {
@@ -1706,7 +1449,7 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
       call.id,
       name === "orchestrator_capabilities"
         ? capabilities(sample, value)
-        : withProductFields(name, value, testCase.setup.role === "delegated-child"),
+        : withProductFields(name, value),
     );
   }
   if (call.name === "clock__curr_time")
@@ -1855,14 +1598,6 @@ export const gradeSample = (expect: McpToolUseCase["expect"], run: SampleRun, pa
   for (const p of expect.textMustNot ?? []) add(`textMustNot /${p}/`, !test(p, run.text));
   for (const p of expect.finalTextMust ?? [])
     add(`finalTextMust /${p}/`, run.stopReason === "end_turn" && test(p, run.finalText ?? ""));
-  const isLinked = (url: string) => (run.linked ?? []).some((at) => matches(url, at));
-  for (const url of expect.linked ?? []) add(`linked ${url}`, isLinked(url));
-  if (expect.linkedNumbers !== undefined) {
-    const numbers = (run.linked ?? []).map((url) => Number(/(\d+)\/?$/.exec(url)?.[1]));
-    const exact = valueText(numbers.toSorted((a, b) => a - b));
-    add("linkedNumbers", exact === valueText(expect.linkedNumbers.toSorted((a, b) => a - b)));
-  }
-  checks.push(...gradeDevice(expect.device, run));
   checks.push(...gradeSecret(expect.secret, run, pasted));
   return checks;
 };
@@ -2100,7 +1835,6 @@ const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
   spent: { readonly usage: Usage; readonly shellUsage: Usage },
 ) {
   const sample = { ...makeSample(testCase, base), shellUsage: spent.shellUsage };
-  yield* withDevices(sample);
   yield* withBackgroundWait(sample);
   const runPromise = Effect.runPromiseWith(yield* Effect.context<HttpClient.HttpClient>());
   const messages = buildMessages(sample);
@@ -2223,8 +1957,6 @@ const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
     text: said.join("\n\n"),
     stopReason,
     finalText,
-    linked: [...sample.linked],
-    ...(sample.devices ? { launchers: [...sample.devices.launchers] } : {}),
     usage,
     shellUsage: sample.shellUsage,
     transcript: input ? transcript : messages.slice(start),
@@ -2460,7 +2192,6 @@ const main = Effect.gen(function* () {
   const keepUserInstructions = flags["user-instructions"] === "keep";
   const buildFor = (
     role: McpToolUseCase["setup"]["role"],
-    deviceAccess: boolean,
     links: boolean,
   ): Effect.Effect<Base, Schema.SchemaError> =>
     codex
@@ -2472,7 +2203,6 @@ const main = Effect.gen(function* () {
               effort: flags.effort,
               subagent: role === "delegated-child",
               links,
-              deviceAccess,
             }),
           ),
         )
@@ -2484,10 +2214,9 @@ const main = Effect.gen(function* () {
               subagent: role === "delegated-child",
               nativeSubagent: role === "native-subagent",
               links,
-              deviceAccess,
             });
             return role === "native-subagent"
-              ? Effect.promise(() => t3SubagentContext(flags.model, deviceAccess)).pipe(
+              ? Effect.promise(() => t3SubagentContext(flags.model)).pipe(
                   Effect.map((subagentContext): Base => ({ ...built, subagentContext })),
                 )
               : Effect.succeed(built);
@@ -2495,18 +2224,14 @@ const main = Effect.gen(function* () {
         );
   // Codex has no native subagents; its cases with that role run as top-level threads.
   const baseKey = ({ setup }: McpToolUseCase) =>
-    `${codex && setup.role === "native-subagent" ? "top" : setup.role}:${setup.world?.deviceAgentAccess !== false}:${setup.linkedEnvironments === true}`;
-  const base = yield* buildFor("top", true, false);
-  const bases = new Map<string, Base>([["top:true:false", base]]);
+    `${codex && setup.role === "native-subagent" ? "top" : setup.role}:${setup.linkedEnvironments === true}`;
+  const base = yield* buildFor("top", false);
+  const bases = new Map<string, Base>([["top:false", base]]);
   for (const testCase of selected) {
     const key = baseKey(testCase);
     if (bases.has(key)) continue;
-    const [role = "top", access, links] = key.split(":") as [
-      McpToolUseCase["setup"]["role"],
-      string,
-      string,
-    ];
-    bases.set(key, yield* buildFor(role, access === "true", links === "true"));
+    const [role = "top", links] = key.split(":") as [McpToolUseCase["setup"]["role"], string];
+    bases.set(key, yield* buildFor(role, links === "true"));
   }
   const baseFor = (testCase: McpToolUseCase) => bases.get(baseKey(testCase)) ?? base;
   const effort = flags.effort ?? base.codex?.reasoning.effort ?? "high";
@@ -2514,7 +2239,7 @@ const main = Effect.gen(function* () {
     // One JSON line per case. Without --case this also checks that every case builds.
     for (const testCase of selected) {
       const sample = makeSample(testCase, baseFor(testCase));
-      yield* Effect.scoped(Effect.andThen(withDevices(sample), withBackgroundWait(sample)));
+      yield* Effect.scoped(withBackgroundWait(sample));
       const messages = buildMessages(sample);
       const body = sample.base.codex
         ? codexRequest(sample.base, codexMessages(messages))

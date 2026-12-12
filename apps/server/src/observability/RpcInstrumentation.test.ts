@@ -22,7 +22,7 @@ it.effect("starts each RPC in its own trace, linked to the connection span", () 
       yield* middleware(handler as never, {
         client: new Rpc.ServerClient(0),
         requestId: RequestId(1),
-        rpc: Rpc.make(WS_METHODS.reviewGetDiffPreview),
+        rpc: Rpc.make(WS_METHODS.projectsListEntries),
         payload: {},
         headers: Headers.empty,
       });
@@ -30,7 +30,7 @@ it.effect("starts each RPC in its own trace, linked to the connection span", () 
     }).pipe(Effect.withSpan("GET /ws"), Effect.orDie);
 
     assert.isDefined(rpcSpan);
-    assert.equal(rpcSpan!.name, "ws.rpc.review.getDiffPreview");
+    assert.equal(rpcSpan!.name, "ws.rpc.projects.listEntries");
     assert.isTrue(Option.isNone(rpcSpan!.parent));
     assert.notEqual(rpcSpan!.traceId, connection.traceId);
     assert.deepEqual(

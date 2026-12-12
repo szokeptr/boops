@@ -14,8 +14,6 @@ import { BUNDLED_MODEL_MANIFEST } from "../provider/ModelManifest.ts";
 const VENDOR_CATALOG_DRIVERS: ReadonlySet<string> = new Set([
   "codex",
   "claudeAgent",
-  "cursor",
-  "grok",
   "antigravity",
 ]);
 
@@ -52,29 +50,17 @@ const MANIFEST_LABELS: ReadonlyMap<string, string> = new Map(
     ),
   ),
 );
-const REGISTRY_LABEL_DRIVERS: ReadonlySet<string> = new Set(["cursor", "grok"]);
-
 /**
  * The vendor catalog slug that a native or routed model id names, such as
  * `anthropic/claude-opus-5-5` or a dated snapshot. Models outside the bundled
- * manifest and the Cursor and Grok catalogs, including user-added ones, return undefined.
+ * manifest, including user-added ones, return undefined.
  */
-export function catalogModelLabel(
-  providers: ReadonlyArray<ServerProvider>,
-  model: string,
-): string | undefined {
+export function catalogModelLabel(model: string): string | undefined {
   const leaf = model.slice(model.lastIndexOf("/") + 1);
   const candidates = [model, leaf, leaf.replace(DATED_SNAPSHOT, "")];
   for (const candidate of candidates) {
     const label = MANIFEST_LABELS.get(candidate);
     if (label !== undefined) return label;
-  }
-  for (const provider of providers) {
-    if (!REGISTRY_LABEL_DRIVERS.has(provider.driver)) continue;
-    const match = provider.models.find(
-      (entry) => !entry.isCustom && candidates.includes(entry.slug),
-    );
-    if (match !== undefined) return match.slug;
   }
   return undefined;
 }

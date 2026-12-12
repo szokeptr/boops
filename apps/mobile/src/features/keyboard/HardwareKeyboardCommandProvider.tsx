@@ -1,6 +1,6 @@
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { Platform } from "react-native";
-import { resolveThreadReferenceCopyTarget } from "@t3tools/client-runtime/thread-reference";
+import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import {
   createContext,
   use,
@@ -21,8 +21,7 @@ import {
 } from "../workspace/workspace-selection-store";
 import { T3KeyboardCommands } from "../../native/T3KeyboardCommands";
 import { useThreadShell } from "../../state/entities";
-import type { GitActionProgress } from "../../state/use-vcs-action-state";
-import { GitActionProgressOverlay } from "../threads/GitActionProgressOverlay";
+import { CopyFeedbackToast, type CopyFeedback } from "./CopyFeedbackToast";
 import { CommandPalette } from "./CommandPalette";
 import {
   dispatchHardwareKeyboardCommand,
@@ -34,7 +33,7 @@ import {
 } from "./hardwareKeyboardCommands";
 import { selectWorkspaceDetail } from "../workspace/workspace-detail-selection";
 
-const EMPTY_COPY_FEEDBACK: GitActionProgress = {
+const EMPTY_COPY_FEEDBACK: CopyFeedback = {
   phase: "idle",
   label: null,
   description: null,
@@ -61,16 +60,10 @@ export function HardwareKeyboardCommandProvider({
     () =>
       activeThreadRef === null
         ? null
-        : resolveThreadReferenceCopyTarget({
-            threadRef: activeThreadRef,
-            title: activeThread?.title ?? "",
-            pullRequests: activeThread?.pullRequests,
-            linkedPullRequestUrl:
-              (activeThread?.linkedPullRequest ?? activeThread?.branchPullRequest)?.url ?? null,
-          }),
+        : threadChipCopyTarget(activeThreadRef, activeThread?.title ?? ""),
     [activeThread, activeThreadRef],
   );
-  const [copyFeedback, setCopyFeedback] = useState<GitActionProgress>(EMPTY_COPY_FEEDBACK);
+  const [copyFeedback, setCopyFeedback] = useState<CopyFeedback>(EMPTY_COPY_FEEDBACK);
   const copyRequestIdRef = useRef(0);
   const copyFeedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dismissCopyFeedback = useCallback(() => {
@@ -80,7 +73,7 @@ export function HardwareKeyboardCommandProvider({
     }
     setCopyFeedback(EMPTY_COPY_FEEDBACK);
   }, []);
-  const showCopyFeedback = useCallback((feedback: GitActionProgress) => {
+  const showCopyFeedback = useCallback((feedback: CopyFeedback) => {
     if (copyFeedbackTimerRef.current !== null) {
       clearTimeout(copyFeedbackTimerRef.current);
     }
@@ -194,7 +187,7 @@ export function HardwareKeyboardCommandProvider({
       <T3KeyboardCommands enabledCommands={enabledCommands} onCommand={onCommand}>
         {children}
       </T3KeyboardCommands>
-      <GitActionProgressOverlay progress={copyFeedback} onDismiss={dismissCopyFeedback} />
+      <CopyFeedbackToast progress={copyFeedback} onDismiss={dismissCopyFeedback} />
     </CommandPaletteContext>
   );
 }

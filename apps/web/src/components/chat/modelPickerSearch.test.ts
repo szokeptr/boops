@@ -40,8 +40,8 @@ describe("scoreModelPickerSearch", () => {
     );
     const nonFavoriteExactScore = scoreModelPickerSearch(
       {
-        driverKind: "cursor",
-        providerDisplayName: "Cursor",
+        driverKind: "opencode",
+        providerDisplayName: "OpenCode",
         name: "Opus 4.7",
       },
       "opus 4.7",
@@ -96,7 +96,6 @@ const catalog: CatalogModel[] = [
     "GPT-5.6 Luna",
     "GPT-5.5",
   ]),
-  ...instanceModels("grok", "Grok", ["Grok 4.7", "Grok 4.6", "Grok 4.5"]),
   ...instanceModels("antigravity", "Antigravity", [
     "Gemini 3.8 Flash (High)",
     "Gemini 3.8 Flash (Medium)",
@@ -149,7 +148,6 @@ describe("rankModelPickerSearch", () => {
   it("still ranks an exact name above newer models that extend it", () => {
     expect(search("gpt-6 sol").slice(0, 2)).toEqual(["GPT-6 Sol", "GPT-6.1 Sol"]);
     expect(search("claude opus 5").slice(0, 2)).toEqual(["Claude Opus 5", "Claude Opus 5.5"]);
-    expect(search("Grok 4.6")[0]).toBe("Grok 4.6");
   });
 
   it("matches the provider when the name does not", () => {

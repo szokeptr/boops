@@ -95,7 +95,6 @@ export function makeReplayServerConfig(
     const providerLogsDir = path.join(logsDir, "provider");
     const terminalLogsDir = path.join(logsDir, "terminals");
     const attachmentsDir = path.join(stateDir, "attachments");
-    const environmentThemesDir = path.join(stateDir, "themes");
     const worktreesDir = path.join(baseDir, "worktrees");
     const providerStatusCacheDir = path.join(baseDir, "caches");
 
@@ -105,7 +104,6 @@ export function makeReplayServerConfig(
       providerLogsDir,
       terminalLogsDir,
       attachmentsDir,
-      environmentThemesDir,
       worktreesDir,
       providerStatusCacheDir,
     ]) {
@@ -148,7 +146,6 @@ export function makeReplayServerConfig(
       worktreesDir,
       attachmentsDir,
       browserArtifactsDir: path.join(stateDir, "browser-artifacts"),
-      environmentThemesDir,
       logsDir,
       serverLogPath: path.join(logsDir, "server.log"),
       serverTracePath: path.join(logsDir, "server.trace.ndjson"),
@@ -374,7 +371,19 @@ export function layerWithRegistry<Error>(
     Layer.provide(layerServerConfig),
     Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );
-  const layerCheckpointStore = CheckpointStore.layer.pipe(
+  // Production never captures checkpoints; replays still exercise capture and rollback in git fixtures.
+  const layerCheckpointStore = Layer.effect(
+    CheckpointStore.CheckpointStore,
+    Effect.gen(function* () {
+      const store = yield* CheckpointStore.make;
+      const registry = yield* VcsDriverRegistry.VcsDriverRegistry;
+      return CheckpointStore.CheckpointStore.of({
+        ...store,
+        isGitRepository: (cwd) =>
+          registry.detect({ cwd, requestedKind: "git" }).pipe(Effect.map((repo) => repo !== null)),
+      });
+    }),
+  ).pipe(
     Layer.provide(layerVcsDriverRegistry),
     Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );

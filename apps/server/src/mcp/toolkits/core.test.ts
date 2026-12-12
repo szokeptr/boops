@@ -661,22 +661,14 @@ it.effect("keeps unexpected handler defects private through the production regis
   ),
 );
 
-it("keeps MCP preference output allowlisted and Unicode-bounded", () => {
+it("keeps MCP preference output allowlisted", () => {
   const settings = {
     ...DEFAULT_SERVER_SETTINGS,
     privateCredential: "must-not-escape",
-    sourceControlWritingStyle: {
-      ...DEFAULT_SERVER_SETTINGS.sourceControlWritingStyle,
-      customInstructions: "🙂".repeat(4001),
-    },
   };
   const result = EnvironmentHandlers.preferences(settings);
   expect(result).not.toHaveProperty("privateCredential");
   expect(result).not.toHaveProperty("providers");
-  expect(result.sourceControlWritingStyle).toMatchObject({
-    customInstructions: "🙂".repeat(4000),
-    truncated: true,
-  });
 });
 
 it.effect("resolves reused attachment references from stored metadata", () =>

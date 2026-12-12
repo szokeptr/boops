@@ -69,7 +69,7 @@ describe("stripUnservedToolOutputImageBytes", () => {
     });
   });
 
-  it("strips ACP image shapes: Grok's native ImageContent and an MCP result behind an error", () => {
+  it("strips ACP image shapes: native ImageContent and an MCP result behind an error", () => {
     const item = toolItem({
       rawOutput: { type: "ReadFile", ImageContent: { data: PNG_BASE64, mime_type: "image/png" } },
       failed: {

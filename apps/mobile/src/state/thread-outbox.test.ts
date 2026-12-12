@@ -389,16 +389,16 @@ describe("thread outbox", () => {
     ).toBe("plan");
   });
 
-  // regression: #29729 Cursor runs its own Fast default when the turn carries no fastMode
+  // regression: #29729 a provider runs its own Fast default when the turn carries no fastMode
   it("sends the Fast off the picker shows for a model without a Fast selection", () => {
-    const cursor = { instanceId: ProviderInstanceId.make("cursor"), model: "composer-2.5" };
+    const opencode = { instanceId: ProviderInstanceId.make("opencode"), model: "openai/gpt-5.5" };
     const providers = [
       {
-        instanceId: cursor.instanceId,
+        instanceId: opencode.instanceId,
         showInteractionModeToggle: true,
         models: [
           {
-            slug: cursor.model,
+            slug: opencode.model,
             capabilities: {
               optionDescriptors: [
                 { id: "fastMode", label: "Fast", type: "boolean", currentValue: true } as const,
@@ -409,12 +409,12 @@ describe("thread outbox", () => {
       },
     ];
     const thread = {
-      modelSelection: cursor,
+      modelSelection: opencode,
       runtimeMode: "full-access",
       interactionMode: "default",
     } as const;
     const message = queuedMessage({ messageId: "fast", createdAt: "2026-11-03T10:00:00.000Z" });
-    const fastOn = { ...cursor, options: [{ id: "fastMode", value: true }] };
+    const fastOn = { ...opencode, options: [{ id: "fastMode", value: true }] };
 
     expect(resolveQueuedThreadSettings(message, thread, providers).modelSelection.options).toEqual([
       { id: "fastMode", value: false },
@@ -1259,7 +1259,7 @@ describe("thread outbox", () => {
     ).toBe("remove");
   });
 
-  it("round-trips queued PR checkout sources and gates incomplete creations from sending", () => {
+  it("round-trips queued creations and gates incomplete ones from sending", () => {
     const base = queuedMessage({
       messageId: "message-1",
       createdAt: "2026-06-08T10:00:01.000Z",
@@ -1284,18 +1284,6 @@ describe("thread outbox", () => {
       creationMessage,
     );
     expect(isQueuedThreadCreationSendable(creationMessage)).toBe(true);
-    expect(
-      isQueuedThreadCreationSendable({
-        ...creationMessage,
-        creation: { ...creationMessage.creation, branch: null },
-      }),
-    ).toBe(false);
-    expect(
-      isQueuedThreadCreationSendable({
-        ...creationMessage,
-        creation: { ...creationMessage.creation, branch: "" },
-      }),
-    ).toBe(false);
     expect(isQueuedThreadCreationSendable({ ...creationMessage, modelSelection: undefined })).toBe(
       false,
     );

@@ -1,7 +1,6 @@
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
 import { hasUnseenCompletion, hasUnseenFailure } from "@t3tools/client-runtime/state/thread-status";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
-import { threadPullRequestSearchTerms } from "@t3tools/shared/threadPullRequests";
 import * as React from "react";
 import { isListedThreadLineage } from "@t3tools/contracts";
 import type { SidebarProjectSortOrder, SidebarThreadSortOrder } from "@t3tools/contracts/settings";
@@ -16,50 +15,11 @@ import {
   type ThreadSortInput,
 } from "@t3tools/client-runtime/state/thread-sort";
 import type { SidebarThreadSummary, Thread } from "../types";
-import { normalizeSearchText } from "../lib/utils";
 import { isLatestRunSettled } from "../session-logic";
-import { observeIntersection } from "../lib/observeIntersection";
 import { deadlineAfter } from "@t3tools/client-runtime/clock";
 import { useDeadlinePassed } from "../hooks/useDeadline";
 
 const THREAD_JUMP_HINT_SHOW_DELAY_MS = 200;
-
-// Each prewarm retains growing thread detail and a live subscription, multiplying heap and server load.
-const SIDEBAR_ROW_SUBSCRIPTION_OVERSCAN_PX = 160;
-
-export function useSidebarRowSubscriptionLease(isActive: boolean): {
-  readonly leaseLiveStatus: boolean;
-  readonly rowRef: (row: HTMLElement | null) => (() => void) | undefined;
-} {
-  const [isNearViewport, setIsNearViewport] = React.useState(isActive);
-  if (isActive && !isNearViewport) setIsNearViewport(true);
-  const canObserve = typeof IntersectionObserver !== "undefined";
-
-  return {
-    leaseLiveStatus: isActive || isNearViewport || !canObserve,
-    rowRef: (row) => {
-      if (row === null || isActive || !canObserve) return undefined;
-      // The overscan has to apply to the sidebar's own scroller; a viewport-rooted
-      // margin is still clipped by it.
-      return observeIntersection(row, (entry) => setIsNearViewport(entry.isIntersecting), {
-        root: row.closest('[data-slot="scroll-area-viewport"]'),
-        rootMargin: `${SIDEBAR_ROW_SUBSCRIPTION_OVERSCAN_PX}px 0px`,
-      });
-    },
-  };
-}
-
-export function useRetainedValue<T>(key: string | null, value: T | null): T | null {
-  const [retained, setRetained] = React.useState<{
-    readonly key: string;
-    readonly value: T;
-  } | null>(null);
-  if (key !== null && value !== null && (retained?.key !== key || retained.value !== value)) {
-    setRetained({ key, value });
-  }
-  if (value !== null) return value;
-  return key !== null && retained?.key === key ? retained.value : null;
-}
 
 export function resolveSidebarSweepKeys(
   orderedKeys: readonly string[],
@@ -229,16 +189,6 @@ export function resolveAdjacentThreadId<T>(input: {
   }
 
   return currentIndex < threadIds.length - 1 ? (threadIds[currentIndex + 1] ?? null) : null;
-}
-
-export function pullRequestMatchesSearchQuery(
-  pullRequest: Parameters<typeof threadPullRequestSearchTerms>[0],
-  query: string,
-): boolean {
-  const normalizedQuery = normalizeSearchText(query);
-  if (normalizedQuery.length === 0) return false;
-  const haystack = normalizeSearchText(threadPullRequestSearchTerms(pullRequest).join(" "));
-  return normalizedQuery.split(" ").every((token) => haystack.includes(token));
 }
 
 export function resolveThreadStatusPill(input: {

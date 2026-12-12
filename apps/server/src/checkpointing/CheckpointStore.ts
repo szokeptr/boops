@@ -85,14 +85,10 @@ export const make = Effect.gen(function* () {
     return handle.driver.checkpoints satisfies VcsCheckpointOps;
   });
 
-  // The registry reads an unreadable repository as none; ask Git again so that fails here.
-  const isGitRepository: CheckpointStore["Service"]["isGitRepository"] = Effect.fn(
-    "CheckpointStore.isGitRepository",
-  )(function* (cwd) {
-    if ((yield* vcsRegistry.detect({ cwd, requestedKind: "git" })) !== null) return true;
-    const git = yield* vcsRegistry.get("git");
-    return (yield* git.detectRepository(cwd)) !== null;
-  });
+  // Bots never use checkpoints. Git detection walks up parent folders, so reporting a repository
+  // would write checkpoint refs into whatever repo happens to contain a bot's home.
+  const isGitRepository: CheckpointStore["Service"]["isGitRepository"] = () =>
+    Effect.succeed(false);
 
   const captureCheckpoint: CheckpointStore["Service"]["captureCheckpoint"] = Effect.fn(
     "captureCheckpoint",

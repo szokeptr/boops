@@ -109,7 +109,7 @@ function buildLargeText(lineCount = 5_000): string {
 }
 
 it.layer(layerTest)("CheckpointStore.layer", (it) => {
-  it.effect("detects a nested workspace without its own .git entry", () =>
+  it.effect("never reports a repository, even inside one", () =>
     Effect.gen(function* () {
       const tmp = yield* makeTmpDir();
       yield* initRepoWithCommit(tmp);
@@ -117,20 +117,8 @@ it.layer(layerTest)("CheckpointStore.layer", (it) => {
       const nested = NodePath.join(tmp, "packages", "nested");
       yield* fileSystem.makeDirectory(nested, { recursive: true });
       const checkpointStore = yield* CheckpointStore.CheckpointStore;
-      expect(yield* checkpointStore.isGitRepository(nested)).toBe(true);
-    }),
-  );
-  it.effect("fails the repository probe that other callers read as no repository", () =>
-    Effect.gen(function* () {
-      const tmp = yield* makeTmpDir();
-      yield* git(tmp, ["init"]);
-      yield* writeTextFile(NodePath.join(tmp, ".git", "config"), "invalid config\n");
-      const registry = yield* VcsDriverRegistry.VcsDriverRegistry;
-      const checkpointStore = yield* CheckpointStore.CheckpointStore;
-
-      expect(yield* registry.detect({ cwd: tmp })).toBeNull();
-      const probe = yield* Effect.flip(checkpointStore.isGitRepository(tmp));
-      expect(probe._tag).toBe("VcsProcessExitError");
+      expect(yield* checkpointStore.isGitRepository(tmp)).toBe(false);
+      expect(yield* checkpointStore.isGitRepository(nested)).toBe(false);
     }),
   );
   describe("diffCheckpoints", () => {

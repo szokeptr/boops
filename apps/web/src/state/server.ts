@@ -2,10 +2,8 @@ import {
   DEFAULT_SERVER_SETTINGS,
   type EditorId,
   type EnvironmentId,
-  type EnvironmentTheme,
   type ServerConfig,
   type ServerConfigStreamEvent,
-  type ServerLifecycleLegacyThreadMigrationPayload,
   type ServerLifecycleWelcomePayload,
   type ServerProvider,
   type ServerSettings,
@@ -26,14 +24,12 @@ import { isConnectedWithConfig } from "../components/settings/scopedSettings";
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { environmentAtomList } from "./environmentAtomList";
-import { primaryEnvironmentIdAtom, themeEnvironmentIdAtom } from "./primaryEnvironment";
+import { primaryEnvironmentIdAtom } from "./primaryEnvironment";
 import { environmentSession } from "./session";
 import { reuseProvidersIgnoringCheckedAt } from "./serverProviders.logic";
 
-// Subscribe to every environment's themes; primary can change without reconnecting or updating the subscription.
 export const serverEnvironment = createServerEnvironmentAtoms(connectionAtomRuntime, {
   initialConfigValueAtom: environmentSession.initialConfigValueAtom,
-  environmentThemes: true,
   usageLimitSources: true,
   usageLimitsCommand: true,
 });
@@ -92,19 +88,6 @@ export const primaryServerConfigEventAtom = Atom.make(
 export const primaryServerWelcomeAtom = Atom.make(
   (get): ServerLifecycleWelcomePayload | null => get(primaryServerStateAtom).welcome,
 ).pipe(Atom.withLabel("web-primary-server-welcome"));
-
-export const primaryServerLegacyThreadMigrationAtom = Atom.make(
-  (get): ServerLifecycleLegacyThreadMigrationPayload | null => {
-    const environmentId = get(primaryEnvironmentIdAtom);
-    if (environmentId === null) {
-      return null;
-    }
-    return AsyncResult.getOrElse(
-      get(serverEnvironment.legacyThreadMigration({ environmentId, input: {} })),
-      () => null,
-    );
-  },
-).pipe(Atom.withLabel("web-primary-server-legacy-thread-migration"));
 
 export const primaryServerSettingsAtom = Atom.make(
   (get): ServerSettings => get(primaryServerConfigAtom)?.settings ?? DEFAULT_SERVER_SETTINGS,
@@ -170,33 +153,6 @@ export const primaryServerAvailableEditorsAtom = Atom.make(
   (get): ReadonlyArray<EditorId> =>
     get(primaryServerConfigAtom)?.availableEditors ?? EMPTY_AVAILABLE_EDITORS,
 ).pipe(Atom.withLabel("web-primary-server-available-editors"));
-
-const EMPTY_ENVIRONMENT_THEMES: ReadonlyArray<EnvironmentTheme> = [];
-
-const themeServerConfigAtom = Atom.make((get): ServerConfig | null => {
-  const environmentId = get(themeEnvironmentIdAtom);
-  return environmentId === null ? null : get(serverEnvironment.configValueAtom(environmentId));
-}).pipe(Atom.withLabel("web-theme-server-config"));
-
-/**
- * Null until the theme environment says what it publishes. Cached configs and
- * snapshots never carry themes, so a capable server has none until its theme
- * event lands.
- */
-export const themeServerEnvironmentThemesAtom = Atom.make(
-  (get): ReadonlyArray<EnvironmentTheme> | null => {
-    const config = get(themeServerConfigAtom);
-    if (config === null) return null;
-    if (config.environmentThemes !== undefined) return config.environmentThemes;
-    return config.environment.capabilities.environmentThemes === true
-      ? null
-      : EMPTY_ENVIRONMENT_THEMES;
-  },
-).pipe(Atom.withLabel("web-theme-server-environment-themes"));
-
-export const themeServerSettingsAtom = Atom.make(
-  (get): ServerSettings => get(themeServerConfigAtom)?.settings ?? DEFAULT_SERVER_SETTINGS,
-).pipe(Atom.withLabel("web-theme-server-settings"));
 
 export const providersIgnoringCheckedAtAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get): ReadonlyArray<ServerProvider> =>

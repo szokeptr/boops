@@ -24,7 +24,6 @@ import {
   getModelSelectionBooleanOptionValue,
   getModelSelectionStringOptionValue,
 } from "@t3tools/shared/model";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as AnalyticsService from "./AnalyticsService.ts";
 import { catalogModelLabel } from "./ProviderDimensions.ts";
 
@@ -397,14 +396,7 @@ export const layer = Layer.effect(
   ProviderTurnAnalytics,
   Effect.gen(function* () {
     const analytics = yield* AnalyticsService.AnalyticsService;
-    const registry = yield* ProviderRegistry.ProviderRegistry;
     const ledger = new RequestUsageLedger();
-    const labeler = Effect.map(
-      registry.getProviders,
-      (providers): ModelLabeler =>
-        (model) =>
-          catalogModelLabel(providers, model),
-    );
     return {
       runStarted: Effect.fn("ProviderTurnAnalytics.runStarted")((input) =>
         Effect.sync(() => ledger.start(input.runId, input.driver, input.context)),
@@ -413,11 +405,11 @@ export const layer = Layer.effect(
         ledger.add(report);
         yield* analytics.record(
           "provider.turn.completed",
-          providerTurnProperties(report, yield* labeler),
+          providerTurnProperties(report, catalogModelLabel),
         );
       }),
       runSettled: Effect.fn("ProviderTurnAnalytics.runSettled")(function* (report) {
-        const properties = ledger.settle(report, yield* labeler);
+        const properties = ledger.settle(report, catalogModelLabel);
         if (properties !== undefined) {
           yield* analytics.record("provider.request.completed", properties);
         }

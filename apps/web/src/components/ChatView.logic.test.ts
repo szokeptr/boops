@@ -41,7 +41,6 @@ import {
   RunId,
   TurnItemId,
   type OrchestrationV2ProjectedTurnItem,
-  type WorktreeSetupSnapshot,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
@@ -57,7 +56,6 @@ import { makeThreadFixture, makeThreadProjectionFixture } from "../test-fixtures
 import {
   getAntigravitySendBlockReason,
   resolveComposerProviderSelection,
-  resolveWorktreeSetupProgress,
   peekRememberedThreadTimeline,
   rememberReadyThreadTimeline,
   resetHeldThreadTimeline,
@@ -775,56 +773,6 @@ describe("checkout Git memory", () => {
   });
 });
 
-describe("worktree setup visibility", () => {
-  const stage = (
-    id: "fetch" | "checkout" | "submodules" | "setup-script" | "agent",
-    status: "done" | "running" | "failed" | "pending",
-  ) => ({
-    id,
-    status,
-    startedAt: now,
-    endedAt: status === "running" || status === "pending" ? null : now,
-    percent: null,
-    detail: null,
-    tail: [],
-  });
-  const base = {
-    threadId,
-    phase: "running" as const,
-    startedAt: now,
-    endedAt: null,
-    branch: "feature",
-    baseRef: "main",
-    worktreePath: null,
-    setupScript: null,
-    stages: [stage("checkout", "running"), stage("agent", "pending")],
-    error: null,
-    sequence: 1,
-  };
-  const settledDone = {
-    ...base,
-    phase: "done" as const,
-    endedAt: now,
-    stages: [stage("checkout", "done"), stage("setup-script", "done"), stage("agent", "done")],
-  };
-
-  it("uses streamed setup progress immediately without reverting to an older held snapshot", () => {
-    const newest = { ...settledDone, sequence: 9 };
-    const resolve = (latest: WorktreeSetupSnapshot | null, held: WorktreeSetupSnapshot | null) =>
-      resolveWorktreeSetupProgress({
-        threadId,
-        localPreparing: false,
-        runStatus: "running",
-        latest,
-        held,
-      });
-    expect(resolve(newest, base)).toEqual({ snapshot: newest, isPreparingWorktree: false });
-    expect(resolve(base, newest)).toEqual({ snapshot: newest, isPreparingWorktree: false });
-    const other = { ...base, threadId: ThreadId.make("another-thread") };
-    expect(resolve(other, other)).toEqual({ snapshot: null, isPreparingWorktree: false });
-  });
-});
-
 describe("waitForRevertedMessage", () => {
   const threadRef = { environmentId: EnvironmentId.make("env-1"), threadId: ThreadId.make("t") };
   const messageId = MessageId.make("message-2");
@@ -1219,7 +1167,6 @@ describe("snapshotComposerSend", () => {
       terminalContexts: [expired, live],
       sendableTerminalContexts: [live],
       previewAnnotations: [],
-      reviewComments: [],
       threadContexts: [],
       environmentContexts: [],
       replyTo: null,
@@ -1255,7 +1202,6 @@ describe("snapshotComposerSend", () => {
       terminalContexts: [],
       sendableTerminalContexts: [],
       previewAnnotations: [],
-      reviewComments: [],
       threadContexts: [],
       environmentContexts: [],
       replyTo,
@@ -1383,7 +1329,6 @@ describe("restorePlanFollowUpComposer", () => {
         prompt: "Tighten step 2",
         environmentContexts: [],
         terminalContexts: [],
-        reviewComments: [],
         previewAnnotations: [],
         threadContexts: [],
       },
@@ -1396,7 +1341,6 @@ describe("restorePlanFollowUpComposer", () => {
         composer.draft = prompt;
       },
       writeTerminalContexts: () => undefined,
-      writeReviewComments: () => undefined,
       writePreviewAnnotations: () => undefined,
       writeThreadContexts: () => undefined,
       writeEnvironmentContexts: () => undefined,
@@ -1521,7 +1465,7 @@ describe("deriveThreadPendingBackgroundTasks", () => {
   );
 
   it("does not list a live run's child from the provider roster as background", () => {
-    // The roster is not run-tied; Muse keys it by the child session id its rows carry.
+    // The roster is not run-tied; it is keyed by the child session id its rows carry.
     expect(
       deriveThreadPendingBackgroundTasks(
         projection({

@@ -89,7 +89,6 @@ vi.mock(import("../../state/use-atom-command"), async (original) => {
 });
 
 import { AppAtomRegistryProvider } from "../../rpc/atomRegistry";
-import { useDiffPanelStore } from "../../diffPanelStore";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { DesktopWebLinkCoordinator } from "./DesktopWebLinkCoordinator";
 
@@ -121,7 +120,6 @@ function setup() {
   state.localEnvironmentDisabled = false;
   state.projects = [];
   state.routeParams = {};
-  useDiffPanelStore.setState({ byThreadKey: {}, branchBaseRefByThreadKey: {} });
   useRightPanelStore.setState({ byThreadKey: {}, userActionRevisionByThreadKey: {} });
 }
 
@@ -168,7 +166,6 @@ it.each([
   // Handing it to the OS browser would loop when T3 Code is the default browser.
   expect(state.openLink).not.toHaveBeenCalled();
   expect(state.navigate).not.toHaveBeenCalled();
-  expect(useDiffPanelStore.getState().byThreadKey).toEqual({});
   expect(useRightPanelStore.getState().byThreadKey).toEqual({});
 });
 

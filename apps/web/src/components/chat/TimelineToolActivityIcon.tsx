@@ -1,4 +1,3 @@
-import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { type ToolActivityIcon } from "@t3tools/contracts";
 import { toolActivityFaviconUrl } from "@t3tools/shared/favicon";
 import { getProjectFaviconCacheKey } from "@t3tools/shared/projectFavicon";
@@ -14,7 +13,6 @@ import {
   ListTodoIcon,
   MessageCircleIcon,
   SearchIcon,
-  SmartphoneIcon,
   SquarePenIcon,
   TerminalIcon,
   HammerIcon,
@@ -42,7 +40,6 @@ export type WorkEntryIconName =
   | "circle-alert"
   | "computer"
   | "code"
-  | "device"
   | "eye"
   | "globe"
   | "hammer"
@@ -50,7 +47,6 @@ export type WorkEntryIconName =
   | "search"
   | "square-pen"
   | "terminal"
-  | "pull-request"
   | "t3-code"
   | "wrench"
   | "x"
@@ -231,8 +227,6 @@ function ToolActivityImageIcon(props: {
 
 function WorkEntryIcon({ name, className }: { name: WorkEntryIconName; className: string }) {
   switch (name) {
-    case "pull-request":
-      return <PullRequestGlyph.pullRequest className={className} aria-hidden />;
     case "bot":
       return <BotIcon className={className} aria-hidden />;
     case "brain":
@@ -242,8 +236,6 @@ function WorkEntryIcon({ name, className }: { name: WorkEntryIconName; className
       return <BrowserAppIcon className={className} />;
     case "code":
       return <Code2Icon className={className} aria-hidden />;
-    case "device":
-      return <SmartphoneIcon className={className} aria-hidden />;
     case "t3-code":
       return <T3Wordmark className={className} aria-hidden />;
     case "check":

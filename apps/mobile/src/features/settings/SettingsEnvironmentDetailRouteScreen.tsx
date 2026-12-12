@@ -14,7 +14,7 @@ import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import { AsyncResult } from "effect/reactivity";
 import { useRef, useState } from "react";
-import { Linking, View } from "react-native";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -95,10 +95,8 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
   const version = config?.environment.serverVersion;
   const checkedRelease = release?.fromVersion === version ? release : null;
   const capabilities = config?.environment.capabilities;
-  const managedPolicy = config?.managedPolicy;
-  const supportUrl = managedPolicy?.supportUrl;
   // The server refuses checks and installs; say so instead of offering them.
-  const updatesDenial = managedUpdatesDenial(managedPolicy);
+  const updatesDenial = managedUpdatesDenial(config?.managedPolicy);
 
   async function run(label: string, action: () => Promise<void>) {
     if (pendingRef.current) return;
@@ -235,11 +233,6 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                 <SettingsSection title="Boops">
                   <View className="gap-1 p-4">
                     <Text className="text-base text-foreground">Version {version}</Text>
-                    {managedPolicy ? (
-                      <Text className="text-sm text-foreground-muted">
-                        Managed by {managedPolicy.organization}
-                      </Text>
-                    ) : null}
                     {updatesDenial ? (
                       <Text className="text-sm text-foreground-muted">{updatesDenial}</Text>
                     ) : null}
@@ -271,13 +264,6 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                       </Text>
                     ) : null}
                   </View>
-                  {supportUrl ? (
-                    <SettingsActionRow
-                      icon="questionmark.bubble"
-                      label={`Get help from ${managedPolicy.organization}`}
-                      onPress={() => void Linking.openURL(supportUrl).catch(() => undefined)}
-                    />
-                  ) : null}
                   {updatesDenial ? null : (
                     <SettingsActionRow
                       icon="arrow.clockwise"

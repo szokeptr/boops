@@ -13,8 +13,8 @@ connections are local to a client profile; the server's identity and state are
 not. A repository identity can correlate clones across environments, but never
 routes work between them. A project and its threads belong to one environment;
 an agent reaches another environment's threads only through a peer link.
-The canonical key follows the `upstream` remote when one exists, so pull request
-features target the repository a fork tracks. A fork also reports its own
+The canonical key follows the `upstream` remote when one exists, so it names the
+repository a fork tracks. A fork also reports its own
 `origin`, and clients group and label by that, so a fork never collapses into a
 checkout of its upstream.
 
@@ -63,9 +63,6 @@ whose public address is NATed to a private interface. It is not a firewall:
 T3 Connect and Tailscale Serve reach the server over loopback by design, and a
 proxy that rewrites the source address looks private. One listener per address would
 miss a DHCP change, and the wildcard keeps the reported addresses current.
-
-Pull request routing trust covers the whole route list. Adding or changing a route
-revokes it; reordering does not, because the same addresses remain trusted.
 
 ## Peer links
 
@@ -116,10 +113,7 @@ shared access declarations, not tool by tool:
 - linked work may change only threads with the same origin, not the user's own
   threads and not another link's;
 - it cannot change projects, settings or scheduled tasks, nor use the receiving
-  environment's own links;
-- its project setup scripts are skipped
-  ([`ProjectSetupScriptRunner`](../../apps/server/src/project/ProjectSetupScriptRunner.ts)
-  checks every path that runs them).
+  environment's own links.
 
 Reads are not fenced, and a client's own `thread.create` can never carry
 `linkOrigin`.
@@ -159,13 +153,9 @@ environment type. Authentication remains the environment's responsibility for
 every route. See [environment authentication](./environment-auth.md) and the
 [T3 Connect trust boundary](./t3-connect.md).
 
-SSH can launch a server as well as forward a port. Desktop main owns that
-lifecycle because it can spawn SSH and handle authentication prompts. The
-renderer uses the forwarded endpoint through the shared connection runtime.
-[SSH cleanup](../../packages/ssh/src/tunnel.ts) stops a remote server only if the
-launcher owns it; a server it discovered already running must survive a client
-disconnect. Reconnection restores the forward before opening the application
-transport.
+Desktop-managed SSH environments were removed. Saved SSH connections from older
+builds still decode so users can see and remove them, but the clients refuse to
+connect them.
 
 Remote servers can outlive several client releases. Clients must use advertised
 capabilities and handle their absence, rather than assume their own version

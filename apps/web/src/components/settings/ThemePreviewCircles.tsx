@@ -118,7 +118,7 @@ function themePreviewEdgeShadow(mode: ThemeAppearance): string {
     : "inset 0 0 0 1px rgb(0 0 0 / 0.10), 0 1px 2px rgb(0 0 0 / 0.08)";
 }
 
-export function ThemePreviewCircle({
+function ThemePreviewCircle({
   colors,
   mode,
   className,

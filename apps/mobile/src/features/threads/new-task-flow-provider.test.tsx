@@ -1,17 +1,6 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { EnvironmentRegistry } from "@t3tools/client-runtime/connection";
-import { createEnvironmentSubscriptionAtomFamily } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthFilesystemReadScope,
-  EnvironmentId,
-  ProjectId,
-  type VcsListRefsResult,
-} from "@t3tools/contracts";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Queue from "effect/Queue";
-import * as Stream from "effect/Stream";
+import { AuthFilesystemReadScope, EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { act, useEffect, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -20,8 +9,6 @@ import type { ComposerDraft } from "../../state/use-composer-drafts";
 
 const mocks = vi.hoisted(() => ({
   projects: vi.fn(),
-  status: vi.fn(),
-  refs: vi.fn(),
   readFile: vi.fn(),
   session: vi.fn(),
   presentation: vi.fn(),
@@ -46,9 +33,6 @@ vi.mock("../../state/entities", () => ({
   useEnvironmentServerConfig: () => null,
   useServerConfigs: () => new Map(),
 }));
-vi.mock("../../state/vcs", () => ({
-  vcsEnvironment: { status: mocks.status, listRefs: mocks.refs },
-}));
 vi.mock("../../state/projects", () => ({
   projectEnvironment: { readFile: mocks.readFile, openScratch: {} },
 }));
@@ -60,7 +44,6 @@ vi.mock("../../state/presentation", () => ({
 }));
 vi.mock("../../state/orchestration", () => ({ orchestrationEnvironment: {} }));
 vi.mock("../../state/threads", () => ({ olderSettledThreads: {}, threadFamilies: {} }));
-vi.mock("../../state/pull-requests", () => ({ composerPullRequests: {} }));
 vi.mock("../../state/olderSettledShelf", () => ({ useOlderSettledCount: () => 0 }));
 vi.mock("../../state/project-grouping", () => ({
   useMobileProjectGroupingSettings: () => ({ sidebarProjectGroupingMode: "none" }),
@@ -73,7 +56,6 @@ vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => vi.fn() }
 vi.mock("../../state/use-remote-environment-registry", () => ({
   useSavedRemoteConnections: () => ({ savedConnectionsById: {} }),
   useRemoteConnectionStatus: () => ({ connectedEnvironments: [] }),
-  setPendingConnectionError: vi.fn(),
 }));
 vi.mock("../../state/use-model-option-memory", () => ({
   rememberModelOptions: vi.fn(),
@@ -101,7 +83,6 @@ vi.mock("../../state/use-composer-drafts", () => ({
 }));
 
 vi.mock("../../state/peerLinks", () => ({ useLinkedEnvironments: () => new Map() }));
-vi.mock("../../state/project-has-threads", () => ({ useProjectHasThreads: () => false }));
 vi.mock("../../state/workspace", () => ({
   useConnectionsReady: () => true,
   useWorkspaceEnvironments: () => [],
@@ -138,50 +119,6 @@ function setup() {
     isReady: true,
     presentation: { connection: { phase: "connected", error: null } },
   });
-  const events: string[] = [];
-  let checkout = "main";
-  let checkoutIsRepo = true;
-  let holdStatus = false;
-  const emitters = new Map<string, (branch: string, isRepo?: boolean) => void>();
-  const runtime = Atom.runtime(
-    Layer.succeed(EnvironmentRegistry.EnvironmentRegistry, {
-      followStream: (_environmentId, source) => source,
-    } as EnvironmentRegistry.EnvironmentRegistry["Service"]),
-  );
-  const status = createEnvironmentSubscriptionAtomFamily(runtime, {
-    label: "test:new-task-status",
-    idleTtlMs: 10_000,
-    subscribe: ({ cwd }: { cwd: string }) =>
-      Stream.callback<{ refName: string; isRepo: boolean }>((queue) =>
-        Effect.acquireRelease(
-          Effect.sync(() => {
-            events.push(`start:${cwd}`);
-            const emit = (refName: string, isRepo = true) =>
-              void Queue.offerUnsafe(queue, { refName, isRepo });
-            emitters.set(cwd, emit);
-            if (!holdStatus) emit(checkout, checkoutIsRepo);
-          }),
-          () => Effect.sync(() => void events.push(`stop:${cwd}`)),
-        ),
-      ),
-  });
-  mocks.status.mockImplementation(status);
-  const refs = Atom.family((key: string) =>
-    Atom.make(() => {
-      const [, cwd] = JSON.parse(key) as [string, string];
-      const result: VcsListRefsResult = {
-        refs: [{ name: "main", current: true, isDefault: true, worktreePath: cwd }],
-        isRepo: true,
-        hasPrimaryRemote: true,
-        nextCursor: null,
-        totalCount: 1,
-      };
-      return AsyncResult.success(result);
-    }).pipe(Atom.keepAlive),
-  );
-  mocks.refs.mockImplementation(({ environmentId, input }) =>
-    refs(JSON.stringify([environmentId, input.cwd])),
-  );
   const session = Atom.make(
     AsyncResult.success({ authenticated: true, scopes: [AuthFilesystemReadScope] }),
   );
@@ -205,9 +142,7 @@ function setup() {
     write(key, { project: target });
     return key;
   });
-  mocks.retargetDraft.mockImplementation((key, target) =>
-    write(key, { project: target, workspaceSelection: undefined }),
-  );
+  mocks.retargetDraft.mockImplementation((key, target) => write(key, { project: target }));
   mocks.writeSettings.mockImplementation(write);
   mocks.writeText.mockImplementation((key, text) => write(key, { text }));
   let current: ReturnType<typeof useNewTaskFlow>;
@@ -226,25 +161,7 @@ function setup() {
   const root = createRoot(document.createElement("div"));
   return {
     projects,
-    events,
-    checkout(branch: string, isRepo = true) {
-      checkout = branch;
-      checkoutIsRepo = isRepo;
-    },
-    holdStatus() {
-      holdStatus = true;
-    },
-    offline() {
-      mocks.presentation.mockReturnValue({
-        isReady: true,
-        presentation: { connection: { phase: "offline", error: null } },
-      });
-      holdStatus = true;
-    },
     snapshot,
-    clearWorkspace(key: string) {
-      act(() => write(key, { workspaceSelection: undefined }));
-    },
     get current() {
       return current;
     },
@@ -262,12 +179,6 @@ function setup() {
       if (active && current.draftKey === null) {
         await act(async () => current.setProject(projects[0]!));
       }
-    },
-    async emit(cwd: string, branch: string, isRepo = true) {
-      await act(async () => emitters.get(cwd)!(branch, isRepo));
-    },
-    async expireIdle() {
-      await act(async () => vi.advanceTimersByTime(11_000));
     },
     [Symbol.dispose]() {
       act(() => root.unmount());
@@ -287,100 +198,28 @@ it("keeps the draft on a project the screen picks as it mounts", async () => {
   });
 });
 
-it("owns a status stream only while the draft is active, retaining draft choices on reopen", async () => {
+it("keeps the draft's content when the project or environment changes", async () => {
   using screen = setup();
   await screen.render(false);
   expect(screen.current.selectedProject).toEqual(screen.projects[0]);
-  expect.soft([...screen.events]).toEqual([]);
   expect(mocks.createDraft).not.toHaveBeenCalled();
 
   await screen.render(true);
-  expect(screen.events).toEqual(["start:/a"]);
   const draftKey = screen.current.draftKey!;
   act(() => screen.current.setPrompt("keep this draft"));
 
   await act(async () => screen.current.setProject(screen.projects[1]!));
   expect(screen.current.prompt).toBe("keep this draft");
   expect(screen.current.draftKey).toBe(draftKey);
-  expect(screen.events).toEqual(["start:/a", "start:/b"]);
   await act(async () => screen.current.selectEnvironment(EnvironmentId.make("two")));
   expect(screen.current.selectedProject).toEqual(screen.projects[2]);
   expect(screen.snapshot(draftKey).project).toEqual({
     environmentId: "two",
     projectId: "b",
   });
-  expect(screen.events).toEqual(["start:/a", "start:/b", "start:/b"]);
-  // A late old-project result cannot replace the current environment's checkout.
-  await screen.emit("/a", "stale-branch");
-  expect(screen.current.currentCheckoutBranchName).toBe("main");
-  expect(screen.snapshot(draftKey).workspaceSelection).toBeUndefined();
-  act(() => screen.current.setWorkspaceMode("worktree"));
-  act(() =>
-    screen.current.selectBranch({
-      name: "feature",
-      current: false,
-      isDefault: false,
-      worktreePath: null,
-    }),
-  );
-  act(() => screen.current.setStartFromOrigin(true));
-  const chosenWorkspace = screen.snapshot(draftKey).workspaceSelection;
-  expect(chosenWorkspace).toEqual({
-    mode: "worktree",
-    branch: "feature",
-    worktreePath: null,
-    startFromOrigin: true,
-  });
 
   await screen.render(false);
-  const settingsWrites = mocks.writeSettings.mock.calls.length;
-  await screen.expireIdle();
-  expect.soft(screen.events.filter((event) => event.startsWith("stop:"))).toHaveLength(3);
-  expect(mocks.writeSettings).toHaveBeenCalledTimes(settingsWrites);
-  expect(screen.snapshot(draftKey).workspaceSelection).toEqual(chosenWorkspace);
-  expect(screen.current.prompt).toBe("keep this draft");
-
-  screen.checkout("updated-checkout");
-  await screen.render(true);
-  expect.soft(screen.events.filter((event) => event.startsWith("start:"))).toHaveLength(4);
-  expect.soft(screen.current.currentCheckoutBranchName).toBe("updated-checkout");
-  expect(screen.current.prompt).toBe("keep this draft");
-  expect(screen.snapshot(draftKey).workspaceSelection).toEqual(chosenWorkspace);
-});
-
-it("does not persist a provisional workspace default after releasing inactive status", async () => {
-  using screen = setup();
-  await screen.render(true);
-  await screen.emit("/a", "main", false);
-  const draftKey = screen.current.draftKey!;
-  screen.clearWorkspace(draftKey);
-  mocks.writeSettings.mockClear();
-  expect(screen.snapshot(draftKey).workspaceSelection).toBeUndefined();
-  await screen.render(false);
-  expect(screen.snapshot(draftKey).workspaceSelection).toBeUndefined();
-  expect(mocks.writeSettings).not.toHaveBeenCalled();
-  await screen.expireIdle();
-  screen.holdStatus();
-  await screen.render(true);
-  expect(screen.snapshot(draftKey).workspaceSelection).toBeUndefined();
-  await screen.emit("/a", "main", false);
-  expect(screen.snapshot(draftKey).workspaceSelection).toBeUndefined();
-  expect(mocks.writeSettings).not.toHaveBeenCalled();
-});
-
-it("uses cached repository capability and branch defaults while offline", async () => {
-  using screen = setup();
-  screen.offline();
-  await screen.render(true);
-  expect(screen.current.currentCheckoutBranchName).toBeNull();
-  expect(screen.current.isGitRepoKnown).toBe(true);
-  expect(screen.current.workspaceMode).toBe("worktree");
-  expect(screen.current.selectedBranchName).toBe("main");
-  const draftKey = screen.current.draftKey!;
-  expect(screen.snapshot(draftKey).workspaceSelection).toBeUndefined();
-  await screen.render(false);
-  await screen.expireIdle();
   await screen.render(true);
   expect(screen.current.draftKey).toBe(draftKey);
-  expect(screen.current.selectedBranchName).toBe("main");
+  expect(screen.current.prompt).toBe("keep this draft");
 });

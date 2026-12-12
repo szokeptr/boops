@@ -2,11 +2,10 @@
 
 Boops can run installed ACP commands or coding agents from the official
 [ACP Registry](https://agentclientprotocol.com/get-started/registry). Registry agents bring their
-own models, tools, and sign-in, while Boops provides projects, threads, checkpoints, and task
-delegation.
+own models, tools, and sign-in, while Boops provides projects, threads, and task delegation.
 
-Agents that Boops supports as their own providers, such as Codex, Claude, Cursor, Grok, OpenCode,
-Pi, and [Antigravity](./providers-antigravity.md), don't appear in the Registry list. Enable them in
+Agents that Boops supports as their own providers, such as Codex, Claude, OpenCode, and
+[Antigravity](./providers-antigravity.md), don't appear in the Registry list. Enable them in
 **Settings → Providers** instead.
 
 Boops prefers the current ACP v2 preview protocol and uses its richer messages, usage, plans,
@@ -73,8 +72,7 @@ are kept. ACP does not describe account isolation, so adding another instance do
 a separate account; use the agent's own configuration to isolate accounts when supported.
 
 If an agent cannot complete its advertised flow remotely, its CLI remains available on the
-server. For example, Codex supports `codex login --device-auth`, and Grok Build supports
-`grok login --device-auth`.
+server. For example, Codex supports `codex login --device-auth`.
 
 ## Models and options
 
@@ -126,15 +124,8 @@ Registry agents can schedule work and use Boops' MCP tools. Child-task presentat
 the agent exposes: ACP has no portable native subagent-lineage contract, so richer delegation views
 remain agent-specific.
 
-## Checkpoints
-
-Checkpoint rollback restores your files as usual. ACP agents cannot rewind their own conversation,
-so the next turn after a rollback starts a fresh agent session that no longer remembers the
-conversation from before the checkpoint.
-
-Registry instances are not used for Boops' app-owned text generation, such as thread titles, commit
-messages, branch names, or pull request descriptions. Configure a text-generation-capable provider
-for those actions.
+Registry instances are not used for Boops' app-owned text generation, such as thread titles.
+Configure a text-generation-capable provider for those.
 
 ## Advanced configuration
 
