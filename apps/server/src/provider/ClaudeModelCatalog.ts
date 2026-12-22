@@ -127,6 +127,25 @@ function stripClaudeContextWindowSuffix(value: string): string {
   return value.replace(/\[[^\]]*\]$/, "").trim();
 }
 
+const CLAUDE_FAMILY_ALIASES: ReadonlySet<string> = new Set(["opus", "sonnet", "haiku", "fable"]);
+
+/** Drops the region, version and date that Bedrock, Vertex and snapshot ids add to a model id. */
+function stripClaudeModelDecoration(id: string): string {
+  return id
+    .replace(/^(?:[a-z-]+\.)?anthropic\./, "")
+    .replace(/-v\d+(?::\d+)?$/, "")
+    .replace(/@[^@]*$/, "")
+    .replace(/-\d{8}$/, "");
+}
+
+/** `claude-opus-5-6` reads as "Claude Opus 5.6"; other ids have no derived name. */
+function claudeModelNameFromId(id: string): string | undefined {
+  const [, family, major, minor] =
+    /^claude-([a-z]+)-(\d+)(?:-(\d+))?$/.exec(stripClaudeModelDecoration(id)) ?? [];
+  if (!family || !major) return undefined;
+  return `Claude ${family[0]!.toUpperCase()}${family.slice(1)} ${minor ? `${major}.${minor}` : major}`;
+}
+
 export function claudeReportedModels(
   catalog: ClaudeModelCatalog,
   customModels: ReadonlyArray<CustomModelSetting>,
@@ -141,18 +160,31 @@ export function claudeReportedModels(
   );
   const models: Array<ServerProviderModel> = [];
   for (const info of reported) {
-    const slug = info.value.trim();
+    const value = info.value.trim();
     // `default` is Claude Code's pointer at its own default model, not a model.
-    if (!slug || slug === "default") continue;
-    const ids = [slug, info.resolvedModel ?? ""]
-      .map((id) => stripClaudeContextWindowSuffix(id).toLowerCase())
-      .filter((id) => id.length > 0);
+    if (!value || value === "default") continue;
+    const valueId = stripClaudeContextWindowSuffix(value).toLowerCase();
+    const target = stripClaudeContextWindowSuffix(info.resolvedModel ?? "");
+    const targetId = target.toLowerCase();
+    // Claude Code lists a family's newest model only as its alias, which a catalog older than that
+    // model still gives to the previous one. The target id decides whether the model is known.
+    const isNewFamilyModel =
+      CLAUDE_FAMILY_ALIASES.has(valueId) &&
+      targetId !== "" &&
+      !known.has(stripClaudeModelDecoration(targetId));
+    const ids = (isNewFamilyModel ? [targetId] : [valueId, targetId]).filter((id) => id !== "");
     if (ids.some((id) => known.has(id))) continue;
     for (const id of ids) known.add(id);
+    const slug = isNewFamilyModel ? target : value;
+    const label = info.displayName.trim();
+    const name =
+      !label || CLAUDE_FAMILY_ALIASES.has(label.toLowerCase())
+        ? (claudeModelNameFromId(targetId || valueId) ?? (isNewFamilyModel ? slug : label || slug))
+        : label;
     const efforts = info.supportsEffort ? (info.supportedEffortLevels ?? []) : [];
     models.push({
       slug,
-      name: info.displayName.trim() || slug,
+      name,
       isCustom: false,
       capabilities: {
         optionDescriptors: efforts.length
