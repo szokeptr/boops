@@ -1,4 +1,4 @@
-import type { ThreadId } from "@t3tools/contracts";
+import type { ArtifactData, ThreadId } from "@t3tools/contracts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
@@ -144,9 +144,10 @@ export class HtmlRender extends Context.Service<
       | PreviewBrowserHost.PreviewBrowserHostError
       | HeadlessChrome.HtmlRenderBrowserError
     >;
-    /** Base64 JPEGs of a prepared page's top, per theme; none without an installed browser. */
+    /** Base64 JPEGs of an artifact page's top, per theme; none without an installed browser. */
     readonly thumbnails: (
       html: string,
+      artifactData: ArtifactData,
     ) => Effect.Effect<
       Option.Option<Readonly<Record<ThemeAppearance, string>>>,
       PreviewBrowserHost.PreviewBrowserHostError | HeadlessChrome.HtmlRenderBrowserError
@@ -523,7 +524,10 @@ const make = Effect.gen(function* () {
     } satisfies HtmlPreview;
   });
 
-  const thumbnails = Effect.fn("HtmlRender.thumbnails")(function* (html: string) {
+  const thumbnails = Effect.fn("HtmlRender.thumbnails")(function* (
+    html: string,
+    artifactData: ArtifactData,
+  ) {
     const executable = yield* previewBrowser.installed;
     if (Option.isNone(executable)) return Option.none();
     const captured = yield* launching(executable.value, (noSandbox) =>
@@ -531,18 +535,20 @@ const make = Effect.gen(function* () {
         executable: executable.value,
         noSandbox,
         html,
+        artifactData,
         width: THUMBNAIL_WIDTH,
         height: THUMBNAIL_HEIGHT,
         scale: 0.5,
         themes: (["light", "dark"] as const).map((appearance) => ({
           appearance,
-          urlFragment: htmlRenderThemeFragment(
+          // The token makes the page's data script ask its host, here the capture.
+          urlFragment: `${htmlRenderThemeFragment(
             htmlRenderTheme(
               appearance === "light" ? T3_CODE_LIGHT_THEME_COLORS : T3_CODE_DARK_THEME_COLORS,
               appearance,
               HTML_RENDER_MEASURE_FONTS,
             ),
-          ),
+          )}&boops-data=thumbnail`,
         })),
       }).pipe(Effect.provideContext(services)),
     );

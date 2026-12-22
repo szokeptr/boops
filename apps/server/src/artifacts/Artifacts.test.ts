@@ -14,6 +14,7 @@ import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
 import { createAttachmentId } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
@@ -43,10 +44,10 @@ const harness = Effect.gen(function* () {
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({ onArtifactDeleted: Effect.void }),
         Layer.mock(HtmlRender.HtmlRender)({
           prepare: (html) => Effect.succeed(`<!--prepared-->${html}`),
-          thumbnails: (html) =>
+          thumbnails: (html, { json }) =>
             Effect.succeedSome({
-              light: Buffer.from(`light:${html}`).toString("base64"),
-              dark: Buffer.from(`dark:${html}`).toString("base64"),
+              light: Buffer.from(`light:${html}:${json}`).toString("base64"),
+              dark: Buffer.from(`dark:${html}:${json}`).toString("base64"),
             }),
         }),
         Layer.mock(ProjectService.ProjectService)({
@@ -216,7 +217,7 @@ it.effect("saves a thread's inline page as is, and only that thread's", () =>
 );
 
 it.effect(
-  "thumbnails are captured after publishing, and deleting an artifact or its bot removes its versions and files",
+  "thumbnails follow a page and its data, and deleting an artifact or its bot removes its versions and files",
   () =>
     run((events) =>
       Effect.gen(function* () {
@@ -241,18 +242,32 @@ it.effect(
         assert.deepEqual(yield* Queue.take(updates), []);
 
         const kept = yield* page(otherBot);
-        let thumbnails: { readonly light: string; readonly dark: string } | undefined;
-        while (thumbnails === undefined) {
-          const listed = (yield* Queue.take(updates)).find((artifact) => artifact.id === kept.id);
-          thumbnails = listed?.versions.at(-1)?.thumbnails;
-        }
-        const thumbnailPath = `${config.attachmentsDir}/${thumbnails.dark}.jpg`;
-        assert.strictEqual(yield* fs.readFileString(thumbnailPath), "dark:<!--prepared--><p>x</p>");
+        const nextThumbnail = Effect.fnUntraced(function* (previous?: string) {
+          while (true) {
+            const listed = (yield* Queue.take(updates)).find((artifact) => artifact.id === kept.id);
+            const id = listed?.versions.at(-1)?.thumbnails?.dark;
+            const path = `${config.attachmentsDir}/${id}.jpg`;
+            if (id !== undefined && path !== previous) return path;
+          }
+        });
+        const firstThumbnail = yield* nextThumbnail();
+        assert.strictEqual(
+          yield* fs.readFileString(firstThumbnail),
+          "dark:<!--prepared--><p>x</p>:null",
+        );
+        yield* artifacts.writeData({ artifactId: kept.id, revision: 0, json: "1" });
+        yield* artifacts.writeData({ artifactId: kept.id, revision: 1, json: "2" });
+        yield* TestClock.adjust("1 minute");
+        const thumbnailPath = yield* nextThumbnail(firstThumbnail);
+        assert.strictEqual(
+          yield* fs.readFileString(thumbnailPath),
+          "dark:<!--prepared--><p>x</p>:2",
+        );
 
         const removed = yield* page(bot);
         const pagePath = `${config.attachmentsDir}/${removed.versions[0]!.attachmentId}.html`;
         yield* artifacts.writeData({ artifactId: removed.id, revision: 0, json: "42" });
-        assert.deepEqual(yield* artifacts.readData(kept.id), { revision: 0, json: "null" });
+        assert.deepEqual(yield* artifacts.readData(kept.id), { revision: 2, json: "2" });
         yield* artifacts.remove(removed.id);
         yield* artifacts.readData(removed.id).pipe(Effect.flip);
         yield* artifacts
@@ -267,6 +282,7 @@ it.effect(
         while (list.some((artifact) => artifact.id === kept.id)) list = yield* Queue.take(updates);
         assert.deepEqual(list, []);
         assert.isFalse(yield* fs.exists(thumbnailPath));
+        assert.isFalse(yield* fs.exists(firstThumbnail));
       }),
     ),
 );
