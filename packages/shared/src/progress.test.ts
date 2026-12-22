@@ -88,6 +88,13 @@ describe("progressView", () => {
     expect(says(rest)).toBe(text);
   });
 
+  it("gives a clock time across midnight while it is close", () => {
+    const late = NOON + 11.5 * 60 * 60_000;
+    const due = at(60 * 12.5);
+    const { facts } = progressView(item({ eta: due, firstEta: due }), late - 60_000, clock);
+    expect(facts).toEqual(["by 0:30"]);
+  });
+
   it("fills the ring from the count, else from the steps behind it", () => {
     const part = (rest: Partial<ProgressItem>) => progressView(item(rest), NOON, clock).part;
     expect(part({ count: { done: 10, total: 40 }, steps: ["a", "b"], step: 2 })).toBe(0.25);

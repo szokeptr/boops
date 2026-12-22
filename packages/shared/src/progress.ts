@@ -34,8 +34,10 @@ function durationLabel(ms: number): string {
   return days === 1 ? "1 day" : `${days} days`;
 }
 
-/** A time as the end of "by …" or "due …": a clock time today, else the day. */
+/** A time as the end of "by …" or "due …": a clock time while it is close, else the day. */
 function momentLabel(at: number, now: number, clockTime: FormatClock): string {
+  // Just past midnight is not "tomorrow" to someone up at eleven.
+  if (Math.abs(at - now) < 12 * HOUR_MS) return clockTime(at);
   const day = dayLabel(at, now);
   if (day === "Today") return clockTime(at);
   return day === "Tomorrow" ? "tomorrow" : day;
