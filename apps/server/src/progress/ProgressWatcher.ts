@@ -156,6 +156,20 @@ function turnTitle(run: ActiveRun): string {
   return asked === null || asked.startsWith("[") ? "Following up" : clip(asked);
 }
 
+/** What a bot reads when work of its own ends, or asks something, out of its sight. */
+function wakeText({ item }: TrackedProgress, kind: "ended" | "question"): string {
+  const said = item.note === null ? "" : `\n\nIt last said: ${item.note}`;
+  const shown = `The user's progress list already shows it as ${item.state}.`;
+  if (item.follows?.type !== "remote-thread") {
+    return `"${item.title}" (${item.key}) reported that it ended: ${item.state}.${said}\n\n${shown} Check the result if it matters, then tell the user what they need to know.`;
+  }
+  const { server, threadId, environmentId } = item.follows;
+  const where = `threadId ${threadId}${environmentId === undefined ? "" : `, environmentId ${environmentId}`}, on the ${server} connector`;
+  return kind === "ended"
+    ? `The thread "${item.title}" ended: ${item.state} (${where}).${said}\n\nRead what came of it with that server's thread_read tool, then tell the user what matters. ${shown} Do not watch the thread again.`
+    : `The thread "${item.title}" waits on an answer (${where}). Read it with that server's pending_request tool. Answer when the answer follows from the task or what the user told you; otherwise ask the user, and answer it once they do. You are told when the thread ends.`;
+}
+
 const assistantLine = (shell: OrchestrationV2ThreadShell | null) =>
   shell?.latestVisibleMessage?.role === "assistant" ? shell.latestVisibleMessage.text : null;
 
@@ -433,10 +447,13 @@ const make = Effect.gen(function* () {
         },
         now,
       );
+      const ended = next.item.state === "done" || next.item.state === "failed";
       return {
         ...next,
         reportAt: writtenAt,
         item: { ...next.item, follows: { type: "script" } },
+        // Nobody else tells the bot: it ended its turn when the program was running.
+        wake: ended ? { kind: "ended", ref: String(writtenAt) } : null,
       };
     });
   });
@@ -446,8 +463,7 @@ const make = Effect.gen(function* () {
     bot: OrchestrationProjectShell,
   ) {
     const { item, wake } = tracked;
-    if (wake === null || item.follows?.type !== "remote-thread") return;
-    const { server, threadId, environmentId } = item.follows;
+    if (wake === null) return;
     const origin = yield* threads.getThreadShell(tracked.originThreadId);
     const root = origin && (yield* threads.getThreadShell(origin.lineage.rootThreadId));
     const mainThreadId = bot.mainThreadId ?? null;
@@ -459,8 +475,6 @@ const make = Effect.gen(function* () {
         ? root.id
         : mainThreadId;
     if (target === null) return;
-    const where = `threadId ${threadId}${environmentId === undefined ? "" : `, environmentId ${environmentId}`}, on the ${server} connector`;
-    const said = item.note === null ? "" : `\n\nIt last said: ${item.note}`;
     const ended = wake.kind === "ended";
     const outcome =
       item.state === "failed" ? "failed" : item.state === "stopped" ? "cancelled" : "completed";
@@ -469,9 +483,7 @@ const make = Effect.gen(function* () {
       commandId: CommandId.make(`progress-wake:${item.id}:${wake.kind}:${wake.ref}`),
       messageId: MessageId.make(`progress-wake:${item.id}:${wake.kind}:${wake.ref}`),
       threadId: target,
-      text: ended
-        ? `The thread "${item.title}" ended: ${item.state} (${where}).${said}\n\nRead what came of it with that server's thread_read tool, then tell the user what matters. Their progress list already shows it as ${item.state}; do not watch the thread again.`
-        : `The thread "${item.title}" waits on an answer (${where}). Read it with that server's pending_request tool. Answer when the answer follows from the task or what the user told you; otherwise ask the user, and answer it once they do. You are told when the thread ends.`,
+      text: wakeText(tracked, wake.kind),
       notification: {
         source: { kind: "background_task" },
         outcome: ended ? outcome : "updated",

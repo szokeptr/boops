@@ -133,7 +133,7 @@ export const layer = McpToolAccess.toLayer(ProgressToolkit, {
             message:
               statusFile === null
                 ? `The user sees "${item.key}". Boops keeps it current and closes it when that work ends. Don't mention it unless asked.`
-                : `The user sees "${item.key}". Only you report on it: close it when it ends. A program can report too, with no turn: have it write JSON such as {"done":12,"total":40} to statusFile whenever that changes, and {"state":"done","note":"…"} at the end. It takes done, total, step, note, state and eta. Don't mention any of this unless asked.`,
+                : `The user sees "${item.key}". Only you report on it: close it when it ends. If a program does the work, it can report instead: have it write JSON such as {"done":12,"total":40} to statusFile whenever that changes, and {"state":"done","note":"…"} or failed at the end. It takes done, total, step, note, state and eta. Then end your turn; you are woken when it reports the end, so never wait for it. Don't mention any of this unless asked.`,
           };
         }
       }

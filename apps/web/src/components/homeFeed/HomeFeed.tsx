@@ -4,7 +4,11 @@ import {
   nextCheckInLabel,
   workingLabel,
 } from "@t3tools/client-runtime/state/homePresentation";
-import { foldProgress, progressEntryKey } from "@t3tools/client-runtime/state/progress";
+import {
+  foldProgress,
+  progressEntryKey,
+  progressSummary,
+} from "@t3tools/client-runtime/state/progress";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Link, useLocation } from "@tanstack/react-router";
 import { ChevronDownIcon, ClockIcon, RefreshCwIcon } from "lucide-react";
@@ -51,6 +55,7 @@ import { type Ask, type LineBot, useHomeBriefing } from "./useHomeBriefing";
 
 const FOLDED_TASKS = 4;
 const SHELF_ARTIFACTS = 4;
+const IN_PROGRESS_ID = "in-progress";
 
 const entryKey = (entry: HomeFeedEntry) => `${entry.environmentId}:${entry.card.id}`;
 
@@ -119,6 +124,7 @@ export function HomeFeed() {
       ? briefing.tasks
       : briefing.tasks.slice(0, FOLDED_TASKS);
   const work = allProgress ? briefing.progress : foldProgress(briefing.progress);
+  const inFlight = progressSummary(briefing.progress);
   const shelf = useArtifactShelf(rows);
   const hasNews = briefing.notes.length + briefing.tiles.length > 0;
   const hasAside = hasNews || shelf.length > 0;
@@ -143,10 +149,11 @@ export function HomeFeed() {
                   : homeHeadline(order.map((bot) => bot.bot?.name ?? "A bot"))
               }
               detail={
+                (inFlight === null ? null : <a href={`#${IN_PROGRESS_ID}`}>{inFlight}</a>) ??
                 working ??
                 (next === null ? "Check-ins are off" : front ? `Next check-in ${next}` : null)
               }
-              working={working !== null}
+              working={inFlight !== null || working !== null}
               controls={
                 // Its label, not its hover box, lines up with the card below.
                 <div className="-me-2.5">
@@ -188,7 +195,7 @@ export function HomeFeed() {
             )}
           </section>
           {work.length > 0 ? (
-            <Section title="In progress">
+            <Section title="In progress" id={IN_PROGRESS_ID}>
               <ul className="flex flex-col gap-0.5">
                 {work.map((entry) => (
                   <HomeProgressRow
@@ -315,7 +322,7 @@ const headlineDate = new Intl.DateTimeFormat(undefined, {
 function Headline(props: {
   readonly nowMs: number;
   readonly title: string;
-  readonly detail: string | null;
+  readonly detail: ReactNode;
   readonly working: boolean;
   readonly controls: ReactNode;
 }) {
@@ -334,7 +341,7 @@ function Headline(props: {
           {props.title}
         </h1>
         {props.detail === null ? null : (
-          <p className="mt-1.5 flex items-center gap-2 text-muted-foreground text-sm">
+          <p className="mt-1.5 flex items-center gap-2 text-muted-foreground text-sm [&_a]:rounded-sm [&_a]:outline-none [&_a]:hover:text-foreground [&_a]:focus-visible:ring-2 [&_a]:focus-visible:ring-ring [&_a]:focus-visible:ring-inset">
             {props.working ? (
               <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-bot-working" />
             ) : null}
@@ -349,11 +356,12 @@ function Headline(props: {
 
 function Section(props: {
   readonly title: string;
+  readonly id?: string;
   readonly action?: ReactNode;
   readonly children: ReactNode;
 }) {
   return (
-    <section>
+    <section id={props.id}>
       <div className="mb-1.5 flex items-baseline justify-between gap-3">
         <h2 className="font-bold text-xl tracking-tight">{props.title}</h2>
         {props.action}
