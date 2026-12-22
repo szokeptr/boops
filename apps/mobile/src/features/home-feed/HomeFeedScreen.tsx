@@ -1,6 +1,11 @@
 import { HeaderHeightContext } from "@react-navigation/elements";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import type { BotRow } from "@t3tools/client-runtime/state/bot-list";
+import {
+  homeHeadline,
+  nextCheckInLabel,
+  workingLabel,
+} from "@t3tools/client-runtime/state/homePresentation";
 import type { HomeFeedChange } from "@t3tools/contracts";
 import { use, useEffect, useState, type ReactNode } from "react";
 import { Platform, Pressable, RefreshControl, useWindowDimensions, View } from "react-native";
@@ -46,14 +51,7 @@ import { useWorkspaceTabs } from "../workspace/WorkspaceTabsContext";
 import { AskCard, askTitle } from "./AskCard";
 import { CrewLine, WaitingLine } from "./BotLine";
 import { snoozeTime, type CardActions } from "./CardMenu";
-import {
-  CHECK_IN_SCHEDULES,
-  checkInSchedule,
-  feedAge,
-  homeHeadline,
-  nextCheckInLabel,
-  workingLabel,
-} from "./homeFeedPresentation";
+import { CHECK_IN_SCHEDULES, checkInSchedule, feedAge } from "./homeFeedPresentation";
 import { NewsTile, NoteRow } from "./NewsCards";
 import { TaskRow } from "./TaskRow";
 import { useHomeBriefing, type Ask, type LineBot } from "./useHomeBriefing";

@@ -1,169 +1,425 @@
+import type { BotRow } from "@t3tools/client-runtime/state/bot-list";
+import {
+  homeHeadline,
+  nextCheckInLabel,
+  workingLabel,
+} from "@t3tools/client-runtime/state/homePresentation";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { ChevronDownIcon, ClockIcon, InboxIcon, RefreshCwIcon } from "lucide-react";
-import { useState } from "react";
+import { Link, useLocation } from "@tanstack/react-router";
+import { ChevronDownIcon, ClockIcon, RefreshCwIcon } from "lucide-react";
+import { type ReactNode, useState } from "react";
 
 import { useBotRows } from "~/hooks/useBotRows";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { usePrimarySettings } from "~/hooks/useSettings";
-import { useHomeFeed, useHomeFeedCommands, useHomeFeedRefreshTimes } from "~/state/homeFeed";
-import { formatRelativeTimeLabel, formatUpcomingTimestamp } from "~/timestampFormat";
+import { cn } from "~/lib/utils";
+import { useAllEnvironmentArtifacts } from "~/state/artifacts";
+import {
+  type HomeFeedEntry,
+  useHomeFeed,
+  useHomeFeedCommands,
+  useHomeFeedRefreshTimes,
+} from "~/state/homeFeed";
+import { formatShortTimestamp } from "~/timestampFormat";
 
+import { ArtifactTile } from "../artifacts/ArtifactTile";
 import { useOpenBot } from "../bots/BotSidebar";
 import { Button } from "../ui/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../ui/empty";
-import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "../ui/menu";
+import {
+  Menu,
+  MenuItem,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "../ui/menu";
 import { ScrollArea } from "../ui/scroll-area";
 import { toastManager } from "../ui/toast";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { HomeFeedCardView } from "./HomeFeedCard";
+import { askTitle, HomeAskCard } from "./HomeAskCard";
+import type { HomeCardActions } from "./homeCards";
 import { CHECK_IN_SCHEDULES, checkInScheduleOf } from "./homeFeed.logic";
+import { CrewLine, WaitingLine } from "./HomeLine";
+import { HomeNoteRow, HomeTile } from "./HomeNews";
+import { HomeTaskRow } from "./HomeTaskRow";
+import { homeFeedCardAnchor } from "./useChecklistTicks";
+import { type Ask, type LineBot, useHomeBriefing } from "./useHomeBriefing";
 
-/** Every bot's cards from every environment, newest and most important first. */
+const FOLDED_TASKS = 4;
+const SHELF_ARTIFACTS = 4;
+
+const entryKey = (entry: HomeFeedEntry) => `${entry.environmentId}:${entry.card.id}`;
+
+/** Home: what every bot needs from the user, then what to do, then what to read. */
 export function HomeFeed() {
   const feed = useHomeFeed();
   const commands = useHomeFeedCommands();
   const openBot = useOpenBot();
-  const bots = new Map(useBotRows().map((row) => [row.key, row]));
+  const rows = useBotRows();
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const nowMinute = useNowMinute();
   const nowMs = Date.parse(`${nowMinute}:00.000Z`);
+  const formatClock = (time: Date) => formatShortTimestamp(time.toISOString(), timestampFormat);
+  const home = useHomeBriefing({ feed, bots: rows, nowMs, update: commands.update });
+  const { briefing, order } = home;
+  const [front] = order;
+  const [allTasks, setAllTasks] = useState(false);
 
-  const upcoming =
-    feed.nextRefreshAt === null
+  // A link to a question brings its bot to the front; every other card scrolls into view by id.
+  const linked = useLocation({ select: (location) => location.hash });
+  const [shownLink, setShownLink] = useState("");
+  const linkedBot =
+    linked === "" || linked === shownLink
+      ? undefined
+      : order.find((bot) =>
+          bot.asks.some((ask) => ask.type === "card" && homeFeedCardAnchor(ask.entry) === linked),
+        );
+  if (linkedBot !== undefined) {
+    setShownLink(linked);
+    home.ask(linkedBot.key);
+  }
+
+  const actions: HomeCardActions = { update: commands.update, hide: commands.hide, openBot };
+  const bots = new Map(rows.map((row) => [row.key, row]));
+  const botOf = (entry: HomeFeedEntry) =>
+    bots.get(`${entry.environmentId}:${entry.card.projectId}`) ?? null;
+  const openAsk = (bot: LineBot, ask: Ask) => {
+    if (bot.bot === null) return;
+    void openBot(
+      ask.type === "conversation" ? { ...bot.bot, mainThreadId: ask.waiting.threadId } : bot.bot,
+    );
+  };
+  const next =
+    feed.nextRefreshAt === null ? null : nextCheckInLabel(feed.nextRefreshAt, nowMs, formatClock);
+  const askNow =
+    feed.refreshableEnvironmentIds.length === 0
       ? null
-      : formatUpcomingTimestamp(feed.nextRefreshAt, timestampFormat, nowMs);
-  const nextCheckIn =
-    feed.nextRefreshAt === null || upcoming === null
-      ? "Check-ins are off"
-      : new Date(feed.nextRefreshAt).toDateString() === new Date(nowMs).toDateString()
-        ? `Next check-in at ${upcoming}`
-        : `Next check-in ${upcoming}`;
-  const actions = { update: commands.update, hide: commands.hide, openBot };
+      : async () => {
+          const pinged = await commands.refresh(feed.refreshableEnvironmentIds);
+          if (pinged === null) return;
+          // Cards arrive a minute later as bots reply, so say that something happened.
+          toastManager.add({
+            type: "success",
+            title:
+              pinged === 0
+                ? "Bots were asked moments ago"
+                : `Asked ${pinged} ${pinged === 1 ? "bot" : "bots"} for updates`,
+          });
+        };
+  const working = workingLabel(briefing.working.map((bot) => bot.name));
+  const tasks =
+    allTasks || briefing.tasks.length <= FOLDED_TASKS + 1
+      ? briefing.tasks
+      : briefing.tasks.slice(0, FOLDED_TASKS);
+  const shelf = useArtifactShelf(rows);
+  const hasNews = briefing.notes.length + briefing.tiles.length > 0;
+  const hasAside = hasNews || shelf.length > 0;
+  const settled = feed.loaded || feed.entries.length > 0;
 
   return (
-    <ScrollArea className="min-h-0 flex-1">
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-3 px-4 pt-5 pb-16 sm:px-6">
-        <header className="flex flex-col gap-0.5 pb-2">
-          <div className="flex items-center justify-between gap-3">
-            <h1 className="min-w-0 truncate font-semibold text-2xl tracking-tight">Home</h1>
-            <div className="flex shrink-0 items-center gap-1">
-              <CheckInScheduleMenu environmentIds={feed.refreshableEnvironmentIds} />
-              {feed.refreshableEnvironmentIds.length > 0 ? (
-                <RefreshButton refresh={() => commands.refresh(feed.refreshableEnvironmentIds)} />
-              ) : null}
-            </div>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            {nextCheckIn}
-            {feed.lastRefreshAt !== null
-              ? ` · checked ${formatRelativeTimeLabel(feed.lastRefreshAt, nowMs)}`
-              : null}
-          </p>
-        </header>
-        {feed.errors.map((error) => (
-          <p key={error.label} className="text-muted-foreground text-sm">
-            {error.label}: {error.message}
-          </p>
-        ))}
-        {feed.entries.length === 0 ? (
-          feed.loaded ? (
-            <Empty size="compact">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <InboxIcon />
-                </EmptyMedia>
-                <EmptyTitle>Nothing new</EmptyTitle>
-                <EmptyDescription>
-                  Your bots post here when something needs you. {nextCheckIn}.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : null
-        ) : (
-          feed.entries.map((entry) => (
-            <HomeFeedCardView
-              key={`${entry.environmentId}:${entry.card.id}`}
-              entry={entry}
-              bot={bots.get(`${entry.environmentId}:${entry.card.projectId}`) ?? null}
-              actions={actions}
-              timestampFormat={timestampFormat}
-            />
-          ))
+    <ScrollArea className="@container/home min-h-0 flex-1">
+      <div
+        className={cn(
+          "mx-auto grid w-full max-w-xl gap-x-14 gap-y-10 px-5 pt-3 pb-20 sm:px-8",
+          hasAside &&
+            "@min-[60rem]/home:max-w-6xl @min-[60rem]/home:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]",
         )}
+      >
+        <div className="flex min-w-0 flex-col gap-10">
+          <section aria-label="Waiting for you">
+            <Headline
+              nowMs={nowMs}
+              title={
+                rows.length === 1 && front === undefined && rows[0]!.lastMessagePreview === null
+                  ? `Meet ${rows[0]!.name}`
+                  : homeHeadline(order.map((bot) => bot.bot?.name ?? "A bot"))
+              }
+              detail={
+                working ??
+                (next === null ? "Check-ins are off" : front ? `Next check-in ${next}` : null)
+              }
+              working={working !== null}
+              controls={
+                <CheckInMenu environmentIds={feed.refreshableEnvironmentIds} onAskNow={askNow} />
+              }
+            />
+            {feed.errors.map((error) => (
+              <p key={error.label} className="mt-2 text-muted-foreground text-sm">
+                {error.label}: {error.message}
+              </p>
+            ))}
+            {!settled ? null : front ? (
+              <div className="mt-1">
+                <WaitingLine
+                  order={order}
+                  answered={home.answering?.phase === "sent"}
+                  questionOf={(bot) => askTitle(bot.asks[0])}
+                  onSelect={(bot, isFront) => {
+                    if (home.answering !== null) return;
+                    if (isFront) openAsk(bot, bot.asks[0]);
+                    else home.ask(bot.key);
+                  }}
+                />
+                <HomeAskCard
+                  order={[front, ...order.slice(1)]}
+                  answering={home.answering}
+                  actions={actions}
+                  onAnswer={(entry, response, text) => void home.answer(entry, response, text)}
+                  onOpen={openAsk}
+                  onPass={home.pass}
+                />
+              </div>
+            ) : (
+              <div className="mt-6">
+                <CrewLine bots={rows} onSelect={(row) => void openBot(row)} />
+                <RestCard rows={rows} next={next} onAskNow={askNow} onOpenBot={openBot} />
+              </div>
+            )}
+          </section>
+          {tasks.length > 0 ? (
+            <Section title="To do">
+              <ul className="flex flex-col gap-0.5">
+                {tasks.map((task) => (
+                  <HomeTaskRow
+                    key={entryKey(task.entry)}
+                    task={task}
+                    bot={botOf(task.entry)}
+                    actions={actions}
+                    nowMs={nowMs}
+                    formatClock={formatClock}
+                  />
+                ))}
+              </ul>
+              {tasks.length < briefing.tasks.length ? (
+                <div className="mt-1 ps-6">
+                  <Button variant="ghost-muted" size="sm" onClick={() => setAllTasks(true)}>
+                    Show {briefing.tasks.length - tasks.length} more
+                  </Button>
+                </div>
+              ) : null}
+            </Section>
+          ) : null}
+        </div>
+        {hasAside ? (
+          <div className="flex min-w-0 flex-col gap-10 @min-[60rem]/home:pt-6">
+            {hasNews ? (
+              <Section title="Good to know">
+                {briefing.tiles.length > 0 ? (
+                  <ul className="mt-1 mb-2 grid grid-cols-2 gap-2.5 only:mb-0">
+                    {briefing.tiles.map((entry) => (
+                      <HomeTile
+                        key={entryKey(entry)}
+                        entry={entry}
+                        bot={botOf(entry)}
+                        actions={actions}
+                      />
+                    ))}
+                  </ul>
+                ) : null}
+                {briefing.notes.length > 0 ? (
+                  <ul className="flex flex-col gap-0.5">
+                    {briefing.notes.map((entry) => (
+                      <HomeNoteRow
+                        key={entryKey(entry)}
+                        entry={entry}
+                        bot={botOf(entry)}
+                        actions={actions}
+                      />
+                    ))}
+                  </ul>
+                ) : null}
+              </Section>
+            ) : null}
+            {shelf.length > 0 ? (
+              <Section
+                title="Artifacts"
+                action={
+                  <Link
+                    to="/artifacts"
+                    className="rounded-md px-1 text-muted-foreground text-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                  >
+                    See all
+                  </Link>
+                }
+              >
+                <ul className="mt-1 grid grid-cols-2 gap-x-3 gap-y-5">
+                  {shelf.map(({ environmentId, artifact, bot }) => (
+                    <li key={`${environmentId}:${artifact.id}`} className="min-w-0">
+                      <ArtifactTile environmentId={environmentId} artifact={artifact} bot={bot} />
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </ScrollArea>
   );
 }
 
-function RefreshButton(props: { readonly refresh: () => Promise<number | null> }) {
-  const [refreshing, setRefreshing] = useState(false);
-  const refresh = async () => {
-    setRefreshing(true);
-    const pinged = await props.refresh();
-    setRefreshing(false);
-    if (pinged === null) return;
-    toastManager.add({
-      type: "success",
-      title:
-        pinged === 0
-          ? "Bots were asked moments ago"
-          : `Asked ${pinged} ${pinged === 1 ? "bot" : "bots"} for updates`,
-    });
-  };
+/** The pages worth reopening: pinned ones, then whatever changed last. */
+function useArtifactShelf(rows: ReadonlyArray<BotRow>) {
+  const bots = new Map(rows.map((row) => [row.key, row]));
+  return useAllEnvironmentArtifacts()
+    .flatMap(({ environmentId, artifacts }) =>
+      artifacts.map((artifact) => ({
+        environmentId,
+        artifact,
+        bot: bots.get(`${environmentId}:${artifact.projectId}`) ?? null,
+      })),
+    )
+    .sort(
+      (a, b) =>
+        Number(Boolean(b.artifact.pinnedAt)) - Number(Boolean(a.artifact.pinnedAt)) ||
+        Date.parse(b.artifact.updatedAt) - Date.parse(a.artifact.updatedAt),
+    )
+    .slice(0, SHELF_ARTIFACTS);
+}
+
+const headlineDate = new Intl.DateTimeFormat(undefined, {
+  weekday: "long",
+  month: "long",
+  day: "numeric",
+});
+
+function Headline(props: {
+  readonly nowMs: number;
+  readonly title: string;
+  readonly detail: string | null;
+  readonly working: boolean;
+  readonly controls: ReactNode;
+}) {
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Refresh"
-            disabled={refreshing}
-            onClick={() => void refresh()}
-          />
-        }
-      >
-        <RefreshCwIcon />
-      </TooltipTrigger>
-      <TooltipPopup>Ask bots for updates</TooltipPopup>
-    </Tooltip>
+    <header className="flex items-start justify-between gap-4">
+      <div className="min-w-0">
+        <p className="font-semibold text-muted-foreground text-sm">
+          {headlineDate.format(new Date(props.nowMs))}
+        </p>
+        <h1 className="mt-0.5 text-balance font-bold text-4xl tracking-tight">{props.title}</h1>
+        {props.detail === null ? null : (
+          <p className="mt-1.5 flex items-center gap-2 text-muted-foreground text-sm">
+            {props.working ? (
+              <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-bot-working" />
+            ) : null}
+            {props.detail}
+          </p>
+        )}
+      </div>
+      <div className="shrink-0 pt-6">{props.controls}</div>
+    </header>
   );
 }
 
-function CheckInScheduleMenu(props: { readonly environmentIds: ReadonlyArray<EnvironmentId> }) {
+function Section(props: {
+  readonly title: string;
+  readonly action?: ReactNode;
+  readonly children: ReactNode;
+}) {
+  return (
+    <section>
+      <div className="mb-1.5 flex items-baseline justify-between gap-3">
+        <h2 className="font-bold text-xl tracking-tight">{props.title}</h2>
+        {props.action}
+      </div>
+      {props.children}
+    </section>
+  );
+}
+
+function RestCard(props: {
+  readonly rows: ReadonlyArray<BotRow>;
+  readonly next: string | null;
+  readonly onAskNow: (() => Promise<void>) | null;
+  readonly onOpenBot: (row: BotRow) => unknown;
+}) {
+  const [asking, setAsking] = useState(false);
+  const { onAskNow } = props;
+  const [only] = props.rows;
+  // A lone bot that has never said a word is somebody's first.
+  const first = props.rows.length === 1 && only?.lastMessagePreview === null ? only : null;
+  return (
+    <div className="flex flex-col items-center rounded-3xl bg-card px-6 pt-8 pb-7 text-center text-card-foreground">
+      <h2 className="font-bold text-xl tracking-tight">
+        {first ? "Nothing to show yet" : "Nothing needs you"}
+      </h2>
+      <p className="mt-1 text-balance text-muted-foreground text-sm">
+        {first
+          ? `When ${first.name} has a question or a task for you, this is where it waits.`
+          : props.next === null
+            ? "Check-ins are off."
+            : `Your bots check in again ${props.next}.`}
+      </p>
+      <div className="mt-5 empty:hidden">
+        {first ? (
+          <Button variant="contrast" onClick={() => void props.onOpenBot(first)}>
+            Talk to {first.name}
+          </Button>
+        ) : onAskNow ? (
+          <Button
+            variant="outline"
+            disabled={asking}
+            onClick={() => {
+              setAsking(true);
+              void onAskNow().finally(() => setAsking(false));
+            }}
+          >
+            Ask them now
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** When the bots check in, and asking them now. */
+function CheckInMenu(props: {
+  readonly environmentIds: ReadonlyArray<EnvironmentId>;
+  readonly onAskNow: (() => Promise<void>) | null;
+}) {
+  const { onAskNow } = props;
   const { times, setTimes, editable } = useHomeFeedRefreshTimes(props.environmentIds);
   const schedule = checkInScheduleOf(times);
-  if (!editable || schedule === null) return null;
-  const current = CHECK_IN_SCHEDULES.find((entry) => entry.id === schedule);
+  const canSchedule = editable && schedule !== null;
+  if (!canSchedule && onAskNow === null) return null;
   return (
     <Menu>
-      <MenuTrigger render={<Button variant="ghost" size="sm" aria-label="Check-in schedule" />}>
+      <MenuTrigger render={<Button variant="ghost-muted" size="sm" />}>
         <ClockIcon />
-        {current?.label ?? "Custom"}
-        <ChevronDownIcon className="text-muted-foreground" />
+        Check-ins
+        <ChevronDownIcon />
       </MenuTrigger>
       <MenuPopup align="end">
-        <MenuRadioGroup
-          value={schedule}
-          onValueChange={(value) => {
-            const next = CHECK_IN_SCHEDULES.find((entry) => entry.id === value);
-            if (next && next.id !== schedule) void setTimes(next.times);
-          }}
-        >
-          {CHECK_IN_SCHEDULES.map((entry) => (
-            <MenuRadioItem key={entry.id} value={entry.id} closeOnClick>
-              {entry.label}
-              {entry.times.length > 0 ? (
-                <span className="ms-2 text-muted-foreground">{entry.times.join(", ")}</span>
-              ) : null}
-            </MenuRadioItem>
-          ))}
-          {schedule === "custom" ? (
-            <MenuRadioItem value="custom" disabled>
-              Custom
-            </MenuRadioItem>
-          ) : null}
-        </MenuRadioGroup>
+        {onAskNow ? (
+          <MenuItem onClick={() => void onAskNow()}>
+            <RefreshCwIcon />
+            Ask bots now
+          </MenuItem>
+        ) : null}
+        {onAskNow && canSchedule ? <MenuSeparator /> : null}
+        {canSchedule ? (
+          <MenuRadioGroup
+            value={schedule}
+            onValueChange={(value) => {
+              const next = CHECK_IN_SCHEDULES.find((entry) => entry.id === value);
+              if (next && next.id !== schedule) void setTimes(next.times);
+            }}
+          >
+            {CHECK_IN_SCHEDULES.map((entry) => (
+              <MenuRadioItem key={entry.id} value={entry.id} closeOnClick>
+                {entry.label}
+                {entry.times.length > 0 ? (
+                  <span className="ms-2 text-muted-foreground">{entry.times.join(", ")}</span>
+                ) : null}
+              </MenuRadioItem>
+            ))}
+            {schedule === "custom" ? (
+              <MenuRadioItem value="custom" disabled>
+                Custom ({times[0]?.join(", ")})
+              </MenuRadioItem>
+            ) : null}
+          </MenuRadioGroup>
+        ) : null}
       </MenuPopup>
     </Menu>
   );

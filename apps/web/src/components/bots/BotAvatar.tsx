@@ -52,6 +52,8 @@ const STATUS_LABEL: Readonly<Record<BotAvatarStatus, string>> = {
 /** Eyes follow the pointer, and a click squints or hops, only where they're big enough to read. */
 const LIVELY_MIN_SIZE = 32;
 const HAPPY_MS = 700;
+/** Resting on a bot has it wave; sweeping past a list of them does not. */
+const GREET_AFTER_MS = 180;
 
 function Shape({ shape }: { readonly shape: AvatarShape }) {
   switch (shape.kind) {
@@ -305,6 +307,29 @@ function FurBotAvatar({
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- leaves the shared frame loop on unmount
   useEffect(() => () => playerRef.current?.stop(), []);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pointer listeners on the row or tile around the avatar, which waves when it is hovered
+  useEffect(() => {
+    const host = stageRef.current?.closest<HTMLElement>("[data-bot-greets]");
+    if (!host || !lively || helloUrl === null || status === "working") return;
+    let timer: ReturnType<typeof setTimeout>;
+    const leave = () => clearTimeout(timer);
+    const enter = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse") return;
+      leave();
+      timer = setTimeout(() => {
+        const player = spritePlayer(playerRef, stageRef, sheetRef);
+        if (player && !player.busy) player.play({ clip: "hello", loop: false }, helloUrl);
+      }, GREET_AFTER_MS);
+    };
+    host.addEventListener("pointerenter", enter);
+    host.addEventListener("pointerleave", leave);
+    return () => {
+      leave();
+      host.removeEventListener("pointerenter", enter);
+      host.removeEventListener("pointerleave", leave);
+    };
+  }, [helloUrl, lively, status]);
 
   const tap = () => {
     if (status === "working" || hopUrl === null) return;

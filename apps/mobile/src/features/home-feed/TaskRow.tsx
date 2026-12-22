@@ -1,5 +1,6 @@
 import type { BotOpenItem } from "@t3tools/client-runtime/bot-details";
 import type { BotRow } from "@t3tools/client-runtime/state/bot-list";
+import { taskTimeLabel } from "@t3tools/client-runtime/state/homePresentation";
 import type { HomeFeedChange } from "@t3tools/contracts";
 import * as Haptics from "expo-haptics";
 import { useState } from "react";
@@ -15,7 +16,6 @@ import { cn } from "../../lib/cn";
 import type { EnvironmentHomeFeedCard } from "../../state/homeFeed";
 import { BotAvatarSlot } from "../bots/BotAvatarSlot";
 import { CardMenu, type CardActions } from "./CardMenu";
-import { taskTimeLabel } from "./homeFeedPresentation";
 import { SwipeRow } from "./SwipeRow";
 
 const CHECK_IN = ZoomIn.duration(140).reduceMotion(ReduceMotion.System);

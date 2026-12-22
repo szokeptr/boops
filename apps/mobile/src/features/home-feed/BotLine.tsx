@@ -1,5 +1,5 @@
 import type { BotRow, BotStatus } from "@t3tools/client-runtime/state/bot-list";
-import { furLookFor } from "@t3tools/shared/furAvatar";
+import { furFeetInset, furLookFor } from "@t3tools/shared/furAvatar";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import Animated, {
@@ -17,11 +17,8 @@ import type { LineBot } from "./useHomeBriefing";
 const FACE = 96;
 const WAITING_SCALE = 0.58;
 const CROWDED_SCALE = 0.5;
-/** How far above the bottom of its square canvas a bot's feet are drawn, as a share of it. */
-function feetOf(bot: Pick<BotRow, "avatar" | "name"> | null): number {
-  const look = furLookFor(bot?.avatar, bot?.name ?? "");
-  return 0.1 + (look.shape === "flame" ? 0.03 : 0) + (look.extra === "wings" ? 0.035 : 0);
-}
+const feetOf = (bot: Pick<BotRow, "avatar" | "name"> | null) =>
+  furFeetInset(furLookFor(bot?.avatar, bot?.name ?? ""));
 // How far the feet overlap the card, so a bot stands on it rather than above it.
 const STANCE = 3;
 const EDGE = 14;
