@@ -54,9 +54,15 @@ import { InlineButton } from "../ui/button";
 import { DraftProjectName } from "./DraftProjectName";
 import { DraftHeroProjectHeading } from "./DraftHeroProjectHeading";
 import { TriageDraftHero } from "./TriageDraftHero";
+import { furFeetInset, furLookFor } from "@t3tools/shared/furAvatar";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveProjectDefaultProviderModelSelection } from "../../providerInstances";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
+
+// The hero sits this far above the input, and the bot's feet overlap it a little.
+const HERO_GAP = 16;
+const HERO_FACE = 112;
+const HERO_STANCE = 6;
 
 const ADD_PROJECT_VALUE = "add-project";
 
@@ -425,13 +431,28 @@ export function DraftHeroHeadline({
   }
 
   if (botDraft) {
+    const feetInset = furFeetInset(furLookFor(botDraft.avatar, botDraft.title));
     return (
-      <div className="mx-auto flex w-full max-w-5xl flex-col items-center gap-4">
-        <BotAvatar avatar={botDraft.avatar ?? null} name={botDraft.title} status="idle" size={64} />
-        <h1 className="flex w-full flex-wrap items-baseline justify-center gap-x-2 text-center font-normal text-2xl text-foreground tracking-tight sm:text-3xl">
-          <span>New conversation with</span>
-          <span className="min-w-0 max-w-full font-medium">{projectSelector}</span>
+      <div className="mx-auto flex w-full max-w-5xl flex-col items-center">
+        <h1 className="flex w-full flex-col items-center gap-1 text-center text-foreground">
+          <span className="text-muted-foreground text-sm">New conversation with</span>
+          <span className="min-w-0 max-w-full font-bold text-3xl tracking-tight">
+            {projectSelector}
+          </span>
         </h1>
+        {/* On the input's top edge, the way bots stand on Home's card. */}
+        <div
+          data-bot-greets=""
+          className="relative z-20 mt-1"
+          style={{ marginBottom: -(HERO_GAP + HERO_FACE * feetInset + HERO_STANCE) }}
+        >
+          <BotAvatar
+            avatar={botDraft.avatar ?? null}
+            name={botDraft.title}
+            status="needs-you"
+            size={HERO_FACE}
+          />
+        </div>
       </div>
     );
   }

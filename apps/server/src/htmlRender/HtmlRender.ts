@@ -164,8 +164,8 @@ export class HtmlRender extends Context.Service<
 >()("boops/htmlRender/HtmlRender") {}
 
 // Narrow enough that a page's headline still reads on a tile.
-const THUMBNAIL_WIDTH = 640;
-const THUMBNAIL_HEIGHT = 480;
+const THUMBNAIL_WIDTH = 480;
+const THUMBNAIL_HEIGHT = 360;
 
 const IMAGE_MIME_TYPES: Record<string, string> = {
   png: "image/png",
@@ -539,7 +539,7 @@ const make = Effect.gen(function* () {
         artifactData,
         width: THUMBNAIL_WIDTH,
         height: THUMBNAIL_HEIGHT,
-        scale: 1,
+        scale: 1.5,
         themes: (["light", "dark"] as const).map((appearance) => ({
           appearance,
           // The token makes the page's data script ask its host, here the capture.

@@ -1725,9 +1725,14 @@ export default function ChatView(props: ChatViewProps) {
           providerSubagentModels,
           reportedModelSelection,
         );
-  // A new thread names the permissions its first send uses.
+  // A new thread names the permissions its first send uses. A bot brings its own, so there they
+  // stay in the composer's menu, as in the rest of its conversations.
   const showComposerContextStrip =
-    !embedded && !isServerThread && activeProject !== null && !showProviderSubagentBar;
+    !embedded &&
+    !isServerThread &&
+    activeProject !== null &&
+    !isBotConversation &&
+    !showProviderSubagentBar;
   const terminalShortcutLabelOptions = {
     context: {
       terminalFocus: true,
@@ -3413,10 +3418,9 @@ export default function ChatView(props: ChatViewProps) {
             >
               {isDraftHeroState ? null : (
                 // The conversation dissolves behind the composer instead of showing through below it.
-                <div
-                  aria-hidden
-                  className="absolute inset-x-0 top-0 bottom-0 bg-linear-to-t from-background from-45% to-transparent"
-                />
+                <div aria-hidden className="absolute inset-x-0 top-2 bottom-0 bg-background">
+                  <div className="absolute inset-x-0 bottom-full h-7 bg-linear-to-t from-background to-transparent" />
+                </div>
               )}
               <div ref={draftHeroTransitionGroupRef} className="chat-composer-lane w-full">
                 <div

@@ -11,14 +11,17 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import type { MessageReactionController } from "./MessageReactions";
 
 /**
- * Where a bubble's actions float: over the seam below it, where two stacked bubbles have only
- * padding. Touch has no hover, so there they sit in line with the bubble.
+ * A bubble's actions wait beside its last line, in the room a bubble always leaves on its far
+ * side, so they cover nothing. Touch has no hover, so there they sit in line with the bubble.
  */
 export const MESSAGE_BUBBLE_ACTIONS_CLASS_NAME = cn(
-  "flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 pointer-coarse:opacity-100",
-  "pointer-fine:pointer-events-none pointer-fine:absolute pointer-fine:-bottom-0.75 pointer-fine:z-10 pointer-fine:translate-y-1/2 pointer-fine:rounded-full pointer-fine:border pointer-fine:border-border pointer-fine:bg-popover pointer-fine:px-1 pointer-fine:shadow-xs",
+  "shrink-0 opacity-0 transition-opacity duration-150 focus-within:opacity-100 pointer-coarse:opacity-100",
+  "pointer-fine:pointer-events-none pointer-fine:absolute pointer-fine:bottom-0 pointer-fine:z-10",
   "pointer-fine:focus-within:pointer-events-auto in-data-reply-swiping:invisible",
 );
+
+/** The time under a bubble's actions. Date lines in the conversation carry the day. */
+export const MESSAGE_BUBBLE_TIME_CLASS_NAME = "px-1.5 text-2xs";
 
 /** Marks the bubble the draft is answering. */
 export const MESSAGE_REPLY_TARGET_CLASS_NAME = "outline-2 -outline-offset-2 outline-foreground/45";

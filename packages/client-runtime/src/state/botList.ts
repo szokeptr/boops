@@ -39,6 +39,8 @@ export interface BotThreadRow {
   readonly status: BotThreadStatus;
   readonly unread: boolean;
   readonly lastActivityAt: string;
+  /** One line of what the bot last said there. */
+  readonly preview: string | null;
 }
 
 /** One tab of a bot's conversations; the main one leads. */
@@ -381,6 +383,7 @@ function botThreadRow(
   thread: EnvironmentThreadShell,
   localLastVisitedAt: Readonly<Record<string, string>> | undefined,
 ): BotThreadRow {
+  const message = thread.source.latestVisibleMessage;
   return {
     environmentId: thread.environmentId,
     threadId: thread.id,
@@ -388,6 +391,7 @@ function botThreadRow(
     status: botStatusOfThread(thread),
     unread: isThreadUnread(thread, localLastVisitedAt),
     lastActivityAt: threadActivityAt(thread),
+    preview: message?.role === "assistant" ? botMessagePreview(message.text) : null,
   };
 }
 

@@ -142,7 +142,10 @@ export function HomeFeed() {
               }
               working={working !== null}
               controls={
-                <CheckInMenu environmentIds={feed.refreshableEnvironmentIds} onAskNow={askNow} />
+                // Its label, not its hover box, lines up with the card below.
+                <div className="-me-2.5">
+                  <CheckInMenu environmentIds={feed.refreshableEnvironmentIds} onAskNow={askNow} />
+                </div>
               }
             />
             {feed.errors.map((error) => (

@@ -8,8 +8,10 @@ import type {
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { furLookFor } from "@t3tools/shared/furAvatar";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeftIcon, HistoryIcon } from "lucide-react";
+import type { CSSProperties } from "react";
 
 import { cn } from "~/lib/utils";
 import { isElectron } from "../../env";
@@ -76,6 +78,7 @@ export function BotActivityView(props: {
     chatThreadIds,
     ...(props.localLastVisitedAt ? { localLastVisitedAt: props.localLastVisitedAt } : {}),
   });
+  const { coat } = furLookFor(project.avatar, project.title);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <WorkspacePageHeader electron={isElectron}>
@@ -108,7 +111,7 @@ export function BotActivityView(props: {
                 {project.title}’s activity
               </h1>
               <p className="mt-1 text-muted-foreground text-sm">
-                What it does on its own: routines, helpers and check-ins.
+                Routines, helpers and check-ins that ran without you.
               </p>
             </div>
           </header>
@@ -117,7 +120,7 @@ export function BotActivityView(props: {
               <EmptyHeader>
                 <EmptyTitle>No activity yet</EmptyTitle>
                 <EmptyDescription>
-                  Its routines, helpers and check-ins show up here once they run.
+                  Routines, helpers and check-ins show up here once they run.
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
@@ -125,6 +128,7 @@ export function BotActivityView(props: {
             <ul
               aria-label={`${project.title} activity`}
               className="-mx-3 mt-6 flex list-none flex-col gap-px"
+              style={{ "--bot-coat": coat } as CSSProperties}
             >
               {rows.map((row) => (
                 <BotActivityRow key={row.threadId} row={row} />
@@ -144,15 +148,21 @@ function BotActivityRow(props: { readonly row: BotThreadRow }) {
       <Link
         to="/$environmentId/$threadId"
         params={{ environmentId: row.environmentId, threadId: row.threadId }}
-        className="flex items-center gap-3 rounded-2xl p-3 text-sm outline-hidden transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="flex items-center gap-4 rounded-2xl p-3 text-sm outline-hidden transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-foreground/6 text-muted-foreground">
-          <HistoryIcon aria-hidden className="size-4" />
+        {/* As wide as the bot above, so titles line up with the heading. */}
+        <span className="flex w-18 shrink-0 justify-center">
+          <span className="flex size-10 items-center justify-center rounded-full bg-(--bot-coat)/20 text-foreground/80">
+            <HistoryIcon aria-hidden className="size-4.5" />
+          </span>
         </span>
-        <span
-          className={cn("min-w-0 flex-1 truncate", row.unread ? "font-semibold" : "font-medium")}
-        >
-          {row.title}
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className={cn("truncate", row.unread ? "font-semibold" : "font-medium")}>
+            {row.title}
+          </span>
+          {row.preview === null ? null : (
+            <span className="line-clamp-2 text-pretty text-muted-foreground">{row.preview}</span>
+          )}
         </span>
         <BotStatusLabel status={row.status} className="text-xs" />
         {row.unread ? (
