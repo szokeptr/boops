@@ -4,6 +4,7 @@ import {
   nextCheckInLabel,
   workingLabel,
 } from "@t3tools/client-runtime/state/homePresentation";
+import { foldProgress, progressEntryKey } from "@t3tools/client-runtime/state/progress";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Link, useLocation } from "@tanstack/react-router";
 import { ChevronDownIcon, ClockIcon, RefreshCwIcon } from "lucide-react";
@@ -20,6 +21,7 @@ import {
   useHomeFeedCommands,
   useHomeFeedRefreshTimes,
 } from "~/state/homeFeed";
+import { useProgress } from "~/state/progress";
 import { formatShortTimestamp } from "~/timestampFormat";
 
 import { ArtifactTile } from "../artifacts/ArtifactTile";
@@ -42,6 +44,7 @@ import type { HomeCardActions } from "./homeFeedActions";
 import { CHECK_IN_SCHEDULES, checkInScheduleOf } from "./homeFeed.logic";
 import { CrewLine, WaitingLine } from "./HomeLine";
 import { HomeNoteRow, HomeTile } from "./HomeNews";
+import { HomeProgressRow } from "./HomeProgressRow";
 import { HomeTaskRow } from "./HomeTaskRow";
 import { homeFeedCardAnchor } from "./useChecklistTicks";
 import { type Ask, type LineBot, useHomeBriefing } from "./useHomeBriefing";
@@ -62,10 +65,12 @@ export function HomeFeed() {
   const nowMs = Date.parse(`${nowMinute}:00.000Z`);
   const formatClock = (epochMs: number) =>
     formatShortTimestamp(new Date(epochMs).toISOString(), timestampFormat);
-  const home = useHomeBriefing({ feed, bots: rows, nowMs, update: commands.update });
+  const progress = useProgress();
+  const home = useHomeBriefing({ feed, progress, bots: rows, nowMs, update: commands.update });
   const { briefing, order } = home;
   const [front] = order;
   const [allTasks, setAllTasks] = useState(false);
+  const [allProgress, setAllProgress] = useState(false);
 
   // A link to a question brings its bot to the front; every other card scrolls into view by id.
   const linked = useLocation({ select: (location) => location.hash });
@@ -113,6 +118,7 @@ export function HomeFeed() {
     allTasks || briefing.tasks.length <= FOLDED_TASKS + 1
       ? briefing.tasks
       : briefing.tasks.slice(0, FOLDED_TASKS);
+  const work = allProgress ? briefing.progress : foldProgress(briefing.progress);
   const shelf = useArtifactShelf(rows);
   const hasNews = briefing.notes.length + briefing.tiles.length > 0;
   const hasAside = hasNews || shelf.length > 0;
@@ -181,6 +187,28 @@ export function HomeFeed() {
               </div>
             )}
           </section>
+          {work.length > 0 ? (
+            <Section title="In progress">
+              <ul className="flex flex-col gap-0.5">
+                {work.map((entry) => (
+                  <HomeProgressRow
+                    key={progressEntryKey(entry)}
+                    entry={entry}
+                    bot={bots.get(`${entry.environmentId}:${entry.item.projectId}`) ?? null}
+                    nowMs={nowMs}
+                    formatClock={formatClock}
+                  />
+                ))}
+              </ul>
+              {work.length < briefing.progress.length ? (
+                <div className="mt-1 ps-6">
+                  <Button variant="ghost-muted" size="sm" onClick={() => setAllProgress(true)}>
+                    Show {briefing.progress.length - work.length} more
+                  </Button>
+                </div>
+              ) : null}
+            </Section>
+          ) : null}
           {tasks.length > 0 ? (
             <Section title="To do">
               <ul className="flex flex-col gap-0.5">

@@ -9,6 +9,7 @@ import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";
 import { ThreadBotIdentity } from "./ThreadBotIdentity";
 import { ThreadNotificationsPanel } from "./ThreadNotificationsPanel";
 import { ThreadOpenItemsPanel } from "./ThreadOpenItemsPanel";
+import { ThreadProgressPanel } from "./ThreadProgressPanel";
 import { ThreadSourcesPanel } from "./ThreadSourcesPanel";
 import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 import { ThreadServersPanel } from "./ThreadServersPanel";
@@ -91,6 +92,10 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
 
               {density === "full" && project && visible.openItems ? (
                 <ThreadOpenItemsPanel project={project} />
+              ) : null}
+
+              {density === "full" && project && visible.progress ? (
+                <ThreadProgressPanel project={project} />
               ) : null}
 
               {density === "full" && project && visible.artifacts ? (

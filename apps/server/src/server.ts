@@ -153,6 +153,8 @@ import * as McpOAuth from "./auth/McpOAuth.ts";
 import * as McpOAuthHttp from "./auth/mcpOAuthHttp.ts";
 import * as ConnectorCredentials from "./connectors/ConnectorCredentials.ts";
 import * as ChatChannels from "./chatChannels/ChatChannels.ts";
+import * as ProgressWatcher from "./progress/ProgressWatcher.ts";
+import * as Scheduler from "./scheduling/Scheduler.ts";
 import * as ChatThreadStore from "./chatChannels/ChatThreadStore.ts";
 import * as Connectors from "./connectors/Connectors.ts";
 import * as SidebarLayouts from "./sidebarLayout/SidebarLayouts.ts";
@@ -856,6 +858,14 @@ const layerMakeRoutes = Layer.mergeAll(
   // Follows delegated tasks running in linked environments, including after a restart.
   Layer.effectDiscard(
     RemoteDelegation.RemoteDelegation.pipe(Effect.flatMap((remote) => remote.start())),
+  ),
+  // Keeps work in progress current, here and on T3 servers bots reach through connectors.
+  Layer.effectDiscard(
+    ProgressWatcher.ProgressWatcher.pipe(Effect.flatMap((watcher) => watcher.start())),
+  ).pipe(
+    Layer.provide(ProgressWatcher.layer),
+    // The instance every scheduled source shares, by layer memoization.
+    Layer.provide(Scheduler.layer),
   ),
   // Listens on bots' outside chats once the server is active.
   Layer.effectDiscard(

@@ -270,6 +270,16 @@ export class Connectors extends Context.Service<
     >;
     /** The server refused the credentials even after a refresh. */
     readonly markNeedsAuth: (connectionId: ConnectorConnectionId) => Effect.Effect<void>;
+    /**
+     * Calls a connector's tools for the server itself, with the thread's access, so work a bot
+     * started there can be followed without a turn. `use` runs its calls in one MCP session.
+     */
+    readonly callTools: <A>(
+      target: { readonly threadId: ThreadId; readonly serverName: string },
+      use: (
+        call: (tool: ConnectorMcp.ConnectorToolCall) => Effect.Effect<unknown, ConnectorError>,
+      ) => Effect.Effect<A, ConnectorError>,
+    ) => Effect.Effect<A, ConnectorError>;
   }
 >()("boops/connectors/Connectors") {}
 
@@ -1108,6 +1118,26 @@ const make = Effect.gen(function* () {
       Effect.withSpan("Connectors.markNeedsAuth"),
     );
 
+  const callTools: Connectors["Service"]["callTools"] = Effect.fn("Connectors.callTools")(
+    function* (target, use) {
+      const access = yield* upstream(target);
+      const run = (headers: Readonly<Record<string, string>>) =>
+        ConnectorMcp.callTools(access.url, headers, (call) =>
+          use((tool) => call(tool).pipe(withHttp)),
+        ).pipe(withHttp);
+      return yield* run(access.headers).pipe(
+        Effect.catchIf(
+          (error) => error.reason === "not_connected",
+          () =>
+            // As in the proxy: refresh a revoked access token once.
+            upstream({ ...target, rejected: access.headers }).pipe(
+              Effect.flatMap((fresh) => run(fresh.headers)),
+            ),
+        ),
+      );
+    },
+  );
+
   const subscribe: Connectors["Service"]["subscribe"] = Stream.unwrap(
     Effect.gen(function* () {
       // Subscribe before the first read so no change between them is missed.
@@ -1139,6 +1169,7 @@ const make = Effect.gen(function* () {
     requestConnection,
     upstream,
     markNeedsAuth,
+    callTools,
   });
 });
 

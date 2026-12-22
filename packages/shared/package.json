@@ -163,6 +163,18 @@
       "types": "./src/artifactPoint.ts",
       "import": "./src/artifactPoint.ts"
     },
+    "./clockLabels": {
+      "types": "./src/clockLabels.ts",
+      "import": "./src/clockLabels.ts"
+    },
+    "./messagePreview": {
+      "types": "./src/messagePreview.ts",
+      "import": "./src/messagePreview.ts"
+    },
+    "./progress": {
+      "types": "./src/progress.ts",
+      "import": "./src/progress.ts"
+    },
     "./botWidgets": {
       "types": "./src/botWidgets.ts",
       "import": "./src/botWidgets.ts"

@@ -1,0 +1,27 @@
+# Work in progress
+
+When a bot takes on something long, Home lists it under **In progress**: what it is, how far along
+it is, when it should be done, and whether it needs you. The same list is in the bot's side panel
+on desktop and in its profile on your phone.
+
+Anything a bot runs for more than two minutes shows up by itself: a long reply, a helper, a
+routine, a command it waits on, or a thread it started on another T3 server. Boops keeps those
+current without using your provider subscription. For work it can't see into, such as a render or
+a delivery, the bot or its script reports, and the bot checks on it at its Heartbeat.
+
+- **Needs you** means the work is stopped until you answer. The bot stands in line at the top of
+  Home until you do.
+- **Quiet for 40 min** means the work has not shown a sign of life for that long. It may be one
+  slow step, or stuck. Ask the bot if you want it checked now.
+- **by 20:30, was 19:00** means the bot moved its estimate.
+
+Click or tap an item for its steps. Its menu opens the conversation, or the work itself where you
+can watch it. **Hide** only takes the item off your lists; the work goes on. Finished work leaves
+after a few hours, and failed work after a day.
+
+## On your Home Screen and Lock Screen
+
+Boops has a ready-made **In progress** widget for iPhone. Add a **Bot widget** as described in
+[Home Screen widgets from your bots](./bot-widgets.md), then pick **In progress** under **Edit
+Widget**. It shows clock times rather than minutes left, because iOS refreshes widgets only a few
+times an hour.

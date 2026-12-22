@@ -19,10 +19,22 @@ import type { Answering, Ask, LineBot } from "./useHomeBriefing";
 
 /** What a bot asks, in one line. */
 export function askTitle(ask: Ask): string {
-  return ask.type === "card"
-    ? ask.entry.card.content.title
-    : (ask.waiting.preview ?? "Waiting for you in its conversation");
+  switch (ask.type) {
+    case "card":
+      return ask.entry.card.content.title;
+    case "progress":
+      return ask.entry.item.note ?? "Waiting for you in its conversation";
+    case "conversation":
+      return ask.waiting.preview ?? "Waiting for you in its conversation";
+  }
 }
+
+const askedAt = (ask: Ask) =>
+  ask.type === "card"
+    ? ask.entry.card.updatedAt
+    : ask.type === "progress"
+      ? ask.entry.item.updatedAt
+      : ask.waiting.since;
 
 /** Lays the bot's own colour over the card, light enough that text on it stays readable. */
 export function BotTint(props: {
@@ -56,7 +68,13 @@ export function HomeAskCard(props: {
   const [front, next] = props.order;
   const [ask] = front.asks;
   const name = front.bot?.name ?? "A bot";
-  const body = ask.type === "card" ? ask.entry.card.content.body : undefined;
+  // What the question is about, when it comes from work in flight.
+  const body =
+    ask.type === "card"
+      ? ask.entry.card.content.body
+      : ask.type === "progress"
+        ? `For “${ask.entry.item.title}”`
+        : undefined;
   return (
     <div>
       <article
@@ -73,10 +91,7 @@ export function HomeAskCard(props: {
             <div className="flex min-h-7 items-center gap-2 text-sm">
               <span className="truncate font-semibold">{name}</span>
               <span className="shrink-0 text-foreground/70">
-                <RelativeTime
-                  compact
-                  timestamp={ask.type === "card" ? ask.entry.card.updatedAt : ask.waiting.since}
-                />
+                <RelativeTime compact timestamp={askedAt(ask)} />
               </span>
               {ask.type === "card" && ask.entry.card.priority === "high" ? (
                 <span className="flex shrink-0 items-center gap-1.5 font-semibold">

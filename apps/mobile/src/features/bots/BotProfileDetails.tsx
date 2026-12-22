@@ -6,7 +6,13 @@ import {
 } from "@t3tools/client-runtime/bot-details";
 import { connectionLabel, connectionStatusLabel } from "@t3tools/client-runtime/connectors";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
+import {
+  botProgress,
+  foldProgress,
+  progressEntryKey,
+} from "@t3tools/client-runtime/state/progress";
 import type { ThreadId } from "@t3tools/contracts";
+import { progressView } from "@t3tools/shared/progress";
 import { Platform, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -14,7 +20,9 @@ import { useNowMinuteMs } from "../../lib/clock";
 import { useConnectorCatalog, useConnectorConnections } from "../../state/connectors";
 import { useAllHomeFeeds, type EnvironmentHomeFeedCard } from "../../state/homeFeed";
 import { useEnvironmentQuery } from "../../state/query";
+import { useProgress } from "../../state/progress";
 import { serverEnvironment } from "../../state/server";
+import { ProgressMark } from "../home-feed/ProgressRow";
 import { ListRow, ListSection, SectionTitle } from "../projects/AddProjectScreen";
 import {
   describeSchedule,
@@ -60,6 +68,9 @@ export function BotProfileDetails(props: {
     environmentId: project.environmentId,
     projectId: project.id,
   });
+  const work = foldProgress(
+    botProgress(useProgress(), { environmentId: project.environmentId, projectId: project.id }),
+  );
   const tasks = useEnvironmentQuery(
     serverEnvironment.scheduledTasksLive({ environmentId: project.environmentId, input: {} }),
   );
@@ -75,6 +86,29 @@ export function BotProfileDetails(props: {
 
   return (
     <>
+      {work.length > 0 ? (
+        <View className="gap-2 pt-2">
+          <SectionTitle>In progress</SectionTitle>
+          <ListSection>
+            {work.map((entry, index) => {
+              const { item } = entry;
+              const view = progressView(item, now);
+              const status = [view.flag?.label, ...view.facts].filter(Boolean).join(" · ");
+              return (
+                <ListRow
+                  key={progressEntryKey(entry)}
+                  title={item.title}
+                  titleWeight="regular"
+                  subtitle={item.note === null ? status : `${status}\n${item.note}`}
+                  icon={<ProgressMark item={item} part={view.part} size={ROW_ICON_SIZE + 3} />}
+                  isFirst={index === 0}
+                  right={null}
+                />
+              );
+            })}
+          </ListSection>
+        </View>
+      ) : null}
       {openItems.length > 0 ? (
         <View className="gap-2 pt-2">
           <SectionTitle>Open items</SectionTitle>

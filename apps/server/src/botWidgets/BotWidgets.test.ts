@@ -18,6 +18,7 @@ import * as TestClock from "effect/testing/TestClock";
 
 import * as Artifacts from "../artifacts/Artifacts.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as Progress from "../progress/Progress.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as BotWidgets from "./BotWidgets.ts";
 
@@ -85,6 +86,17 @@ const run = <A, E>(
           Layer.mock(ProjectService.ProjectService)({
             listShells: () => Effect.succeed(shells as never),
           }),
+          Layer.effect(
+            Progress.Progress,
+            Effect.map(
+              PubSub.unbounded<void>(),
+              (changes) =>
+                ({
+                  shown: Effect.succeed([]),
+                  subscribeChanges: PubSub.subscribe(changes),
+                }) as never,
+            ),
+          ),
         ),
       ),
     );
@@ -241,8 +253,11 @@ it.effect("hides archived bots' widgets from the phone", () =>
         .subscribe({ renderer: 1 })
         .pipe(Stream.take(1), Stream.runCollect);
       assert.deepStrictEqual(
-        snapshot!.widgets.map((widget) => widget.projectId),
-        [bot],
+        snapshot!.widgets.map((widget) => [widget.key, widget.projectId]),
+        [
+          ["a", bot],
+          ["in-progress", bot],
+        ],
       );
     }),
   ),

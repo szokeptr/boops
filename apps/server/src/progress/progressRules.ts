@@ -1,0 +1,253 @@
+/** What happens to a progress item as news of its work comes in. Pure, so every rule is testable. */
+import {
+  isProgressOpen,
+  IsoDateTime,
+  ProgressFollows,
+  ProgressItem,
+  type ProgressState,
+  ThreadId,
+} from "@t3tools/contracts";
+import { messagePreview } from "@t3tools/shared/messagePreview";
+import * as DateTime from "effect/DateTime";
+import * as Schema from "effect/Schema";
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+
+/** Work shorter than this never shows by itself: it would be gone before it was read. */
+export const PROGRESS_SHOW_AFTER_MS = 2 * MINUTE_MS;
+/** Bots answer most of a helper's questions within this; past it, the user is waited on. */
+const QUESTION_GRACE_MS = 3 * MINUTE_MS;
+/** Work Boops found by itself says "Done" only when it ran long enough to be remembered. */
+const REMEMBERED_AFTER_MS = 10 * MINUTE_MS;
+const ENDED_SHOWN_MS = 4 * HOUR_MS;
+const FAILED_SHOWN_MS = 24 * HOUR_MS;
+/** An item only its bot can update goes once nobody has touched it, nor promised it, for this. */
+const FORGOTTEN_AFTER_MS = 3 * 24 * HOUR_MS;
+const NOTE_MAX = 240;
+export const UNNAMED_WORK = "Thread on another machine";
+/** Too early to tell the pace from. */
+const PACE_AFTER_MS = 2 * MINUTE_MS;
+const PACE_MIN_PART = 0.05;
+
+const Question = Schema.Struct({ id: Schema.String, since: IsoDateTime });
+
+/** An item with what Boops needs to keep it honest, as stored. */
+export const TrackedProgress = Schema.Struct({
+  item: ProgressItem,
+  /** Boops found the work itself; the bot has not claimed it. */
+  auto: Schema.Boolean,
+  hidden: Schema.Boolean,
+  /** The thread the work belongs to, which hears how it ended. */
+  originThreadId: ThreadId,
+  /** What the followed work last waited on an answer to. */
+  question: Schema.NullOr(Question),
+  /** The last line read from the work, so only a new one replaces the bot's own note. */
+  line: Schema.NullOr(Schema.String),
+  /** News the bot has yet to be woken for. */
+  wake: Schema.NullOr(
+    Schema.Struct({ kind: Schema.Literals(["ended", "question"]), ref: Schema.String }),
+  ),
+  /** When the status file last read was written, in epoch milliseconds. */
+  reportAt: Schema.NullOr(Schema.Finite),
+  /** The first count seen, from which the pace is measured. */
+  paceFrom: Schema.NullOr(Schema.Struct({ done: Schema.Finite, at: IsoDateTime })),
+});
+export type TrackedProgress = typeof TrackedProgress.Type;
+
+/** One look at the work an item follows. */
+export interface ProgressSighting {
+  readonly state: "working" | "done" | "failed" | "stopped";
+  readonly question?: { readonly id: string; readonly since: string; readonly text: string | null };
+  /** What the work last said. */
+  readonly line: string | null;
+  readonly activeAt: string;
+  /** What the work is called, for an item found before anyone named it. */
+  readonly title?: string;
+  /** The bot saw this ending with its own eyes, so nothing needs to wake it. */
+  readonly known?: boolean;
+}
+
+/** What the bot, or a program's status file, says about an item. Absent fields stay as they are. */
+export interface ProgressReport {
+  readonly title?: string | undefined;
+  readonly state?: ProgressState | undefined;
+  readonly note?: string | undefined;
+  readonly steps?: ReadonlyArray<string> | undefined;
+  readonly step?: number | undefined;
+  readonly done?: number | undefined;
+  readonly total?: number | undefined;
+  readonly eta?: string | undefined;
+}
+
+/** Signs of life closer together than this are one, so steady work does not redraw every client. */
+const ACTIVITY_STEP_MS = 5 * MINUTE_MS;
+
+const seenActive = (last: string, at: string) =>
+  Date.parse(at) - Date.parse(last) >= ACTIVITY_STEP_MS ? at : last;
+
+export const progressNote = (text: string | null): string | null =>
+  text === null ? null : (messagePreview(text)?.slice(0, NOTE_MAX) ?? null);
+
+const end = (
+  item: ProgressItem,
+  state: "done" | "failed" | "stopped",
+  at: string,
+): ProgressItem => ({ ...item, state, endedAt: at, updatedAt: at });
+
+/** Waiting that the bot declared: the work's own chatter does not talk over it. */
+const isHeld = (state: ProgressState) => state === "waiting" || state === "needs-you";
+
+export function applySighting(
+  tracked: TrackedProgress,
+  sighting: ProgressSighting,
+  now: string,
+): TrackedProgress {
+  if (!isProgressOpen(tracked.item.state)) return tracked;
+  const title = sighting.title?.trim().slice(0, 100);
+  const item =
+    title && tracked.item.title === UNNAMED_WORK ? { ...tracked.item, title } : tracked.item;
+  const line = progressNote(sighting.line);
+  const isNews = line !== null && line !== tracked.line;
+  const activeAt = seenActive(item.activeAt, sighting.activeAt);
+  const wakes = item.follows?.type === "remote-thread" && sighting.known !== true;
+  if (sighting.state !== "working") {
+    return {
+      ...tracked,
+      item: { ...end(item, sighting.state, now), activeAt, note: line ?? item.note },
+      question: null,
+      line: line ?? tracked.line,
+      wake: wakes ? { kind: "ended", ref: now } : null,
+    };
+  }
+  const asked = sighting.question;
+  const overdue = asked && Date.parse(now) - Date.parse(asked.since) >= QUESTION_GRACE_MS;
+  // An answered question frees the item, whoever marked it as waiting.
+  const answered = tracked.question !== null && asked === undefined;
+  const state = overdue ? "needs-you" : answered ? "working" : item.state;
+  const note = overdue
+    ? (progressNote(asked.text) ?? item.note)
+    : isNews && !isHeld(state)
+      ? line
+      : item.note;
+  const changed = state !== item.state || note !== item.note;
+  return {
+    ...tracked,
+    item: { ...item, state, note, activeAt, updatedAt: changed ? now : item.updatedAt },
+    question: asked ? { id: asked.id, since: asked.since } : null,
+    line: line ?? tracked.line,
+    wake:
+      wakes && asked && asked.id !== tracked.question?.id
+        ? { kind: "question", ref: asked.id }
+        : tracked.wake,
+  };
+}
+
+/** The user answered in the bot's conversation: it has what it waited for until it says otherwise. */
+export function applyUserReply(tracked: TrackedProgress, now: string): TrackedProgress {
+  return tracked.item.state !== "needs-you" || tracked.question !== null
+    ? tracked
+    : { ...tracked, item: { ...tracked.item, state: "working", activeAt: now, updatedAt: now } };
+}
+
+/** When the work ends if it keeps the pace so far, or null while that is anyone's guess. */
+function paceEta(
+  count: NonNullable<ProgressItem["count"]>,
+  from: NonNullable<TrackedProgress["paceFrom"]>,
+  now: string,
+): string | null {
+  const elapsed = Date.parse(now) - Date.parse(from.at);
+  const made = count.done - from.done;
+  const left = count.total - count.done;
+  if (elapsed < PACE_AFTER_MS || left <= 0 || made / count.total < PACE_MIN_PART) return null;
+  return DateTime.formatIso(DateTime.makeUnsafe(Date.parse(now) + (elapsed / made) * left));
+}
+
+export function applyReport(
+  tracked: TrackedProgress,
+  report: ProgressReport,
+  now: string,
+): TrackedProgress {
+  const { item } = tracked;
+  const reopened = !isProgressOpen(item.state) && isProgressOpen(report.state ?? "working");
+  const state = report.state ?? (reopened ? "working" : item.state);
+  const steps = report.steps ?? item.steps;
+  const step =
+    steps.length === 0
+      ? null
+      : Math.min(report.step ?? (report.steps ? 1 : (item.step ?? 1)), steps.length);
+  const total = report.total ?? item.count?.total;
+  const count =
+    total === undefined || !(total > 0)
+      ? null
+      : { done: Math.max(0, report.done ?? item.count?.done ?? 0), total };
+  const recounted = count !== null && (reopened || count.total !== item.count?.total);
+  const paceFrom =
+    count === null ? null : recounted ? { done: count.done, at: now } : tracked.paceFrom;
+  const promised = report.eta ?? (item.firstEta !== null && !reopened ? item.eta : null);
+  const next: ProgressItem = {
+    ...item,
+    title: report.title ?? item.title,
+    state,
+    note: report.note === undefined ? (reopened ? null : item.note) : report.note.trim() || null,
+    steps,
+    step,
+    count,
+    eta: promised ?? (count && paceFrom ? paceEta(count, paceFrom, now) : null),
+    firstEta: promised === null ? null : reopened ? promised : (item.firstEta ?? promised),
+    startedAt: reopened ? now : item.startedAt,
+    activeAt: now,
+    updatedAt: now,
+    endedAt: null,
+  };
+  return {
+    ...tracked,
+    item:
+      state === "done" || state === "failed" || state === "stopped" ? end(next, state, now) : next,
+    // The bot has the news once it writes about it.
+    wake: null,
+    question: reopened ? null : tracked.question,
+    paceFrom,
+  };
+}
+
+/** When the item leaves by itself, in epoch milliseconds; null while that depends on its work. */
+export function progressLeavesAt({ item, auto, wake }: TrackedProgress): number | null {
+  // An ending the bot has yet to hear of stays until it has.
+  if (wake !== null) return null;
+  if (!isProgressOpen(item.state)) {
+    const ended = Date.parse(item.endedAt ?? item.updatedAt);
+    if (item.state === "failed") return ended + FAILED_SHOWN_MS;
+    const forgettable =
+      auto &&
+      // A bot often messages the thread again, which picks the same item back up.
+      item.follows?.type !== "remote-thread" &&
+      (item.state === "stopped" || ended - Date.parse(item.startedAt) < REMEMBERED_AFTER_MS);
+    return forgettable ? ended : ended + ENDED_SHOWN_MS;
+  }
+  if (item.follows !== null) return null;
+  return (
+    Math.max(Date.parse(item.activeAt), item.eta === null ? 0 : Date.parse(item.eta)) +
+    FORGOTTEN_AFTER_MS
+  );
+}
+
+/** Whether a change left nothing to save. */
+export const isUnchanged = (a: TrackedProgress, b: TrackedProgress) =>
+  a === b || JSON.stringify(a) === JSON.stringify(b);
+
+export const sameFollows = (a: ProgressFollows | null, b: ProgressFollows) => {
+  if (a === null || a.type !== b.type) return false;
+  switch (b.type) {
+    case "task":
+      return a.type === "task" && a.taskId === b.taskId;
+    case "background":
+      return a.type === "background" && a.taskId === b.taskId && a.threadId === b.threadId;
+    case "thread":
+      return a.type === "thread" && a.threadId === b.threadId && a.runId === b.runId;
+    case "remote-thread":
+      return a.type === "remote-thread" && a.threadId === b.threadId && a.server === b.server;
+    case "script":
+      return true;
+  }
+};

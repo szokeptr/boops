@@ -484,6 +484,9 @@ export function summarizeT3ToolCalls(
     case "artifact":
       label = phrase("Saved", "save", quantity(selected.length, "artifact"));
       break;
+    case "progress":
+      label = phrase("Updated", "update", "work in progress");
+      break;
     case "home-feed":
       label = phrase("Updated", "update", "the home feed");
       break;

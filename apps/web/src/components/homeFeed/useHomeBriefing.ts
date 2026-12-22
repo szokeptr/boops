@@ -7,6 +7,7 @@ import {
   orderHomeLine,
   passHomeTurn,
 } from "@t3tools/client-runtime/state/homeBriefing";
+import type { ProgressEntry } from "@t3tools/client-runtime/state/progress";
 import type { HomeFeedChange, HomeFeedResponse } from "@t3tools/contracts";
 import { useState } from "react";
 
@@ -33,11 +34,12 @@ const askedVersion = (entry: HomeFeedEntry) =>
 /** Home's cards in the order they ask for the user, and whose turn it is to ask. */
 export function useHomeBriefing(input: {
   readonly feed: HomeFeedState;
+  readonly progress: ReadonlyArray<ProgressEntry>;
   readonly bots: ReadonlyArray<BotRow>;
   readonly nowMs: number;
   readonly update: (entry: HomeFeedEntry, change: HomeFeedChange) => Promise<boolean>;
 }) {
-  const { feed, bots, nowMs, update } = input;
+  const { feed, progress, bots, nowMs, update } = input;
   const [turn, setTurn] = useState(FIRST_HOME_TURN);
   const [answering, setAnswering] = useState<Answering | null>(null);
   // Answered cards the feed has yet to drop.
@@ -46,6 +48,7 @@ export function useHomeBriefing(input: {
     entries: feed.entries.filter(
       (entry) => !answered.includes(askedVersion(entry)) && !isAnswered(entry),
     ),
+    progress,
     bots,
     now: nowMs,
   });
@@ -89,9 +92,11 @@ export function homeWaitingCount(
   entries: ReadonlyArray<HomeFeedEntry>,
   bots: ReadonlyArray<BotRow>,
   nowMs: number,
+  progress: ReadonlyArray<ProgressEntry> = [],
 ): number {
   return deriveHomeBriefing({
     entries: entries.filter((entry) => !isAnswered(entry)),
+    progress,
     bots,
     now: nowMs,
   }).line.length;

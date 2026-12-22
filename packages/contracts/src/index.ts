@@ -59,6 +59,7 @@ export * from "./sidebarLayout.ts";
 export * from "./artifacts.ts";
 export * from "./furAvatar.ts";
 export * from "./homeFeed.ts";
+export * from "./progress.ts";
 export * from "./botWidgets.ts";
 export * from "./notificationKeys.ts";
 export * from "./filesystem.ts";

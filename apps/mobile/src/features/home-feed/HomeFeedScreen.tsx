@@ -6,6 +6,11 @@ import {
   nextCheckInLabel,
   workingLabel,
 } from "@t3tools/client-runtime/state/homePresentation";
+import {
+  foldProgress,
+  type ProgressEntry,
+  progressEntryKey,
+} from "@t3tools/client-runtime/state/progress";
 import type { HomeFeedChange } from "@t3tools/contracts";
 import { use, useEffect, useState, type ReactNode } from "react";
 import { Platform, Pressable, RefreshControl, useWindowDimensions, View } from "react-native";
@@ -38,6 +43,7 @@ import {
   useRefreshHomeFeeds,
   type EnvironmentHomeFeedCard,
 } from "../../state/homeFeed";
+import { useSetProgressHidden } from "../../state/progress";
 import { useWorkspaceState } from "../../state/workspace";
 import { BotAvatarSlot } from "../bots/BotAvatarSlot";
 import { botRowDetail } from "../bots/bot-destinations";
@@ -53,6 +59,7 @@ import { CrewLine, WaitingLine } from "./BotLine";
 import { snoozeTime, type CardActions } from "./CardMenu";
 import { CHECK_IN_SCHEDULES, checkInSchedule, feedAge } from "./homeFeedPresentation";
 import { NewsTile, NoteRow } from "./NewsCards";
+import { ProgressRow, type ProgressActions } from "./ProgressRow";
 import { TaskRow } from "./TaskRow";
 import { useHomeBriefing, type Ask, type LineBot } from "./useHomeBriefing";
 
@@ -91,6 +98,8 @@ export function HomeFeedScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [allTasks, setAllTasks] = useState(false);
+  const [allProgress, setAllProgress] = useState(false);
+  const setProgressHidden = useSetProgressHidden();
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const scrolled = useSharedValue(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- expires the notice on a wall-clock timer
@@ -146,6 +155,24 @@ export function HomeFeedScreen() {
       : null,
     openBot,
   };
+  const progressActions: ProgressActions = {
+    openBot,
+    openThread: (entry, threadId) => {
+      const row = bots.get(scopedProjectKey(entry.environmentId, entry.item.projectId));
+      if (row) openBot({ ...row, mainThreadId: threadId });
+    },
+    hide: (entry: ProgressEntry) =>
+      void setProgressHidden(entry, true).then((hidden) =>
+        setNotice(
+          hidden
+            ? {
+                message: "Hidden",
+                action: { label: "Undo", onPress: () => void setProgressHidden(entry, false) },
+              }
+            : { message: "Couldn’t update the list", failed: true },
+        ),
+      ),
+  };
   const openArtifact = (item: EnvironmentHomeFeedCard, artifactId: string) =>
     navigation.dispatch(
       StackActions.push("Artifact", {
@@ -195,6 +222,7 @@ export function HomeFeedScreen() {
     allTasks || briefing.tasks.length <= FOLDED_TASKS + 1
       ? briefing.tasks
       : briefing.tasks.slice(0, FOLDED_TASKS);
+  const work = allProgress ? briefing.progress : foldProgress(briefing.progress);
   const bottomInset = workspace?.bottomClearance ?? Math.max(insets.bottom, 16) + 16;
 
   const onScroll = useAnimatedScrollHandler((event) => {
@@ -391,6 +419,29 @@ export function HomeFeedScreen() {
               </View>
             ) : null}
             {opening}
+            {work.length > 0 ? (
+              <Section title="In progress">
+                {work.map((entry, index) => (
+                  <Animated.View key={progressEntryKey(entry)} layout={SETTLE} exiting={LEAVE}>
+                    <ProgressRow
+                      entry={entry}
+                      bot={
+                        bots.get(scopedProjectKey(entry.environmentId, entry.item.projectId)) ??
+                        null
+                      }
+                      actions={progressActions}
+                      last={index === work.length - 1}
+                    />
+                  </Animated.View>
+                ))}
+                {work.length < briefing.progress.length ? (
+                  <MoreRow
+                    count={briefing.progress.length - work.length}
+                    onPress={() => setAllProgress(true)}
+                  />
+                ) : null}
+              </Section>
+            ) : null}
             {tasks.length > 0 ? (
               <Section title="To do">
                 {tasks.map((task, index) => (
@@ -408,15 +459,10 @@ export function HomeFeedScreen() {
                   </Animated.View>
                 ))}
                 {tasks.length < briefing.tasks.length ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    className="min-h-11 justify-center pl-[57px] active:opacity-60"
+                  <MoreRow
+                    count={briefing.tasks.length - tasks.length}
                     onPress={() => setAllTasks(true)}
-                  >
-                    <Text className="font-t3-medium text-foreground-muted">
-                      Show {briefing.tasks.length - tasks.length} more
-                    </Text>
-                  </Pressable>
+                  />
                 ) : null}
               </Section>
             ) : null}
@@ -556,6 +602,18 @@ function Section(props: { readonly title: string; readonly children: ReactNode }
       </Text>
       {props.children}
     </Animated.View>
+  );
+}
+
+function MoreRow(props: { readonly count: number; readonly onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      className="min-h-11 justify-center pl-[57px] active:opacity-60"
+      onPress={props.onPress}
+    >
+      <Text className="font-t3-medium text-foreground-muted">Show {props.count} more</Text>
+    </Pressable>
   );
 }
 

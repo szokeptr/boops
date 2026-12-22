@@ -187,6 +187,10 @@
       "types": "./src/state/homePresentation.ts",
       "default": "./src/state/homePresentation.ts"
     },
+    "./state/progress": {
+      "types": "./src/state/progress.ts",
+      "default": "./src/state/progress.ts"
+    },
     "./state/homeFeed": {
       "types": "./src/state/homeFeed.ts",
       "default": "./src/state/homeFeed.ts"

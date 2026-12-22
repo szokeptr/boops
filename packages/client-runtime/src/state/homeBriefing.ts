@@ -2,16 +2,21 @@ import type { EnvironmentId, HomeFeedCard, HomeFeedCardContent } from "@t3tools/
 
 import { openItem, type BotOpenItem } from "../botDetails.ts";
 import { scopedProjectKey } from "../environment/scoped.ts";
+import { orderProgress } from "@t3tools/shared/progress";
+
 import type { BotRow } from "./botList.ts";
+import type { ProgressEntry } from "./progress.ts";
+import { progressEntryKey } from "./progress.ts";
 
 interface FeedEntry {
   readonly environmentId: EnvironmentId;
   readonly card: HomeFeedCard;
 }
 
-/** Something one bot waits on the user for: a card to answer, or its blocked conversation. */
+/** Something one bot waits on the user for: a card to answer, or work or a conversation it holds. */
 export type HomeAsk<Entry> =
   | { readonly type: "card"; readonly key: string; readonly entry: Entry }
+  | { readonly type: "progress"; readonly key: string; readonly entry: ProgressEntry }
   | {
       readonly type: "conversation";
       readonly key: string;
@@ -30,6 +35,8 @@ export interface HomeLineBot<Entry> {
 
 export interface HomeBriefing<Entry> {
   readonly line: ReadonlyArray<HomeLineBot<Entry>>;
+  /** Work in flight and just ended, what needs a look first. */
+  readonly progress: ReadonlyArray<ProgressEntry>;
   /** Reminders, events and unfinished checklists, most pressing first. */
   readonly tasks: ReadonlyArray<BotOpenItem<Entry>>;
   readonly notes: ReadonlyArray<Entry>;
@@ -54,15 +61,18 @@ const SECTION_BY_TYPE = {
 /** Home, ordered by what each card asks of the user: answer it, do it, or read it. */
 export function deriveHomeBriefing<Entry extends FeedEntry>(input: {
   readonly entries: ReadonlyArray<Entry>;
+  readonly progress: ReadonlyArray<ProgressEntry>;
   readonly bots: ReadonlyArray<BotRow>;
   readonly now: number;
 }): HomeBriefing<Entry> {
   const section = (name: "ask" | "task" | "note" | "tile") =>
     input.entries.filter((entry) => SECTION_BY_TYPE[entry.card.content.type] === name);
-  const line = deriveLine(section("ask"), input.bots);
+  const progress = orderProgress(input.progress);
+  const line = deriveLine(section("ask"), progress, input.bots);
   const waiting = new Set(line.map((bot) => bot.key));
   return {
     line,
+    progress,
     tasks: section("task")
       .flatMap((entry) => openItem(entry) ?? [])
       .sort(
@@ -86,9 +96,15 @@ const taskRank = (task: BotOpenItem<FeedEntry>, now: number) =>
 /** Important questions first, then whoever has waited longest. */
 function deriveLine<Entry extends FeedEntry>(
   entries: ReadonlyArray<Entry>,
+  progress: ReadonlyArray<ProgressEntry>,
   bots: ReadonlyArray<BotRow>,
 ): ReadonlyArray<HomeLineBot<Entry>> {
-  const asks = [
+  const asks: Array<{
+    readonly botKey: string;
+    readonly important: boolean;
+    readonly since: number;
+    readonly ask: HomeAsk<Entry>;
+  }> = [
     ...entries.map((entry) => ({
       botKey: scopedProjectKey({
         environmentId: entry.environmentId,
@@ -119,7 +135,25 @@ function deriveLine<Entry extends FeedEntry>(
             },
           ],
     ),
-  ].sort((a, b) => Number(b.important) - Number(a.important) || a.since - b.since);
+  ];
+  // A bot asks for its work what it already asks in a card or its conversation, so only one that
+  // has not asked yet stands in line for it.
+  const asking = new Set(asks.map((ask) => ask.botKey));
+  for (const entry of progress) {
+    const botKey = scopedProjectKey({
+      environmentId: entry.environmentId,
+      projectId: entry.item.projectId,
+    });
+    if (entry.item.state !== "needs-you" || asking.has(botKey)) continue;
+    asking.add(botKey);
+    asks.push({
+      botKey,
+      important: false,
+      since: Date.parse(entry.item.updatedAt),
+      ask: { type: "progress", key: progressEntryKey(entry), entry },
+    });
+  }
+  asks.sort((a, b) => Number(b.important) - Number(a.important) || a.since - b.since);
   const botsByKey = new Map(bots.map((bot) => [bot.key, bot]));
   const line = new Map<string, HomeLineBot<Entry>>();
   for (const { botKey, ask } of asks) {

@@ -8,6 +8,7 @@ import {
   type RuntimeMode,
   type ThreadId,
 } from "@t3tools/contracts";
+import { messagePreview } from "@t3tools/shared/messagePreview";
 import * as DateTime from "effect/DateTime";
 
 import { scopeThreadRef, scopedProjectKey, scopedThreadKey } from "../environment/scoped.ts";
@@ -88,9 +89,6 @@ export interface BotListInput {
   readonly now?: number;
 }
 
-// Rows render one line; a long reply would only be clipped by CSS.
-const PREVIEW_MAX_LENGTH = 200;
-
 // A day without a message reads as asleep on the avatar.
 const BOT_DOZE_AFTER_MS = 24 * 60 * 60 * 1_000;
 
@@ -164,38 +162,6 @@ function threadActivityAt(thread: EnvironmentThreadShell): string {
 
 function laterIso(a: string, b: string): string {
   return (toSortableTimestamp(b) ?? 0) > (toSortableTimestamp(a) ?? 0) ? b : a;
-}
-
-// Line-start syntax first, while the newlines are still there; then inline marks.
-const MARKDOWN_PREVIEW_RULES: ReadonlyArray<readonly [RegExp, string]> = [
-  [/^\s*```[^\n]*$/gm, ""],
-  [/^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/gm, ""],
-  [/^\s*\|?(?:\s*:?-+:?\s*\|)+\s*:?-*:?\s*$/gm, ""],
-  [/^\s{0,3}#{1,6}\s+/gm, ""],
-  [/^\s{0,3}(?:>\s?)+/gm, ""],
-  [/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/gm, ""],
-  [/!\[([^\]]*)\]\([^)]*\)/g, "$1"],
-  [/\[([^\]]+)\]\([^)]*\)/g, "$1"],
-  [/<((?:https?|mailto):[^>\s]+)>/g, "$1"],
-  [/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, "$2"],
-  [/~~(?=\S)([\s\S]*?\S)~~/g, "$1"],
-  [/(^|[^\w*])\*(?=\S)([^*\n]*?\S)\*(?![\w*])/g, "$1$2"],
-  [/(^|[^\w])_(?=\S)([^_\n]*?\S)_(?!\w)/g, "$1$2"],
-  [/`+([^`]+?)`+/g, "$1"],
-  [/\|/g, " "],
-];
-
-/** One line of plain text from a markdown message, clipped for a list row. */
-export function botMessagePreview(text: string): string | null {
-  let plain = text;
-  for (const [pattern, replacement] of MARKDOWN_PREVIEW_RULES) {
-    plain = plain.replace(pattern, replacement);
-  }
-  const collapsed = plain.replace(/\s+/g, " ").trim();
-  if (collapsed.length === 0) return null;
-  return collapsed.length > PREVIEW_MAX_LENGTH
-    ? `${collapsed.slice(0, PREVIEW_MAX_LENGTH - 1)}…`
-    : collapsed;
 }
 
 function compareByActivity(
@@ -278,7 +244,7 @@ export function deriveBotList(input: BotListInput): ReadonlyArray<BotRow> {
       name: project.title,
       avatar: project.avatar ?? null,
       mainThreadId,
-      lastMessagePreview: message === null ? null : botMessagePreview(message.text),
+      lastMessagePreview: message === null ? null : messagePreview(message.text),
       lastMessageFromUser: message?.role === "user",
       status,
       waiting:
@@ -288,7 +254,7 @@ export function deriveBotList(input: BotListInput): ReadonlyArray<BotRow> {
               threadId: waiting.id,
               preview:
                 lastWaitingMessage?.role === "assistant"
-                  ? botMessagePreview(lastWaitingMessage.text)
+                  ? messagePreview(lastWaitingMessage.text)
                   : null,
               since: threadActivityAt(waiting),
             },
@@ -391,7 +357,7 @@ function botThreadRow(
     status: botStatusOfThread(thread),
     unread: isThreadUnread(thread, localLastVisitedAt),
     lastActivityAt: threadActivityAt(thread),
-    preview: message?.role === "assistant" ? botMessagePreview(message.text) : null,
+    preview: message?.role === "assistant" ? messagePreview(message.text) : null,
   };
 }
 

@@ -40,6 +40,8 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
 import * as Artifacts from "../artifacts/Artifacts.ts";
+import * as Progress from "../progress/Progress.ts";
+import { progressWidget } from "../progress/progressWidget.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 
 export interface BotWidgetCheck {
@@ -125,6 +127,7 @@ const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const projects = yield* ProjectService.ProjectService;
   const artifacts = yield* Artifacts.Artifacts;
+  const progress = yield* Progress.Progress;
   const random = yield* SecureRandom.SecureRandom;
   const changes = yield* PubSub.unbounded<void>();
   const notify = PubSub.publish(changes, undefined).pipe(Effect.asVoid);
@@ -171,11 +174,21 @@ const make = Effect.gen(function* () {
   );
 
   const readSnapshot = Effect.gen(function* () {
-    const [rows, active] = yield* Effect.all([selectRows({}), activeBots]);
+    const [rows, active, items, now] = yield* Effect.all([
+      selectRows({}),
+      activeBots,
+      progress.shown.pipe(Effect.mapError(failure("Could not read the work in progress."))),
+      DateTime.now,
+    ]);
     return {
-      widgets: rows.flatMap((row) =>
-        active.has(row.project_id as ProjectId) ? (toWidget(row) ?? []) : [],
-      ),
+      widgets: [
+        ...rows.flatMap((row) =>
+          active.has(row.project_id as ProjectId) ? (toWidget(row) ?? []) : [],
+        ),
+        ...[progressWidget(items, [...active], DateTime.toEpochMillis(now))].filter(
+          (widget) => widget !== null,
+        ),
+      ],
     } satisfies BotWidgetsSnapshot;
   });
 
@@ -194,11 +207,16 @@ const make = Effect.gen(function* () {
       // Subscribe before the first read so no change between them is missed.
       const signals = yield* PubSub.subscribe(changes);
       const dataSignals = yield* artifacts.subscribeDataChanges;
+      const progressSignals = yield* progress.subscribeChanges;
       return Stream.concat(
         Stream.fromEffect(readSnapshot),
-        Stream.merge(
-          Stream.fromSubscription(signals),
-          Stream.fromSubscription(dataSignals).pipe(Stream.as(undefined)),
+        Stream.mergeAll(
+          [
+            Stream.fromSubscription(signals),
+            Stream.fromSubscription(dataSignals).pipe(Stream.as(undefined)),
+            Stream.fromSubscription(progressSignals),
+          ],
+          { concurrency: "unbounded" },
         ).pipe(Stream.mapEffect(() => readSnapshot)),
       ).pipe(
         Stream.changesWith((previous, next) => JSON.stringify(previous) === JSON.stringify(next)),

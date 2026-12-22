@@ -4,10 +4,8 @@ import { taskTimeLabel } from "@t3tools/client-runtime/state/homePresentation";
 import type { HomeFeedChange } from "@t3tools/contracts";
 import * as Haptics from "expo-haptics";
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, View } from "react-native";
 import Animated, { ReduceMotion, ZoomIn } from "react-native-reanimated";
-import Svg, { Circle } from "react-native-svg";
-import { useResolveClassNames } from "uniwind";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -16,6 +14,7 @@ import { cn } from "../../lib/cn";
 import type { EnvironmentHomeFeedCard } from "../../state/homeFeed";
 import { BotAvatarSlot } from "../bots/BotAvatarSlot";
 import { CardMenu, type CardActions } from "./CardMenu";
+import { ProgressRing } from "./ProgressRing";
 import { SwipeRow } from "./SwipeRow";
 
 const CHECK_IN = ZoomIn.duration(140).reduceMotion(ReduceMotion.System);
@@ -84,7 +83,7 @@ export function TaskRow(props: {
           </Pressable>
         ) : (
           <View className="pt-0.5">
-            <ProgressRing part={ticks.checked.length / items.length} />
+            <ProgressRing part={ticks.checked.length / items.length} size={TICK} />
           </View>
         )}
         <View
@@ -187,39 +186,6 @@ function Tick(props: { readonly done: boolean; readonly pop: boolean; readonly s
         tintColorClassName={props.done ? "accent-foreground" : "accent-icon-subtle"}
       />
     </Animated.View>
-  );
-}
-
-function ProgressRing(props: { readonly part: number }) {
-  const color = StyleSheet.flatten(useResolveClassNames("text-foreground"))?.color;
-  const stroke = typeof color === "string" ? color : "#888";
-  const radius = 9.2;
-  const length = 2 * Math.PI * radius;
-  return (
-    <Svg width={TICK} height={TICK} viewBox="0 0 24 24">
-      <Circle
-        cx={12}
-        cy={12}
-        r={radius}
-        fill="none"
-        stroke={stroke}
-        strokeOpacity={0.16}
-        strokeWidth={2.4}
-      />
-      {props.part > 0 ? (
-        <Circle
-          cx={12}
-          cy={12}
-          r={radius}
-          fill="none"
-          stroke={stroke}
-          strokeWidth={2.4}
-          strokeLinecap="round"
-          strokeDasharray={[length * props.part, length]}
-          transform="rotate(-90 12 12)"
-        />
-      ) : null}
-    </Svg>
   );
 }
 
