@@ -1,0 +1,58 @@
+name: Release Runner Retry
+
+# GitHub cancels a job that no hosted runner picks up within 15 minutes, which
+# happens to the macOS jobs when Apple Silicon capacity is short. This reruns a
+# release that failed only for that reason. Any other failure is left alone.
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Release run to watch and retry"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# One watcher per release run; it follows the run through every retry.
+concurrency:
+  group: release-runner-retry-${{ github.event.workflow_run.id || inputs.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    name: Retry unacquired jobs
+    if: >-
+      github.repository == 'szokeptr/boops' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'failure')
+    runs-on: ubuntu-24.04
+    # Three retries, each up to 15 minutes of queueing and a full macOS build.
+    timeout-minutes: 240
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Retry while the only failures are missing runners
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        env:
+          RELEASE_RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
+        with:
+          retries: 3
+          script: |
+            const { retryUnacquiredRelease } = require('./.github/scripts/retry-unacquired-release.cjs');
+            await retryUnacquiredRelease({
+              github,
+              context,
+              core,
+              runId: Number(process.env.RELEASE_RUN_ID),
+            });

@@ -36,6 +36,8 @@ the version.
   - Linux `x64` and `arm64` AppImage and `.deb`, from one electron-builder run. The `.deb` updates in the app through electron-updater, which installs it with `dpkg`. These jobs exist mainly for the Linux CLI archives that VPS hosts install.
 - Alpha scope: the macOS `x64` and Windows desktop jobs, AUR, hosted web and marketing deploys, and Discord announcements were removed from `release.yml` for Boops' first alpha. Restore them from upstream T3 Code's `release.yml` when those targets and their accounts exist. Sections below that describe them do not apply until then.
 - Opens the packaged Linux x64 AppImage (under Xvfb) and macOS arm64 DMG against a seeded database and opens a thread (`scripts/smoke-desktop-app.ts`). A build whose backend or bundle cannot start fails here, so nothing is published. The database in `scripts/fixtures/desktop-launch` is an old snapshot on purpose: the packaged server must migrate it forward, as it does for upgrading users. Do not regenerate it on schema changes.
+- Builds macOS on `macos-15` with Xcode 26.3 selected explicitly, because `macos-26` runners are often unavailable. Keep an Xcode 26 or later selected: older `actool` versions cannot compile the Liquid Glass app icon.
+- When a job fails only because GitHub had no runner for it, `release-runner-retry.yml` reruns the failed jobs, up to four attempts in total. It skips a nightly that a newer one has overtaken. Every other failure needs a person.
 - Publishes one GitHub Release with all produced files.
   - Stable tags with a suffix after `X.Y.Z` (for example `1.2.3-alpha.1`) are published as GitHub prereleases.
   - Only plain stable `X.Y.Z` releases are marked as the repository's latest release.
