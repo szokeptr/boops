@@ -262,6 +262,11 @@ it.effect("lists every kind of long work by itself, once, and nothing that is on
       yield* sweep;
       const failed = (yield* listed).find((item) => item.state === "failed");
       assert.strictEqual(failed?.note, "The site asked for a login");
+      // Nothing keeps running on Home once its thread is gone.
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`DELETE FROM orchestration_v2_projection_threads WHERE thread_id = 'routine:1'`;
+      yield* sweep;
+      assert.notInclude(summary(yield* listed), "Morning money check: working");
     }),
   ),
 );

@@ -329,8 +329,10 @@ const make = Effect.gen(function* () {
     };
   });
 
-  /** One look at work on this machine, or null when there is nothing to see. */
+  /** One look at work on this machine; null for work seen some other way. */
   const look = Effect.fnUntraced(function* (follows: ProgressFollows, now: string) {
+    // Deleted work has stopped, whatever it was doing.
+    const gone = { state: "stopped", line: null, activeAt: now } satisfies ProgressSighting;
     switch (follows.type) {
       case "task": {
         const [helper] = yield* sql<HelperState>`
@@ -339,7 +341,7 @@ const make = Effect.gen(function* () {
             json_extract(payload_json, '$.result') AS result
           FROM orchestration_v2_projection_subagents WHERE subagent_id = ${follows.taskId}
         `.pipe(NodeSqliteClient.readOnly);
-        if (helper === undefined) return null;
+        if (helper === undefined) return gone;
         const state = helperState(helper.status);
         if (state !== "working") {
           return {
@@ -357,7 +359,7 @@ const make = Effect.gen(function* () {
       }
       case "thread": {
         const { shell, seen } = yield* lookAtThread(follows.threadId, now);
-        if (shell === null) return null;
+        if (shell === null || shell.deletedAt !== null) return gone;
         if (follows.runId === undefined) {
           const over =
             shell.activeRunId === null &&
@@ -372,7 +374,7 @@ const make = Effect.gen(function* () {
           SELECT status FROM orchestration_v2_projection_runs WHERE run_id = ${follows.runId}
         `.pipe(NodeSqliteClient.readOnly);
         return run === undefined
-          ? null
+          ? gone
           : ({ ...seen, state: endedState(run.status) ?? "working" } satisfies ProgressSighting);
       }
       case "background": {
