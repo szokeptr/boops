@@ -18,7 +18,10 @@ import {
 export { SettingsScreenContent };
 
 export function SettingsScreen(
-  props: Pick<AppBarProps, "title" | "actions" | "trailing" | "search" | "menus" | "options"> & {
+  props: Pick<
+    AppBarProps,
+    "title" | "actions" | "trailing" | "search" | "menus" | "options" | "optionsVersion"
+  > & {
     readonly children: ReactNode;
     readonly formSheet?: boolean;
     readonly workspaceRoot?: boolean;
@@ -51,6 +54,7 @@ export function SettingsScreen(
         onBack={workspaceRoot ? undefined : back}
         hideBottomBorder={!props.formSheet || Platform.OS === "android"}
         options={props.options}
+        optionsVersion={props.optionsVersion}
       />
       <ScreenScrollViewBottomInset value={deviceType === "pad" || compactTabs ? 80 : 0}>
         <ScreenScrollViewSurface value={surfaceClassName}>
