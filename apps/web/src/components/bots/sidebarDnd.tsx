@@ -49,11 +49,14 @@ function useDropEdge(id: string, isOver: boolean) {
 export function useSidebarEntryDnd(
   drag: Extract<SidebarDragData, { kind: "item" }>,
   sectionId: SidebarSectionId | null,
+  /** Pins keep the order they were pinned in. */
+  disabled = false,
 ): SidebarEntryDnd {
   const id = `item:${drag.key}`;
-  const draggable = useDraggable({ id, data: drag });
+  const draggable = useDraggable({ id, data: drag, disabled });
   const droppable = useDroppable({
     id,
+    disabled,
     data: { kind: "item", key: drag.key, sectionId } satisfies SidebarDropData,
   });
   const dropEdge = useDropEdge(id, droppable.isOver && draggable.active?.id !== id);

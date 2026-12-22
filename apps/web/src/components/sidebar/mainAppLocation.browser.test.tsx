@@ -8,11 +8,7 @@ import {
   assistantCitationFromLocation,
   assistantCitationNavigation,
 } from "../../lib/assistantCitationNavigation";
-import {
-  startMainAppLocationTracking,
-  useCloseAppModal,
-  useNavigateToMainApp,
-} from "./mainAppLocation";
+import { startMainAppLocationTracking, useCloseAppModal } from "./mainAppLocation";
 
 const THREAD_PATH = "/environment-one/thread-one";
 
@@ -28,18 +24,12 @@ const citation: AssistantCitation = {
   suffix: "",
 };
 
-function ReturnControls() {
+function CloseModal() {
   const closeAppModal = useCloseAppModal();
-  const navigateToMainApp = useNavigateToMainApp();
   return (
-    <>
-      <button type="button" onClick={() => void closeAppModal()}>
-        Close modal
-      </button>
-      <button type="button" onClick={() => void navigateToMainApp()}>
-        Back to app
-      </button>
-    </>
+    <button type="button" onClick={() => void closeAppModal()}>
+      Close modal
+    </button>
   );
 }
 
@@ -53,25 +43,15 @@ async function settled(router: AnyRouter, navigation: Promise<void>) {
 
 describe("main app return location", () => {
   it("returns to the thread without re-opening the quote source it was opened at", async () => {
-    await using screen = await render(<ReturnControls />, { router: THREAD_PATH });
+    await using screen = await render(<CloseModal />, { router: THREAD_PATH });
     const router = screen.router!;
     using _tracking = { [Symbol.dispose]: startMainAppLocationTracking(router) };
 
-    const returnLocation = async (from: string, control: string) => {
-      await settled(router, router.navigate(assistantCitationNavigation(citation, null)));
-      expect(assistantCitationFromLocation(router.state.location.href)).toEqual(citation);
-      await settled(router, router.navigate({ href: from }));
-      await userEvent.click(screen.getByRole("button", { name: control }));
-      await vi.waitFor(() => expect(router.state.location.pathname).toBe(THREAD_PATH));
-      return router.state.location.href;
-    };
+    await settled(router, router.navigate(assistantCitationNavigation(citation, null)));
+    expect(assistantCitationFromLocation(router.state.location.href)).toEqual(citation);
+    await settled(router, router.navigate({ href: "/usage" }));
+    await userEvent.click(screen.getByRole("button", { name: "Close modal" }));
 
-    const closingUsage = await returnLocation("/usage", "Close modal");
-    const sidebarBack = await returnLocation("/usage", "Back to app");
-
-    expect({ closingUsage, sidebarBack }).toEqual({
-      closingUsage: THREAD_PATH,
-      sidebarBack: THREAD_PATH,
-    });
+    await vi.waitFor(() => expect(router.state.location.href).toBe(THREAD_PATH));
   });
 });

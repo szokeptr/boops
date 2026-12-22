@@ -8,38 +8,26 @@ export function isAppModalPage(pathname: string) {
   return pathname === "/settings" || pathname.startsWith("/settings/") || pathname === "/usage";
 }
 
-export function isSidebarUtilityPage(pathname: string) {
-  return pathname.startsWith("/projects/");
-}
-
 // Pages the root route always renders without the app shell, so they are never
 // a page to return to. Other paths seen before auth or on a prompt-link landing
 // are still recorded; they are real app URLs, so returning to one is harmless.
 const SHELL_LESS_PATHS = new Set(["/pair", "/connect", "/connect-agent", GUEST_PAGE_PATH]);
 
-let mainAppHref: string | null = null;
 let appModalReturnHref: string | null = null;
 
-/** Remembers where the modal pages and the utility pages lead back to. */
+/** Remembers where the modal pages lead back to. */
 export function startMainAppLocationTracking(router: AnyRouter): () => void {
   const record = () => {
     const { pathname } = router.state.location;
     if (isAppModalPage(pathname) || SHELL_LESS_PATHS.has(pathname)) return;
-    const href = withoutAssistantCitationHash(router.state.location.href);
-    appModalReturnHref = href;
-    if (!isSidebarUtilityPage(pathname)) mainAppHref = href;
+    appModalReturnHref = withoutAssistantCitationHash(router.state.location.href);
   };
   record();
   return router.subscribe("onResolved", record);
 }
 
-export function useNavigateToMainApp() {
-  const navigate = useNavigate();
-  return () => navigate({ href: mainAppHref ?? "/" });
-}
-
 /** Leaves a modal page for the page that opened it. */
 export function useCloseAppModal() {
   const navigate = useNavigate();
-  return () => navigate({ href: appModalReturnHref ?? mainAppHref ?? "/" });
+  return () => navigate({ href: appModalReturnHref ?? "/" });
 }

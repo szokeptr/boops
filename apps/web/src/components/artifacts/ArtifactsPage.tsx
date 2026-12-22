@@ -1,6 +1,6 @@
 import type { ArtifactId, EnvironmentId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowLeftIcon, SearchIcon } from "lucide-react";
+import { SearchIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { useBotRows } from "~/hooks/useBotRows";
@@ -9,10 +9,10 @@ import { useAllEnvironmentArtifacts, useArtifact } from "~/state/artifacts";
 
 import { isElectron } from "../../env";
 import { BotAvatar } from "../bots/BotAvatar";
-import { useOpenBot } from "../bots/BotSidebar";
-import { Button } from "../ui/button";
+import { useOpenBot } from "../bots/useBotRoster";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
 import { ScrollArea } from "../ui/scroll-area";
+import { useSidebarVisibility } from "../ui/sidebar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { ArtifactsEmpty, ArtifactsUnavailable, ArtifactViewerPanel } from "./ArtifactPanels";
@@ -168,13 +168,13 @@ function FilterCount(props: { readonly children: ReactNode }) {
   return <span className="text-xs tabular-nums opacity-60">{props.children}</span>;
 }
 
-/** One artifact filling the page, with a way back to the gallery. */
+/** One artifact filling the page. */
 export function ArtifactDetailPage(props: {
   readonly environmentId: EnvironmentId;
   readonly artifactId: ArtifactId;
 }) {
   const navigate = useNavigate();
-  const backToGallery = () => void navigate({ to: "/artifacts" });
+  const listed = useSidebarVisibility();
   const { artifact } = useArtifact(props.environmentId, props.artifactId);
   const openBot = useOpenBot();
   const bot =
@@ -186,26 +186,10 @@ export function ArtifactDetailPage(props: {
       page
       environmentId={props.environmentId}
       artifactId={props.artifactId}
-      onClose={backToGallery}
-      leading={
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="All artifacts"
-                onClick={backToGallery}
-              />
-            }
-          >
-            <ArrowLeftIcon />
-          </TooltipTrigger>
-          <TooltipPopup side="bottom">All artifacts</TooltipPopup>
-        </Tooltip>
-      }
+      onClose={() => void navigate({ to: "/artifacts" })}
+      // An open sidebar lists the page under its bot.
       maker={
-        bot === null ? undefined : (
+        bot === null || listed ? undefined : (
           <Tooltip>
             <TooltipTrigger
               render={

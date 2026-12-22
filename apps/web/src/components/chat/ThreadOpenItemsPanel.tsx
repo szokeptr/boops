@@ -7,7 +7,7 @@ import { useNowMinute } from "../../hooks/useNowMinute";
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { type HomeFeedEntry, useHomeFeed, useHomeFeedCommands } from "../../state/homeFeed";
 import { formatShortTimestamp } from "../../timestampFormat";
-import { useOpenBot } from "../bots/BotSidebar";
+import { useOpenBot } from "../bots/useBotRoster";
 import { AskChoices, BotTint } from "../homeFeed/HomeAskCard";
 import type { HomeCardActions } from "../homeFeed/homeFeedActions";
 import { HomeTaskRow } from "../homeFeed/HomeTaskRow";
@@ -39,7 +39,8 @@ export function ThreadOpenItemsPanel(props: { readonly project: EnvironmentProje
   return (
     <ThreadDetailsSection
       headingId="thread-details-open-items-heading"
-      title="Waiting for you"
+      // The sidebar marks a waiting bot in amber, which tasks alone never do.
+      title={asks.length > 0 ? "Waiting for you" : "To do"}
       data-thread-open-items-panel
     >
       <ul className="m-0 flex list-none flex-col gap-1.5 p-0">

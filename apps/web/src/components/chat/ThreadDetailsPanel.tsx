@@ -29,6 +29,7 @@ import {
   THREAD_DETAILS_PANEL_LABEL_CLASS,
 } from "./threadDetailsPanelStyles";
 import { Menu, MenuPopup } from "../ui/menu";
+import { useSidebarVisibility } from "../ui/sidebar";
 
 interface ThreadDetailsPanelProps extends Pick<
   ComponentProps<typeof ThreadDetailsCard>,
@@ -52,6 +53,8 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
     thread ? { environmentId: thread.environmentId, projectId: thread.projectId } : null,
   );
   const project = threadProject ?? props.draftProject ?? null;
+  // An open sidebar lists the bot's artifacts beside the chat already.
+  const listed = useSidebarVisibility();
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
 
   return (
@@ -93,7 +96,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 <ThreadOpenItemsPanel project={project} />
               ) : null}
 
-              {density === "full" && project && visible.artifacts ? (
+              {density === "full" && project && visible.artifacts && !listed ? (
                 <ThreadArtifactsPanel
                   project={project}
                   threadRef={{ environmentId: props.environmentId, threadId: props.threadId }}
@@ -171,7 +174,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 align="start"
                 side="bottom"
               >
-                <ThreadDetailsItemsMenuItems />
+                <ThreadDetailsItemsMenuItems elsewhere={listed ? "artifacts" : undefined} />
               </MenuPopup>
             </Menu>
           </>

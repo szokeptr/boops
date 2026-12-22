@@ -10,8 +10,9 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { ChevronDownIcon, EllipsisIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, EllipsisIcon, SquarePenIcon } from "lucide-react";
 import {
+  type ComponentProps,
   memo,
   useEffect,
   useRef,
@@ -45,6 +46,7 @@ import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
 import { BotAvatar } from "../bots/BotAvatar";
+import { useSidebar, useSidebarVisibility } from "../ui/sidebar";
 import { BotCallButton } from "../bots/BotCallButton";
 import { BotConversationTabs } from "../bots/BotConversationTabs";
 import { BotMenu } from "../bots/BotMenu";
@@ -110,6 +112,58 @@ function BotHeading(props: {
         </span>
       </span>
     </BotMenu>
+  );
+}
+
+/** The header only says what an open sidebar beside it does not: a title, without face or tabs. */
+function BotConversationHeading(props: ComponentProps<typeof BotConversationTabs>) {
+  const { project, onNewConversation } = props;
+  const { isMobile } = useSidebar();
+  const listed = useSidebarVisibility() && !isMobile;
+  const mainThreadId = useBotRow(project)?.mainThreadId ?? null;
+  if (!listed) {
+    return (
+      <>
+        <BotHeading project={project} onNewConversation={onNewConversation} />
+        <BotConversationTabs {...props} />
+      </>
+    );
+  }
+  return (
+    <>
+      <BotMenu
+        project={project}
+        onNewConversation={onNewConversation}
+        className="-ms-2 min-w-0 rounded-lg px-2 py-1 transition-colors hover:bg-accent/60"
+      >
+        <span className="block truncate font-semibold text-base text-foreground tracking-tight">
+          {project.title}
+        </span>
+      </BotMenu>
+      {!props.drafting && mainThreadId === props.activeThreadId ? null : (
+        <>
+          <ChevronRightIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground/70" />
+          <span className="flex min-w-0 items-center px-1.5 text-muted-foreground">
+            {props.renderActiveTab()}
+          </span>
+        </>
+      )}
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              variant="ghost-muted"
+              size="icon-sm"
+              aria-label={`New conversation with ${project.title}`}
+              onClick={onNewConversation}
+            />
+          }
+        >
+          <SquarePenIcon />
+        </TooltipTrigger>
+        <TooltipPopup side="bottom">New conversation</TooltipPopup>
+      </Tooltip>
+    </>
   );
 }
 
@@ -469,10 +523,7 @@ export const ChatHeader = memo(function ChatHeader({
         ) : null}
         <WorkspaceBreadcrumbItem current className="min-w-10 flex-1">
           {botProject ? (
-            <BotHeading project={botProject} onNewConversation={onNewThreadInProject} />
-          ) : null}
-          {botProject ? (
-            <BotConversationTabs
+            <BotConversationHeading
               project={botProject}
               activeThreadId={activeThreadId}
               drafting={!isServerThread}
