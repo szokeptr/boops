@@ -157,7 +157,7 @@ function turnTitle(run: ActiveRun): string {
 }
 
 /** What a bot reads when work of its own ends, or asks something, out of its sight. */
-function wakeText({ item }: TrackedProgress, kind: "ended" | "question"): string {
+function wakeText({ item, question }: TrackedProgress, kind: "ended" | "question"): string {
   const said = item.note === null ? "" : `\n\nIt last said: ${item.note}`;
   const shown = `The user's progress list already shows it as ${item.state}.`;
   if (item.follows?.type !== "remote-thread") {
@@ -165,9 +165,10 @@ function wakeText({ item }: TrackedProgress, kind: "ended" | "question"): string
   }
   const { server, threadId, environmentId } = item.follows;
   const where = `threadId ${threadId}${environmentId === undefined ? "" : `, environmentId ${environmentId}`}, on the ${server} connector`;
+  const asks = question?.text ? `asks: ${question.text}` : "waits on an answer.";
   return kind === "ended"
     ? `The thread "${item.title}" ended: ${item.state} (${where}).${said}\n\nRead what came of it with that server's thread_read tool, then tell the user what matters. ${shown} Do not watch the thread again.`
-    : `The thread "${item.title}" waits on an answer (${where}). Read it with that server's pending_request tool. Answer when the answer follows from the task or what the user told you; otherwise ask the user, and answer it once they do. You are told when the thread ends.`;
+    : `The thread "${item.title}" ${asks}\n\nAnswer it with that server's pending_request tool, action respond (${where}, requestId ${question?.id}; action read shows its choices) when the answer follows from the task or what the user told you. Otherwise ask the user here, set ${item.key} to needs-you with the question as its note, and pass their answer on. You are told when the thread ends.`;
 }
 
 const assistantLine = (shell: OrchestrationV2ThreadShell | null) =>

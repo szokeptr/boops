@@ -30,7 +30,11 @@ export const UNNAMED_WORK = "Thread on another machine";
 const PACE_AFTER_MS = 2 * MINUTE_MS;
 const PACE_MIN_PART = 0.05;
 
-const Question = Schema.Struct({ id: Schema.String, since: IsoDateTime });
+const Question = Schema.Struct({
+  id: Schema.String,
+  since: IsoDateTime,
+  text: Schema.optional(Schema.NullOr(Schema.String)),
+});
 
 /** An item with what Boops needs to keep it honest, as stored. */
 export const TrackedProgress = Schema.Struct({
@@ -134,7 +138,7 @@ export function applySighting(
   return {
     ...tracked,
     item: { ...item, state, note, activeAt, updatedAt: changed ? now : item.updatedAt },
-    question: asked ? { id: asked.id, since: asked.since } : null,
+    question: asked ?? null,
     line: line ?? tracked.line,
     wake:
       wakes && asked && asked.id !== tracked.question?.id
