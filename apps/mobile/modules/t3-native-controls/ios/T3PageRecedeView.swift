@@ -1,9 +1,7 @@
 import ExpoModulesCore
 import UIKit
 
-/// Wraps the app's navigator so the open phone menu zooms the page out without transforming it.
-/// iOS 27's scroll-edge effect aborts (`_UIIntervalFromCGRect`, CGRectNull) when the native header
-/// and its scroll view sit under a scaled ancestor, so the live page always stays untransformed:
+/// Wraps the app's navigator so the open phone menu zooms the page out without transforming it:
 /// while `progress` is above 0, an untouchable cover shows a scaled snapshot of it instead.
 final class T3PageRecedeView: ExpoView {
   /// How far the page shrinks at `progress` 1.
