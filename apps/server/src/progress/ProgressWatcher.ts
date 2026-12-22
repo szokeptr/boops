@@ -44,7 +44,6 @@ import * as Progress from "./Progress.ts";
 import {
   applyReport,
   applySighting,
-  applyUserReply,
   progressLeavesAt,
   progressNote,
   PROGRESS_SHOW_AFTER_MS,
@@ -445,6 +444,8 @@ const make = Effect.gen(function* () {
         current,
         {
           ...rest,
+          // A program that writes is at work again, whatever held it up.
+          state: rest.state ?? "working",
           ...(step === undefined || step < 1 ? {} : { step }),
           ...(note === undefined ? {} : { note: progressNote(note) ?? "" }),
         },
@@ -547,12 +548,6 @@ const make = Effect.gen(function* () {
                 applySighting(current, sighting, nowIso),
               );
             }
-          }
-          if (item.state !== "needs-you" || bot.mainThreadId == null) return;
-          const main = yield* threads.getThreadShell(bot.mainThreadId);
-          const wroteAt = main?.latestUserAuthoredMessageAt;
-          if (wroteAt && DateTime.toEpochMillis(wroteAt) > Date.parse(item.updatedAt)) {
-            yield* progress.change(item.id, (current) => applyUserReply(current, nowIso));
           }
         }),
       );

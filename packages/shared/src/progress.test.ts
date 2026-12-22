@@ -80,7 +80,7 @@ describe("progressView", () => {
     [
       "what waits on the user",
       { state: "needs-you", activeAt: at(-60 * 14) },
-      "Needs you · Started 40 min ago",
+      "Needs you · asked just now",
     ],
     ["a result", { state: "done", endedAt: at(-5) }, "Done 5 min ago"],
     ["a failure", { state: "failed", endedAt: at(-60 * 3) }, "Failed · 3 h ago"],

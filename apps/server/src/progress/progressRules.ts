@@ -176,16 +176,25 @@ export function applySighting(
   };
 }
 
-/** The user answered, here or in the conversation: it has what it waited for until it says otherwise. */
-export function applyUserReply(tracked: TrackedProgress, now: string): TrackedProgress {
+/** The user answered this on Home. In chat, only the bot can tell what a message answers. */
+export function applyAnswer(
+  tracked: TrackedProgress,
+  answer: string,
+  now: string,
+): TrackedProgress {
   const { item, question } = tracked;
-  return item.state !== "needs-you"
-    ? tracked
-    : {
-        ...tracked,
-        item: { ...item, state: "working", choices: [], activeAt: now, updatedAt: now },
-        question: question && { ...question, since: now },
-      };
+  return {
+    ...tracked,
+    item: {
+      ...item,
+      state: "working",
+      note: progressNote(`You said: ${answer}`),
+      choices: [],
+      activeAt: now,
+      updatedAt: now,
+    },
+    question: question && { ...question, since: now },
+  };
 }
 
 /** When the work ends if it keeps the pace so far, or null while that is anyone's guess. */

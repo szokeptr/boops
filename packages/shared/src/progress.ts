@@ -104,6 +104,11 @@ export function progressView(
     const when = age < MINUTE_MS ? "just now" : `${durationLabel(age)} ago`;
     return { part, moving: false, flag, facts: [item.state === "done" ? `Done ${when}` : when] };
   }
+  if (item.state === "needs-you") {
+    const asked = now - Date.parse(item.updatedAt);
+    const when = asked < MINUTE_MS ? "just now" : `${durationLabel(asked)} ago`;
+    return { part, moving: false, flag, facts: [`asked ${when}`] };
+  }
   const eta = etaLabel(item, now, clockTime);
   const facts = [
     item.count === null ? null : amountLabel(item.count),

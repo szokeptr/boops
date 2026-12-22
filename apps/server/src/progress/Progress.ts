@@ -40,8 +40,8 @@ import * as Stream from "effect/Stream";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import {
+  applyAnswer,
   applyReport,
-  applyUserReply,
   isUnchanged,
   progressLeavesAt,
   type ProgressReport,
@@ -413,7 +413,7 @@ const make = Effect.gen(function* () {
       })
       .pipe(Effect.mapError(failure("Could not send your answer to the bot.")));
     const now = yield* nowIso;
-    yield* change(item.id, (tracked) => applyUserReply(tracked, now));
+    yield* change(item.id, (tracked) => applyAnswer(tracked, input.text, now));
   });
 
   const found: Progress["Service"]["found"] = Effect.fn("Progress.found")(function* (work) {
@@ -443,7 +443,7 @@ const make = Effect.gen(function* () {
       const lines = open.flatMap((item) => {
         const quiet = progressSilenceMs(item, nowMs) !== null;
         // Followed work that is moving needs nobody to look at it.
-        if (item.follows !== null && !quiet) return [];
+        if (item.follows !== null && !quiet && item.state !== "needs-you") return [];
         const { flag, facts } = progressView(item, nowMs);
         const status = [flag?.label ?? "Working", ...facts].join(", ");
         const note = item.note === null ? "" : ` Last said: ${item.note}`;

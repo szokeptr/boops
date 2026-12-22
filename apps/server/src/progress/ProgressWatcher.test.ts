@@ -348,6 +348,15 @@ it.effect("a program's status file moves its item and closes it, with no turn", 
       const [moving] = yield* listed;
       assert.deepStrictEqual([moving?.count, moving?.note], [{ done: 12, total: 40 }, "Scene 3"]);
       assert.isNull(yield* progress.heartbeatNote(bot));
+      yield* progress.report({
+        projectId: bot,
+        originThreadId: main,
+        key: ProgressKey.make("film"),
+        report: { state: "needs-you", note: "The disk is full" },
+      });
+      yield* write('{"done":13,"total":40}', 2.5);
+      yield* sweep;
+      assert.strictEqual((yield* listed)[0]?.state, "working");
       yield* write('{"state":"done","note":"film.mp4 is ready"}', 3);
       yield* sweep;
       const [done] = yield* listed;
