@@ -5,10 +5,11 @@ import { type ReactNode, useState } from "react";
 
 import { useBotRows } from "~/hooks/useBotRows";
 import { cn } from "~/lib/utils";
-import { useAllEnvironmentArtifacts } from "~/state/artifacts";
+import { useAllEnvironmentArtifacts, useArtifact } from "~/state/artifacts";
 
 import { isElectron } from "../../env";
 import { BotAvatar } from "../bots/BotAvatar";
+import { useOpenBot } from "../bots/BotSidebar";
 import { Button } from "../ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
 import { ScrollArea } from "../ui/scroll-area";
@@ -168,6 +169,12 @@ export function ArtifactDetailPage(props: {
 }) {
   const navigate = useNavigate();
   const backToGallery = () => void navigate({ to: "/artifacts" });
+  const { artifact } = useArtifact(props.environmentId, props.artifactId);
+  const openBot = useOpenBot();
+  const bot =
+    useBotRows().find(
+      (row) => row.environmentId === props.environmentId && row.projectId === artifact?.projectId,
+    ) ?? null;
   return (
     <ArtifactViewerPanel
       page
@@ -190,6 +197,27 @@ export function ArtifactDetailPage(props: {
           </TooltipTrigger>
           <TooltipPopup side="bottom">All artifacts</TooltipPopup>
         </Tooltip>
+      }
+      maker={
+        bot === null ? undefined : (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  data-bot-greets=""
+                  aria-label={`Open the conversation with ${bot.name}`}
+                  className="flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-foreground/5 ps-1 pe-3 font-medium text-foreground/80 text-sm outline-none transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                  onClick={() => void openBot(bot)}
+                />
+              }
+            >
+              <BotAvatar avatar={bot.avatar} name={bot.name} status="idle" size={24} />
+              {bot.name}
+            </TooltipTrigger>
+            <TooltipPopup side="bottom">Open conversation</TooltipPopup>
+          </Tooltip>
+        )
       }
     />
   );
