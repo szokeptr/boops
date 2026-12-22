@@ -2809,6 +2809,7 @@ export const layerWsRpc = (
         [WS_METHODS.homeFeedRefresh]: () => homeFeed.refresh("manual"),
         [WS_METHODS.progressSubscribe]: () => progress.subscribe,
         [WS_METHODS.progressHide]: (input) => progress.hide(input),
+        [WS_METHODS.progressAnswer]: (input) => progress.answer(input),
         [WS_METHODS.botWidgetsSubscribe]: (input) => botWidgets.subscribe(input),
         [WS_METHODS.botWidgetsToggle]: (input) => botWidgets.toggle(input),
         [WS_METHODS.botWidgetsRemove]: (input) => botWidgets.removeById(input.widgetId),

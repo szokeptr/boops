@@ -1,6 +1,10 @@
 import { useNavigation } from "@react-navigation/native";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { botProgress, progressBesideThread } from "@t3tools/client-runtime/state/progress";
+import {
+  botProgress,
+  progressBesideThread,
+  progressConversationId,
+} from "@t3tools/client-runtime/state/progress";
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { progressView } from "@t3tools/shared/progress";
 import { Keyboard } from "react-native";
@@ -21,15 +25,17 @@ export function useProgressStatus(thread: {
   const entries = useProgress();
   const now = useNowMinuteMs();
   const navigation = useNavigation();
-  if (project?.mainThreadId !== thread.id) return null;
+  if (project?.mainThreadId == null) return null;
   const beside = progressBesideThread(
-    botProgress(entries, { environmentId, projectId }),
+    botProgress(entries, { environmentId, projectId }).filter(
+      ({ item }) => progressConversationId(item, project) === thread.id,
+    ),
     thread.id,
     { helpers: false },
   );
   const [first] = beside;
   if (first === undefined) return null;
-  const { flag, facts, part } = progressView(first.item, now);
+  const { flag, facts, part, moving } = progressView(first.item, now);
   const label =
     beside.length > 1
       ? `${beside.length} in progress`
@@ -40,6 +46,7 @@ export function useProgressStatus(thread: {
     accessibilityLabel: `${label}. Shows what is in progress`,
     item: first.item,
     part,
+    moving,
     onPress: () => {
       Keyboard.dismiss();
       navigation.navigate("BotProfile", {

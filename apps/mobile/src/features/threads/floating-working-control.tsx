@@ -489,7 +489,12 @@ function FloatingStatusLabel(props: {
         className="gap-2"
         onLayout={props.onLayout}
       >
-        <ProgressMark item={props.status.item} part={props.status.part} size={15} />
+        <ProgressMark
+          item={props.status.item}
+          part={props.status.part}
+          moving={props.status.moving}
+          size={15}
+        />
         <Text
           className="shrink font-t3-medium text-xs text-foreground tabular-nums"
           numberOfLines={1}

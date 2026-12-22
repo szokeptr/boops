@@ -6,6 +6,7 @@ import {
   orderHomeLine,
   passHomeTurn,
 } from "@t3tools/client-runtime/state/homeBriefing";
+import { type ProgressEntry, progressEntryKey } from "@t3tools/client-runtime/state/progress";
 import type { HomeFeedResponse } from "@t3tools/contracts";
 import { useState } from "react";
 
@@ -15,7 +16,7 @@ import {
   useHomeFeedUpdates,
   type EnvironmentHomeFeedCard,
 } from "../../state/homeFeed";
-import { useProgress } from "../../state/progress";
+import { useAnswerProgress, useProgress } from "../../state/progress";
 import { useBotRows } from "../bots/useBotRows";
 
 export type LineBot = HomeLineBot<EnvironmentHomeFeedCard>;
@@ -35,11 +36,13 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
 // A bot may ask again under the same card, which changes `updatedAt`.
 const askedVersion = (item: EnvironmentHomeFeedCard) =>
   `${item.environmentId}:${item.card.id}:${item.card.updatedAt}`;
+const workVersion = (entry: ProgressEntry) => `${progressEntryKey(entry)}:${entry.item.updatedAt}`;
 
 /** Home's cards in the order they ask for the user, and whose turn it is to ask. */
 export function useHomeBriefing(onAnswered: (bot: LineBot, applied: boolean) => void) {
   const feed = useAllHomeFeeds();
   const progress = useProgress();
+  const answerProgress = useAnswerProgress();
   const { rows } = useBotRows();
   const { update } = useHomeFeedUpdates();
   const now = useNowMinuteMs();
@@ -49,7 +52,7 @@ export function useHomeBriefing(onAnswered: (bot: LineBot, applied: boolean) => 
   const [answered, setAnswered] = useState<ReadonlyArray<string>>([]);
   const briefing = deriveHomeBriefing({
     entries: feed.cards.filter((item) => !answered.includes(askedVersion(item))),
-    progress,
+    progress: progress.filter((entry) => !answered.includes(workVersion(entry))),
     bots: rows,
     now,
   });
@@ -62,7 +65,7 @@ export function useHomeBriefing(onAnswered: (bot: LineBot, applied: boolean) => 
   const order = answering?.order ?? liveOrder;
 
   const answer = async (
-    item: EnvironmentHomeFeedCard,
+    ask: Exclude<Ask, { type: "conversation" }>,
     response: HomeFeedResponse,
     text: string,
   ) => {
@@ -70,12 +73,16 @@ export function useHomeBriefing(onAnswered: (bot: LineBot, applied: boolean) => 
     if (answering !== null || bot === undefined) return;
     const tapped = Date.now();
     setAnswering({ order, text, phase: "sending" });
-    const applied = await update(item, { type: "respond", response });
+    const applied =
+      ask.type === "card"
+        ? await update(ask.entry, { type: "respond", response })
+        : await answerProgress(ask.entry, text);
     if (applied) {
       await wait(TAP_MS - (Date.now() - tapped));
       setAnswering({ order, text, phase: "sent" });
       await wait(SENT_MS);
-      setAnswered((current) => [...current, askedVersion(item)]);
+      const version = ask.type === "card" ? askedVersion(ask.entry) : workVersion(ask.entry);
+      setAnswered((current) => [...current, version]);
     }
     onAnswered(bot, applied);
     setAnswering(null);

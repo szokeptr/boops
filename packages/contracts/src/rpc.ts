@@ -468,7 +468,12 @@ import {
   HomeFeedSnapshot,
   HomeFeedUpdateInput,
 } from "./homeFeed.ts";
-import { ProgressError, ProgressHideInput, ProgressSnapshot } from "./progress.ts";
+import {
+  ProgressAnswerInput,
+  ProgressError,
+  ProgressHideInput,
+  ProgressSnapshot,
+} from "./progress.ts";
 import {
   BotWidgetsError,
   BotWidgetsRemoveInput,
@@ -655,6 +660,7 @@ export const WS_METHODS = {
   homeFeedRefresh: "homeFeed.refresh",
   progressSubscribe: "progress.subscribe",
   progressHide: "progress.hide",
+  progressAnswer: "progress.answer",
   botWidgetsSubscribe: "botWidgets.subscribe",
   botWidgetsToggle: "botWidgets.toggle",
   botWidgetsRemove: "botWidgets.remove",
@@ -1075,6 +1081,10 @@ const WsProgressSubscribeRpc = Rpc.make(WS_METHODS.progressSubscribe, {
   payload: Schema.Struct({}),
   success: ProgressSnapshot,
   stream: true,
+  error: ProgressRpcError,
+});
+const WsProgressAnswerRpc = Rpc.make(WS_METHODS.progressAnswer, {
+  payload: ProgressAnswerInput,
   error: ProgressRpcError,
 });
 const WsProgressHideRpc = Rpc.make(WS_METHODS.progressHide, {
@@ -2622,6 +2632,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsHomeFeedRefreshRpc,
   WsProgressSubscribeRpc,
   WsProgressHideRpc,
+  WsProgressAnswerRpc,
   WsBotWidgetsSubscribeRpc,
   WsBotWidgetsToggleRpc,
   WsBotWidgetsRemoveRpc,

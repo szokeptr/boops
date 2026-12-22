@@ -6,7 +6,6 @@ import {
   botHeartbeatThreadId,
   CommandId,
   ConnectorError,
-  isBotConversationThread,
   isOrchestrationV2WorkActive,
   isProgressOpen,
   MessageId,
@@ -161,7 +160,7 @@ function wakeText({ item, question }: TrackedProgress, kind: "ended" | "question
   const said = item.note === null ? "" : `\n\nIt last said: ${item.note}`;
   const shown = `The user's progress list already shows it as ${item.state}.`;
   if (item.follows?.type !== "remote-thread") {
-    return `"${item.title}" (${item.key}) reported that it ended: ${item.state}.${said}\n\n${shown} Check the result if it matters, then tell the user what they need to know.`;
+    return `"${item.title}" (${item.key}) reported that it ended: ${item.state}.${said}\n\n${shown} Check the result if it matters, then tell the user what they need to know. If it failed and only the user can fix that, set it to needs-you with what you need from them as its note.`;
   }
   const { server, threadId, environmentId } = item.follows;
   const where = `threadId ${threadId}${environmentId === undefined ? "" : `, environmentId ${environmentId}`}, on the ${server} connector`;
@@ -322,6 +321,9 @@ const make = Effect.gen(function* () {
     return {
       id: request.id,
       since: DateTime.formatIso(request.createdAt),
+      ...(item?.type === "user_input_request"
+        ? { choices: item.questions[0]?.options.map((option) => option.label) ?? [] }
+        : {}),
       text:
         item?.type === "user_input_request"
           ? (item.questions[0]?.question ?? null)
@@ -465,16 +467,12 @@ const make = Effect.gen(function* () {
   ) {
     const { item, wake } = tracked;
     if (wake === null) return;
-    const origin = yield* threads.getThreadShell(tracked.originThreadId);
-    const root = origin && (yield* threads.getThreadShell(origin.lineage.rootThreadId));
-    const mainThreadId = bot.mainThreadId ?? null;
+    const conversation =
+      item.conversationId === null ? null : yield* threads.getThreadShell(item.conversationId);
     const target =
-      root &&
-      root.deletedAt === null &&
-      root.archivedAt === null &&
-      isBotConversationThread(root, mainThreadId)
-        ? root.id
-        : mainThreadId;
+      conversation?.deletedAt === null && conversation.archivedAt === null
+        ? conversation.id
+        : (bot.mainThreadId ?? null);
     if (target === null) return;
     const ended = wake.kind === "ended";
     const outcome =

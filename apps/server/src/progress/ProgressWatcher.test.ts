@@ -38,6 +38,7 @@ interface World {
   remote: { status: string; pending: number; text: string };
   readonly calls: Array<string>;
   readonly sent: Array<Extract<OrchestrationV2ServerCommand, { type: "message.dispatch" }>>;
+  readonly answers: Array<ThreadManagementService.ThreadManagementSendInput>;
 }
 
 /** A thread as the projections hold it, with one turn. */
@@ -138,6 +139,7 @@ const run = <A, E>(
       remote: { status: "running", pending: 0, text: "Reading the code" },
       calls: [],
       sent: [],
+      answers: [],
     };
     const shell = {
       id: bot,
@@ -209,6 +211,11 @@ const run = <A, E>(
                     ),
                     Effect.orDie,
                   ),
+                sendToThread: (input: World["answers"][number]) =>
+                  Effect.sync(() => {
+                    world.answers.push(input);
+                    return {} as never;
+                  }),
                 dispatch: (command: World["sent"][number]) =>
                   Effect.sync(() => {
                     world.sent.push(command);
@@ -361,8 +368,17 @@ it.effect(
       Effect.gen(function* () {
         yield* thread({ id: main, startedAt: at(0) });
         yield* helper({ id: "watch", parent: main, title: "Watch the thread", startedAt: at(0) });
+        // Started from a helper of a side conversation, so that conversation hears of it.
+        const over = { startedAt: at(0), status: "completed" };
+        yield* thread({ id: "side", ...over });
+        yield* thread({ id: "side-helper", parent: "side", ...over });
         yield* handle(
-          remoteCall(main, "launch", { title: "Fix the sign-in bug" }, { threadId: remote }),
+          remoteCall(
+            "side-helper",
+            "launch",
+            { title: "Fix the sign-in bug" },
+            { threadId: remote },
+          ),
         );
         yield* TestClock.adjust("3 minutes");
         yield* sweep;
@@ -378,7 +394,10 @@ it.effect(
         );
         const [following] = yield* listed;
         assert.deepStrictEqual(summary(yield* listed), ["Fix the sign-in bug: working"]);
-        assert.strictEqual(following?.note, "Reading the code");
+        assert.deepStrictEqual(
+          [following?.title, following?.conversationId, following?.note],
+          ["Fix the sign-in bug", "side", "Reading the code"],
+        );
         yield* sweepRemote;
         assert.lengthOf(world.calls, 1);
 
@@ -388,13 +407,21 @@ it.effect(
         yield* sweep;
         yield* sweep;
         assert.lengthOf(world.sent, 1);
-        assert.strictEqual(world.sent[0]?.threadId, main);
+        assert.strictEqual(world.sent[0]?.threadId, "side");
         assert.strictEqual(world.sent[0]?.notification?.outcome, "updated");
         assert.include(world.sent[0]?.text, "asks: Ship it now?");
         yield* TestClock.adjust("4 minutes");
         yield* sweepRemote;
         const [asking] = yield* listed;
         assert.deepStrictEqual([asking?.state, asking?.note], ["needs-you", "Ship it now?"]);
+        const progress = yield* Progress.Progress;
+        yield* progress.answer({ itemId: asking!.id, text: "Tonight" });
+        assert.strictEqual(world.answers[0]?.threadId, "side");
+        assert.strictEqual(world.answers[0]?.createdBy, "user");
+        assert.include(world.answers[0]?.text, "Tonight");
+        yield* sweepRemote;
+        assert.deepStrictEqual(summary(yield* listed), ["Fix the sign-in bug: working"]);
+        yield* Effect.flip(progress.answer({ itemId: asking!.id, text: "Tonight" }));
 
         world.remote = { status: "completed", pending: 0, text: "Shipped in 4f2a" };
         yield* TestClock.adjust("1 minute");

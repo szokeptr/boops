@@ -21,6 +21,8 @@ const mochi = ProjectId.make("mochi");
 const item = (title: string, rest: Partial<ProgressItem>): ProgressItem => ({
   id: ProgressItemId.make(title),
   projectId: pip,
+  conversationId: null,
+  choices: [],
   key: ProgressKey.make("k"),
   title,
   state: "working",
@@ -49,7 +51,8 @@ it("leads with what needs the user, and opens that bot", () => {
   )!;
   expect(widget.projectId).toBe(mochi);
   const text = previewText(widget.spec, null);
-  expect(text).toContain("1 needs you");
+  expect(text).toContain("1 job needs you");
+  expect(text).toContain("Needs you · Cabin or deck?");
   expect(text.indexOf("Ferry tickets")).toBeLessThan(text.indexOf("Film"));
   // The phone refuses a spec bots could not publish.
   expect(specProblems(decodeSpec(widget.spec))).toEqual([]);

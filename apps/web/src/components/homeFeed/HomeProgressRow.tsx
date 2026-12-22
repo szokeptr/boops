@@ -1,9 +1,5 @@
 import type { BotRow } from "@t3tools/client-runtime/state/bot-list";
-import {
-  type ProgressEntry,
-  progressLink,
-  progressThreadId,
-} from "@t3tools/client-runtime/state/progress";
+import { progressConversationId, type ProgressEntry } from "@t3tools/client-runtime/state/progress";
 import type { ProgressItem, ThreadId } from "@t3tools/contracts";
 import {
   type ProgressFlagTone,
@@ -11,26 +7,14 @@ import {
   type ProgressStepState,
   progressView,
 } from "@t3tools/shared/progress";
-import { useNavigate } from "@tanstack/react-router";
-import {
-  ArrowUpRightIcon,
-  CheckIcon,
-  EllipsisIcon,
-  EyeOffIcon,
-  MessageCircleIcon,
-  MinusIcon,
-  XIcon,
-} from "lucide-react";
+import { CheckIcon, MinusIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 
 import { cn } from "~/lib/utils";
-import { useHideProgress } from "~/state/progress";
 
 import { BotAvatar } from "../bots/BotAvatar";
-import { useOpenBot } from "../bots/useBotRoster";
-import { Button } from "../ui/button";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { BotTint } from "./HomeAskCard";
+import { ProgressMenu } from "./ProgressMenu";
 import { ProgressRing } from "./ProgressRing";
 
 const FLAG_TONES: Record<ProgressFlagTone, string> = {
@@ -43,12 +27,14 @@ const FLAG_TONES: Record<ProgressFlagTone, string> = {
 export function ProgressMark(props: {
   readonly item: ProgressItem;
   readonly part: number | null;
+  /** Showing signs of life; without them the mark steps back. */
+  readonly moving: boolean;
   readonly small?: boolean;
 }) {
   const { state } = props.item;
   const size = props.small ? "size-4" : "size-5.5";
   if (state === "working" || state === "waiting") {
-    return <ProgressRing part={props.part} className={size} />;
+    return <ProgressRing part={props.part} className={cn(size, !props.moving && "opacity-50")} />;
   }
   const Icon = state === "done" ? CheckIcon : state === "stopped" ? MinusIcon : XIcon;
   return (
@@ -59,8 +45,7 @@ export function ProgressMark(props: {
         size,
         state === "needs-you" && "bg-warning text-white text-xs",
         state === "failed" && "bg-destructive text-white",
-        state === "done" && "bg-foreground text-background",
-        state === "stopped" && "bg-foreground/15 text-foreground/70",
+        (state === "done" || state === "stopped") && "bg-foreground/12 text-foreground/70",
       )}
     >
       {state === "needs-you" ? (
@@ -139,7 +124,7 @@ export function HomeProgressRow(props: {
       {panelOf ? <BotTint bot={panelOf} /> : null}
       <div className={cn("relative flex items-start", inPanel ? "gap-2.5" : "gap-3")}>
         <span className={inPanel ? "pt-0.5" : undefined}>
-          <ProgressMark item={item} part={view.part} small={inPanel} />
+          <ProgressMark item={item} part={view.part} moving={view.moving} small={inPanel} />
         </span>
         <div className="min-w-0 flex-1">
           <button
@@ -174,7 +159,7 @@ export function HomeProgressRow(props: {
                   "mt-1 block text-foreground/75 text-sm",
                   expanded
                     ? "whitespace-pre-wrap text-pretty"
-                    : inPanel
+                    : inPanel || view.flag !== null
                       ? "line-clamp-2"
                       : "line-clamp-1",
                 )}
@@ -195,7 +180,7 @@ export function HomeProgressRow(props: {
           <ProgressMenu
             entry={entry}
             bot={bot}
-            conversationId={(panelOf ?? bot)?.mainThreadId ?? null}
+            openConversationId={panelOf && progressConversationId(item, panelOf)}
           />
         </div>
         {bot && !inPanel ? (
@@ -208,66 +193,5 @@ export function HomeProgressRow(props: {
         ) : null}
       </div>
     </li>
-  );
-}
-
-function ProgressMenu(props: {
-  readonly entry: ProgressEntry;
-  readonly bot: BotRow | null;
-  /** The bot's conversation, which has an item of its own or is already open. */
-  readonly conversationId: ThreadId | null;
-}) {
-  const { entry, bot } = props;
-  const { environmentId, item } = entry;
-  const navigate = useNavigate();
-  const openBot = useOpenBot();
-  const hide = useHideProgress();
-  const threadId = progressThreadId(item);
-  const link = progressLink(item);
-  const opensWork = threadId !== null && threadId !== props.conversationId;
-  if (!opensWork && link === null && bot === null && !entry.canAct) return null;
-  return (
-    <Menu>
-      <MenuTrigger
-        render={
-          <Button variant="ghost-muted" size="icon-sm" aria-label={`Actions for ${item.title}`} />
-        }
-      >
-        <EllipsisIcon />
-      </MenuTrigger>
-      <MenuPopup align="end">
-        {opensWork ? (
-          <MenuItem
-            onClick={() =>
-              void navigate({
-                to: "/$environmentId/$threadId",
-                params: { environmentId, threadId },
-              })
-            }
-          >
-            <ArrowUpRightIcon />
-            Watch it work
-          </MenuItem>
-        ) : null}
-        {link !== null ? (
-          <MenuItem render={<a href={link} target="_blank" rel="noreferrer" />}>
-            <ArrowUpRightIcon />
-            Watch it work
-          </MenuItem>
-        ) : null}
-        {bot !== null ? (
-          <MenuItem onClick={() => void openBot(bot)}>
-            <MessageCircleIcon />
-            Open conversation
-          </MenuItem>
-        ) : null}
-        {entry.canAct ? (
-          <MenuItem onClick={() => void hide(entry)}>
-            <EyeOffIcon />
-            Hide
-          </MenuItem>
-        ) : null}
-      </MenuPopup>
-    </Menu>
   );
 }

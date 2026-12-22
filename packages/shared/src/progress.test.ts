@@ -23,6 +23,8 @@ const clock = (ms: number) => {
 const item = (rest: Partial<ProgressItem> = {}): ProgressItem => ({
   id: ProgressItemId.make("progress-1"),
   projectId: ProjectId.make("bot-1"),
+  conversationId: null,
+  choices: [],
   key: ProgressKey.make("render"),
   title: "Render the film",
   state: "working",
@@ -52,6 +54,12 @@ describe("progressView", () => {
       { count: { done: 12, total: 40 }, eta: at(22) },
       "12 of 40 · about 25 min left",
     ],
+    [
+      "a guess close by, to the minute",
+      { count: { done: 30, total: 40 }, eta: at(4.2) },
+      "30 of 40 · about 5 min left",
+    ],
+    ["a guess far out", { count: { done: 1, total: 40 }, eta: at(150) }, "1 of 40 · around 14:30"],
     ["a percent", { count: { done: 30.4, total: 100 } }, "30%"],
     [
       "steps and a promise",

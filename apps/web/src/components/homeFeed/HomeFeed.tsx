@@ -6,6 +6,7 @@ import {
 } from "@t3tools/client-runtime/state/homePresentation";
 import {
   foldProgress,
+  progressConversationId,
   progressEntryKey,
   progressSummary,
 } from "@t3tools/client-runtime/state/progress";
@@ -25,7 +26,7 @@ import {
   useHomeFeedCommands,
   useHomeFeedRefreshTimes,
 } from "~/state/homeFeed";
-import { useProgress } from "~/state/progress";
+import { useAnswerProgress, useProgress } from "~/state/progress";
 import { formatShortTimestamp } from "~/timestampFormat";
 
 import { ArtifactTile } from "../artifacts/ArtifactTile";
@@ -71,7 +72,15 @@ export function HomeFeed() {
   const formatClock = (epochMs: number) =>
     formatShortTimestamp(new Date(epochMs).toISOString(), timestampFormat);
   const progress = useProgress();
-  const home = useHomeBriefing({ feed, progress, bots: rows, nowMs, update: commands.update });
+  const answerProgress = useAnswerProgress();
+  const home = useHomeBriefing({
+    feed,
+    progress,
+    bots: rows,
+    nowMs,
+    update: commands.update,
+    answerProgress,
+  });
   const { briefing, order } = home;
   const [front] = order;
   const [allTasks, setAllTasks] = useState(false);
@@ -98,7 +107,11 @@ export function HomeFeed() {
   const openAsk = (bot: LineBot, ask: Ask) => {
     if (bot.bot === null) return;
     void openBot(
-      ask.type === "conversation" ? { ...bot.bot, mainThreadId: ask.waiting.threadId } : bot.bot,
+      ask.type === "conversation"
+        ? { ...bot.bot, mainThreadId: ask.waiting.threadId }
+        : ask.type === "progress"
+          ? { ...bot.bot, mainThreadId: progressConversationId(ask.entry.item, bot.bot) }
+          : bot.bot,
     );
   };
   const next =
@@ -149,11 +162,11 @@ export function HomeFeed() {
                   : homeHeadline(order.map((bot) => bot.bot?.name ?? "A bot"))
               }
               detail={
-                (inFlight === null ? null : <a href={`#${IN_PROGRESS_ID}`}>{inFlight}</a>) ??
+                (inFlight && <a href={`#${IN_PROGRESS_ID}`}>{inFlight.label}</a>) ??
                 working ??
                 (next === null ? "Check-ins are off" : front ? `Next check-in ${next}` : null)
               }
-              working={inFlight !== null || working !== null}
+              working={inFlight?.moving ?? working !== null}
               controls={
                 // Its label, not its hover box, lines up with the card below.
                 <div className="-me-2.5">
@@ -182,7 +195,7 @@ export function HomeFeed() {
                   order={[front, ...order.slice(1)]}
                   answering={home.answering}
                   actions={actions}
-                  onAnswer={(entry, response, text) => void home.answer(entry, response, text)}
+                  onAnswer={(ask, response, text) => void home.answer(ask, response, text)}
                   onOpen={openAsk}
                   onPass={home.pass}
                 />

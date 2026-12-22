@@ -1,4 +1,5 @@
 import type { BotRow } from "@t3tools/client-runtime/state/bot-list";
+import { progressQuestion } from "@t3tools/client-runtime/state/progress";
 import type { HomeFeedResponse } from "@t3tools/contracts";
 import { furLookFor } from "@t3tools/shared/furAvatar";
 import * as Haptics from "expo-haptics";
@@ -17,6 +18,7 @@ import type { EnvironmentHomeFeedCard } from "../../state/homeFeed";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { CardMenu, type CardActions } from "./CardMenu";
 import { feedAge } from "./homeFeedPresentation";
+import { ProgressMenu, type ProgressActions } from "./ProgressRow";
 import type { Answering, Ask, LineBot } from "./useHomeBriefing";
 
 const SWAP = FadeIn.duration(180).reduceMotion(ReduceMotion.System);
@@ -45,6 +47,12 @@ function useBotTint() {
   };
 }
 
+type OnAnswer = (
+  ask: Exclude<Ask, { type: "conversation" }>,
+  response: HomeFeedResponse,
+  text: string,
+) => void;
+
 /** What a bot asks, in one line. */
 export function askTitle(ask: Ask): string {
   switch (ask.type) {
@@ -69,12 +77,9 @@ export function AskCard(props: {
   readonly order: readonly [LineBot, ...LineBot[]];
   readonly answering: Answering | null;
   readonly actions: CardActions;
+  readonly progressActions: ProgressActions;
   readonly canAnswer: (item: EnvironmentHomeFeedCard) => boolean;
-  readonly onAnswer: (
-    item: EnvironmentHomeFeedCard,
-    response: HomeFeedResponse,
-    text: string,
-  ) => void;
+  readonly onAnswer: OnAnswer;
   readonly onOpen: (bot: LineBot, ask: Ask) => void;
   readonly onPass: () => void;
 }) {
@@ -103,13 +108,22 @@ export function AskCard(props: {
           }}
         />
         <Animated.View key={ask.key} entering={SWAP} className="gap-3">
-          <AskHeader bot={front} ask={ask} actions={props.actions} />
+          <AskHeader
+            bot={front}
+            ask={ask}
+            actions={props.actions}
+            progressActions={props.progressActions}
+          />
           <AskBody
             bot={front}
             ask={ask}
             optionColor={tint.option}
             answering={props.answering}
-            canAnswer={ask.type === "card" && props.canAnswer(ask.entry)}
+            canAnswer={
+              ask.type === "card"
+                ? props.canAnswer(ask.entry)
+                : ask.type === "progress" && ask.entry.canAct
+            }
             onAnswer={props.onAnswer}
             onOpen={() => props.onOpen(front, ask)}
           />
@@ -142,6 +156,7 @@ function AskHeader(props: {
   readonly bot: LineBot;
   readonly ask: Ask;
   readonly actions: CardActions;
+  readonly progressActions: ProgressActions;
 }) {
   const { bot, ask } = props;
   const now = useNowMinuteMs();
@@ -177,15 +192,12 @@ function AskHeader(props: {
         <View className="flex-1" />
         {ask.type === "card" ? (
           <CardMenu item={ask.entry} bot={bot.bot} actions={props.actions}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Actions for ${askTitle(ask)}`}
-              hitSlop={8}
-              className="-my-1 -mr-1.5 size-8 items-center justify-center active:opacity-60"
-            >
-              <SymbolView name="ellipsis" size={18} tintColorClassName="accent-foreground/65" />
-            </Pressable>
+            <MoreButton title={askTitle(ask)} />
           </CardMenu>
+        ) : ask.type === "progress" ? (
+          <ProgressMenu entry={ask.entry} bot={bot.bot} actions={props.progressActions}>
+            <MoreButton title={askTitle(ask)} />
+          </ProgressMenu>
         ) : null}
       </View>
       <View className="gap-1">
@@ -195,6 +207,19 @@ function AskHeader(props: {
         {body ? <ExpandableText text={body} /> : null}
       </View>
     </>
+  );
+}
+
+function MoreButton(props: { readonly title: string }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Actions for ${props.title}`}
+      hitSlop={8}
+      className="-my-1 -mr-1.5 size-8 items-center justify-center active:opacity-60"
+    >
+      <SymbolView name="ellipsis" size={18} tintColorClassName="accent-foreground/65" />
+    </Pressable>
   );
 }
 
@@ -220,11 +245,7 @@ function AskBody(props: {
   readonly optionColor: string;
   readonly answering: Answering | null;
   readonly canAnswer: boolean;
-  readonly onAnswer: (
-    item: EnvironmentHomeFeedCard,
-    response: HomeFeedResponse,
-    text: string,
-  ) => void;
+  readonly onAnswer: OnAnswer;
   readonly onOpen: () => void;
 }) {
   const { ask, answering, optionColor } = props;
@@ -243,13 +264,12 @@ function AskBody(props: {
   const open = (
     <Button tone="contrast" fullWidth label="Open conversation" onPress={props.onOpen} />
   );
-  if (ask.type !== "card") return open;
+  if (ask.type === "conversation") return open;
   if (!props.canAnswer) return props.bot.bot ? open : null;
-  const { entry } = ask;
-  const { content } = entry.card;
+  const content = ask.type === "card" ? ask.entry.card.content : progressQuestion(ask.entry.item);
   const respond = (response: HomeFeedResponse, text: string) => {
     void Haptics.selectionAsync();
-    props.onAnswer(entry, response, text);
+    props.onAnswer(ask, response, text);
   };
   if (content.type === "suggestion") {
     const accept = content.acceptLabel ?? "Do it";

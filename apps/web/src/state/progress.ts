@@ -53,3 +53,14 @@ export function useHideProgress() {
     });
   };
 }
+
+/** Answers work that needs the user; resolves true once the bot has it. */
+export function useAnswerProgress() {
+  const run = useAtomCommand(progressEnvironment.answer, { reportFailure: false });
+  return async ({ environmentId, item }: ProgressEntry, text: string) => {
+    const result = await run({ environmentId, input: { itemId: item.id, text } });
+    if (result._tag === "Success") return true;
+    toastManager.add(stackedThreadToast({ type: "error", title: "Could not send your answer" }));
+    return false;
+  };
+}

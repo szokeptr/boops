@@ -1,5 +1,9 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
-import { botProgress, progressBesideThread } from "@t3tools/client-runtime/state/progress";
+import {
+  botProgress,
+  progressBesideThread,
+  progressConversationId,
+} from "@t3tools/client-runtime/state/progress";
 import type { ThreadId } from "@t3tools/contracts";
 import { progressView } from "@t3tools/shared/progress";
 
@@ -18,9 +22,11 @@ export function useProgressNow(
   const entries = useProgress();
   const nowMs = Date.parse(`${useNowMinute()}:00.000Z`);
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
-  if (project?.mainThreadId !== threadId) return null;
+  if (project?.mainThreadId == null) return null;
   const beside = progressBesideThread(
-    botProgress(entries, { environmentId: project.environmentId, projectId: project.id }),
+    botProgress(entries, { environmentId: project.environmentId, projectId: project.id }).filter(
+      ({ item }) => progressConversationId(item, project) === threadId,
+    ),
     threadId,
     { helpers: true },
   );
@@ -33,7 +39,7 @@ export function useProgressNow(
   const status = [view.flag?.label, ...view.facts].filter(Boolean).join(" · ");
   return {
     id: `progress:${item.id}`,
-    icon: <ProgressMark item={item} part={view.part} small />,
+    icon: <ProgressMark item={item} part={view.part} moving={view.moving} small />,
     title: item.title,
     description:
       beside.length === 1 ? status : `${status}, and ${beside.length - 1} more in progress`,
