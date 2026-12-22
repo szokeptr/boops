@@ -964,11 +964,14 @@ it.effect(
         yield* service.delete({ id: task.id });
         assert.lengthOf((yield* service.list()).tasks, 0);
       }).pipe(
-        Effect.provide(layer),
         Effect.provide(
-          Layer.mock(Progress.Progress)({
-            heartbeatNote: () => Effect.succeed("Lens: was due today."),
-          }),
+          layer.pipe(
+            Layer.provide(
+              Layer.mock(Progress.Progress)({
+                heartbeatNote: () => Effect.succeed("Lens: was due today."),
+              }),
+            ),
+          ),
         ),
       );
     }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
