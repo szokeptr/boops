@@ -183,7 +183,9 @@ export function applyReport(
     total === undefined || !(total > 0)
       ? null
       : { done: Math.max(0, report.done ?? item.count?.done ?? 0), total };
-  const recounted = count !== null && (reopened || count.total !== item.count?.total);
+  const recounted =
+    count !== null &&
+    (reopened || count.total !== item.count?.total || count.done < item.count.done);
   const paceFrom =
     count === null ? null : recounted ? { done: count.done, at: now } : tracked.paceFrom;
   const promised = report.eta ?? (item.firstEta !== null && !reopened ? item.eta : null);
