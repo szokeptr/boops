@@ -88,7 +88,11 @@ import {
   type ProjectId,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
-import { renderAssistantCitationsAsText } from "@t3tools/shared/assistantCitations";
+import {
+  messageReplyCitation,
+  renderAssistantCitationsAsText,
+  splitMessageCitations,
+} from "@t3tools/shared/assistantCitations";
 import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
 import { hostedThreadLink, parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 import { PROMPT_LINK_MAX_PROMPT_LENGTH } from "@t3tools/shared/promptLinks";
@@ -210,11 +214,7 @@ import { SYSTEM_FONT_FAMILY } from "../../lib/fontFamilies";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { copyTextWithHaptic, tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { downloadAndShareAttachment } from "../../lib/attachmentDownload";
-import {
-  mobileAssistantCitation,
-  mobileReplyCitation,
-  splitMessageCitations,
-} from "../../lib/composerCitation";
+import { mobileAssistantCitation } from "../../lib/composerCitation";
 import type { ComposerReply } from "../../state/composer-reply";
 import { MessageQuoteBlock } from "./MessageQuoteBlock";
 import { splitMarkdownDetails } from "../../lib/markdownDetails";
@@ -1944,10 +1944,10 @@ function RunFoldButton({
 
 function replyTo(
   onReply: (reply: ComposerReply) => void,
-  input: Parameters<typeof mobileReplyCitation>[0] & { readonly author: string },
+  input: Parameters<typeof messageReplyCitation>[0] & { readonly author: string },
 ) {
   const { author, ...source } = input;
-  const citation = mobileReplyCitation(source);
+  const citation = messageReplyCitation(source);
   if (citation) onReply({ citation, author });
 }
 

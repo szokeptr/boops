@@ -1,3 +1,4 @@
+import type { BotRow } from "@t3tools/client-runtime/state/bot-list";
 import { SNOOZE_CHOICES, snoozeUntil } from "@t3tools/client-runtime/state/homeFeed";
 import type { HomeFeedChange, HomeFeedResponse } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -11,6 +12,10 @@ import { MenuItem } from "../ui/menu";
 export interface HomeFeedUpdateActions {
   readonly update: (entry: HomeFeedEntry, change: HomeFeedChange) => Promise<boolean>;
   readonly hide: (entry: HomeFeedEntry, change: HomeFeedChange, title: string) => Promise<void>;
+}
+
+export interface HomeCardActions extends HomeFeedUpdateActions {
+  readonly openBot: (row: BotRow) => unknown;
 }
 
 export function markDone(entry: HomeFeedEntry, hide: HomeFeedUpdateActions["hide"]) {

@@ -106,6 +106,8 @@ import { type HandoffTimelineRun } from "./V2LifecycleRow";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
 
 import { forwardWheelToTimeline } from "./timelineMinimapWheel";
+import { messageReplyRecord, type ReplyableMessage } from "./messageReply";
+import { TimelineReplySwipe } from "./TimelineReplySwipe";
 import { TimelineMinimap } from "./TimelineMinimap";
 import {
   type TimelineRowSharedState,
@@ -268,6 +270,7 @@ interface MessagesTimelineProps {
     sourceAnchor: AssistantCitationSourceAnchor,
   ) => boolean;
   onReplyToResponse?: TimelineRowSharedState["onReplyToResponse"];
+  replyTargetId?: MessageId | null;
   isWorking: boolean;
   /** A bot's conversation: bubbles and a typing row instead of the work log. */
   directMessage?: boolean;
@@ -395,6 +398,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   citationHistory = CITED_HISTORY_LOADING,
   onCiteAssistantText,
   onReplyToResponse,
+  replyTargetId = null,
   isWorking,
   directMessage = false,
   runlessWorkActive = false,
@@ -820,6 +824,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       ? resolveCitationPhase({
           history: citationHistory,
           messageId: citationRequest.citation.messageId,
+          role: citationRequest.citation.role,
           entries: timelineEntries,
           rows,
         })
@@ -1050,6 +1055,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
     };
   };
 
+  const replyToMessage = useStableCallback((target: ReplyableMessage) => {
+    const record = citationThreadRef ? messageReplyRecord(target, citationThreadRef) : null;
+    if (record !== null) onReplyToResponse?.(record);
+  });
   // Built from props after the last hook so the compiler can memoize the row context; a map
   // made before a hook would rebuild it, and re-render every row, on each streamed update.
   const pendingApprovalsByRequestId = new Map(
@@ -1057,6 +1066,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
       .filter(isVisiblePendingApproval)
       .map((approval) => [approval.requestId, approval]),
   );
+  const onReplyToMessage =
+    directMessage && canOperateThread && onReplyToResponse && citationThreadRef
+      ? replyToMessage
+      : undefined;
   const sharedState: TimelineRowSharedState = {
     directMessage,
     ownBubbleColors,
@@ -1066,6 +1079,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
     onRespondToApproval,
     citationRequest: readyCitationRequest,
     onReplyToResponse,
+    onReplyToMessage,
+    replyTargetId,
     listRef,
     timestampFormat,
     routeThreadKey,
@@ -1365,6 +1380,22 @@ const ConversationTimeline = memo(function ConversationTimeline({
                 viewport={timelineViewportElement}
                 threadRef={citationThreadRef}
                 onCite={onCiteAssistantText}
+              />
+            ) : null}
+            {onReplyToMessage ? (
+              <TimelineReplySwipe
+                viewport={timelineViewportElement}
+                onReply={(messageId) => {
+                  const row = rows.find(
+                    (candidate) =>
+                      candidate.kind === "message" && candidate.message.id === messageId,
+                  );
+                  if (row?.kind !== "message") return;
+                  onReplyToMessage({
+                    message: row.message,
+                    itemId: row.projectedItem?.sourceItemId,
+                  });
+                }}
               />
             ) : null}
             <LegendList<MessagesTimelineRow>

@@ -1,9 +1,9 @@
 import type { AssistantCitation } from "@t3tools/contracts";
+import { citationExcerpt } from "@t3tools/shared/assistantCitations";
 import * as Haptics from "expo-haptics";
 import { Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
-import { citationExcerpt } from "../../lib/composerCitation";
 import { themeColorWithAlpha } from "../../lib/mobileTheme";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { requestThreadMessageJump } from "./threadMessageJump";

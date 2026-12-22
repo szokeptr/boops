@@ -34,7 +34,7 @@ const notLoaded = { message: null, hasMoreHistory: true } satisfies CitedThreadS
 
 describe("loadCitedHistory", () => {
   it("finds a cited response that is already loaded without paging", async () => {
-    const history = scriptedHistory([{ message: "assistant", hasMoreHistory: true }]);
+    const history = scriptedHistory([{ message: "cited", hasMoreHistory: true }]);
     await expect(history.run()).resolves.toEqual({ _tag: "found" });
     expect(history.loads).toBe(0);
   });
@@ -43,7 +43,7 @@ describe("loadCitedHistory", () => {
     const history = scriptedHistory([
       notLoaded,
       notLoaded,
-      { message: "assistant", hasMoreHistory: true },
+      { message: "cited", hasMoreHistory: true },
     ]);
     await expect(history.run()).resolves.toEqual({ _tag: "found" });
     expect(history.loads).toBe(2);
@@ -115,6 +115,7 @@ describe("citedThreadSnapshot", () => {
     status: "synchronizing",
     error: null,
     messageId: "cited",
+    role: undefined,
   } satisfies Parameters<typeof citedThreadSnapshot>[0];
 
   it("keeps waiting while a thread that has not loaded yet is still synchronizing", () => {
@@ -155,6 +156,7 @@ describe("resolveCitationPhase", () => {
     message: entry.message,
   } as MessagesTimelineRow;
   const phase = (input: {
+    role?: "user";
     history?: "loading" | "found" | "failed";
     entries?: ReadonlyArray<TimelineEntry>;
     rows?: ReadonlyArray<MessagesTimelineRow>;
@@ -162,6 +164,7 @@ describe("resolveCitationPhase", () => {
     resolveCitationPhase({
       history: { _tag: input.history ?? "loading" },
       messageId,
+      role: input.role,
       entries: input.entries ?? [],
       rows: input.rows ?? [],
     });
@@ -187,6 +190,8 @@ describe("resolveCitationPhase", () => {
       message: { ...entry.message, role: "user" },
     } as TimelineEntry;
     expect(phase({ entries: [userEntry] })).toEqual({ _tag: "failed" });
+    // A reply to your own message says so, and lands on it.
+    expect(phase({ entries: [userEntry], role: "user" })).toEqual({ _tag: "expanding" });
   });
 
   it("fails when the history procedure failed", () => {

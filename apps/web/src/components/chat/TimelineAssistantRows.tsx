@@ -20,7 +20,14 @@ import {
   useProject,
   useQuietThreadShell,
 } from "../../state/entities";
+import {
+  MESSAGE_BUBBLE_ACTIONS_CLASS_NAME,
+  MESSAGE_REPLY_TARGET_CLASS_NAME,
+  MessageReplyButton,
+  useMessageBubbleMenu,
+} from "./MessageBubbleActions";
 import { MessageCopyButton } from "./MessageCopyButton";
+import { canReplyToMessage } from "./messageReply";
 import {
   MESSAGE_REACTION_BUBBLE_CLEARANCE,
   MessageReactionBadges,
@@ -57,6 +64,18 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
     streaming: row.message.streaming,
   });
   const { setAnchor: setReactionAnchor } = reaction;
+  const replyTarget = { message: row.message, itemId: row.projectedItem?.sourceItemId };
+  const replyToMessage = ctx.onReplyToMessage;
+  const onReply =
+    replyToMessage && canReplyToMessage(replyTarget)
+      ? () => replyToMessage(replyTarget)
+      : undefined;
+  const bubbleMenu = useMessageBubbleMenu({
+    onReply,
+    onEdit: undefined,
+    copyText: text,
+    reaction,
+  });
   const markdown = (
     <AssistantCitationSource
       messageId={row.message.id}
@@ -86,8 +105,12 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
         <div className="relative flex min-w-0 max-w-full items-end gap-1">
           <div
             ref={setReactionAnchor}
+            {...bubbleMenu}
+            data-message-bubble=""
+            data-replyable={onReply ? "" : undefined}
             className={cn(
               "relative min-w-0 max-w-full rounded-2xl border border-border bg-message-reply px-3.5 py-2 text-message-foreground",
+              ctx.replyTargetId === row.message.id && MESSAGE_REPLY_TARGET_CLASS_NAME,
               reaction.groups.length > 0 && MESSAGE_REACTION_BUBBLE_CLEARANCE,
               row.groupedWithPrevious && "rounded-tl-md",
               row.groupedWithNext && "rounded-bl-md",
@@ -99,14 +122,20 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             {markdown}
           </div>
           {row.message.streaming ? null : (
-            // Fine pointers float the actions on the bubble's bottom edge so the bubble can use
-            // the full column; touch keeps them inline because there is no hover to reveal them.
-            <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100 pointer-fine:absolute pointer-fine:start-3 pointer-fine:bottom-0 pointer-fine:z-10 pointer-fine:translate-y-1/2 pointer-fine:rounded-full pointer-fine:border pointer-fine:border-border pointer-fine:bg-popover pointer-fine:px-1.5 pointer-fine:shadow-xs pointer-fine:pointer-events-none pointer-fine:group-hover/assistant:pointer-events-auto pointer-fine:focus-within:pointer-events-auto">
+            <div
+              className={cn(
+                MESSAGE_BUBBLE_ACTIONS_CLASS_NAME,
+                "group-hover/assistant:opacity-100 pointer-fine:start-3 pointer-fine:group-hover/assistant:pointer-events-auto",
+              )}
+            >
+              {onReply ? <MessageReplyButton onReply={onReply} /> : null}
               <MessageReactionTrigger controller={reaction} />
               {text ? <MessageCopyButton text={text} variant="ghost" /> : null}
               <Tooltip>
                 <TooltipTrigger
-                  render={<p className="text-muted-foreground text-xs tabular-nums" />}
+                  render={
+                    <p className="px-1 text-muted-foreground text-xs whitespace-nowrap tabular-nums" />
+                  }
                 >
                   {formatDayAwareTimestamp(row.message.createdAt, ctx.timestampFormat)}
                 </TooltipTrigger>

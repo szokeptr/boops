@@ -46,6 +46,7 @@ describe("BotList", () => {
         pinnedRows={[]}
         rows={[botRow(), fresh]}
         activeKey={null}
+        homeEnvironmentId={null}
         showMachineBadges
         machineKindById={new Map()}
         onStartConversation={onStartConversation}

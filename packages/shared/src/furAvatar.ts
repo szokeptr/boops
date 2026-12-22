@@ -163,6 +163,11 @@ export function furLookFor(avatar: ProjectAvatar | null | undefined, name: strin
   return avatar?.fur ?? furFromLegacy(lookFor(avatar, name), name);
 }
 
+/** How far above the bottom of its square canvas a bot's feet are drawn, as a share of it. */
+export function furFeetInset(look: FurLook): number {
+  return 0.1 + (look.shape === "flame" ? 0.03 : 0) + (look.extra === "wings" ? 0.035 : 0);
+}
+
 /** A random look, for rerolls. */
 export function randomFurLook(random: () => number = Math.random): FurLook {
   const any = <T>(options: ReadonlyArray<T>): T => options[Math.floor(random() * options.length)]!;

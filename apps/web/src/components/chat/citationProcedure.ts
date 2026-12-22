@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { AssistantCitation } from "@t3tools/contracts";
 import { type AtomCommandSuccess, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 import type { TimelineEntry } from "../../session-logic";
@@ -20,7 +21,8 @@ export type CitationPhase =
   | { readonly _tag: "failed" };
 
 export interface CitedThreadSnapshot {
-  readonly message: "assistant" | "other" | null;
+  /** Whether the message is the one the citation says it quotes: a response, or the user's own. */
+  readonly message: "cited" | "other" | null;
   readonly hasMoreHistory: boolean;
   readonly loadFailed?: true;
 }
@@ -64,7 +66,7 @@ export async function loadCitedHistory(input: {
     const thread = await input.readThread();
     if (thread === null || input.signal.aborted) return { _tag: "aborted" };
     if (thread.loadFailed) return COULD_NOT_LOAD;
-    if (thread.message === "assistant") return { _tag: "found" };
+    if (thread.message === "cited") return { _tag: "found" };
     if (thread.message === "other") {
       return {
         _tag: "failed",
@@ -87,6 +89,7 @@ export async function loadCitedHistory(input: {
 export function resolveCitationPhase(input: {
   readonly history: CitedHistory;
   readonly messageId: string;
+  readonly role: AssistantCitation["role"];
   readonly entries: ReadonlyArray<TimelineEntry>;
   readonly rows: ReadonlyArray<MessagesTimelineRow>;
 }): CitationPhase {
@@ -96,7 +99,8 @@ export function resolveCitationPhase(input: {
   );
   // The history store can hold the message a render before the entries do.
   if (!source) return { _tag: "loading" };
-  if (source.kind !== "message" || source.message.role !== "assistant") return { _tag: "failed" };
+  if (source.kind !== "message" || source.message.role !== (input.role ?? "assistant"))
+    return { _tag: "failed" };
   const row = input.rows.find(
     (candidate) => candidate.kind === "message" && candidate.message.id === input.messageId,
   );
@@ -119,6 +123,7 @@ export function citedThreadSnapshot(input: {
   readonly status: ThreadDetail<"statusAtom">;
   readonly error: ThreadDetail<"errorAtom">;
   readonly messageId: string;
+  readonly role: AssistantCitation["role"];
 }): CitedThreadSnapshot | null {
   if (input.history.loading) return null;
   if (input.thread === null) {
@@ -132,7 +137,12 @@ export function citedThreadSnapshot(input: {
       row.item.messageId === input.messageId,
   )?.item;
   return {
-    message: item === undefined ? null : item.type === "assistant_message" ? "assistant" : "other",
+    message:
+      item === undefined
+        ? null
+        : item.type === (input.role === "user" ? "user_message" : "assistant_message")
+          ? "cited"
+          : "other",
     hasMoreHistory: input.history.hasMoreHistory,
   };
 }
@@ -142,6 +152,7 @@ interface CitedHistoryKey {
   readonly environmentId: AssistantCitationRequest["citation"]["environmentId"];
   readonly threadId: AssistantCitationRequest["citation"]["threadId"];
   readonly messageId: AssistantCitationRequest["citation"]["messageId"];
+  readonly role: AssistantCitation["role"];
 }
 
 function waitForSettledThread(
@@ -176,7 +187,7 @@ function waitForSettledThread(
  * Plain-object keys compare structurally, so one activation is one procedure.
  */
 const citedHistoryAtom = Atom.family(
-  ({ key, environmentId, threadId, messageId }: CitedHistoryKey) => {
+  ({ key, environmentId, threadId, messageId, role }: CitedHistoryKey) => {
     const ref = { environmentId, threadId };
     const threadAtom = environmentThreadDetails.quietThreadAtom(ref);
     const historyAtom = environmentThreadDetails.historyAtom(ref);
@@ -189,6 +200,7 @@ const citedHistoryAtom = Atom.family(
         status: get(statusAtom),
         error: get(errorAtom),
         messageId,
+        role,
       }),
     );
     return Atom.make((get): CitedHistory => {
@@ -235,6 +247,7 @@ export function useCitedHistory(request: AssistantCitationRequest | null): Cited
           environmentId: request.citation.environmentId,
           threadId: request.citation.threadId,
           messageId: request.citation.messageId,
+          role: request.citation.role,
         }),
   );
 }

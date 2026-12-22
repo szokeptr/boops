@@ -6,6 +6,7 @@ import {
   deriveThreadRuntime,
 } from "@t3tools/client-runtime/state/thread-execution";
 
+import { withoutReplyCitation } from "@t3tools/shared/assistantCitations";
 import { DEFAULT_THREAD_TITLE } from "@t3tools/shared/defaultThreadTitle";
 import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 
@@ -1359,7 +1360,10 @@ export function snapshotComposerSend(contents: ComposerSendContents) {
     messageText,
     /** What a failed send puts back in the composer: the reply returns above it, not in the text. */
     draftText: contents.replyTo
-      ? removeInlineContextReference(messageText, contents.replyTo.contextId).prompt.trimStart()
+      ? removeInlineContextReference(
+          withoutReplyCitation(messageText, contents.replyTo.citation),
+          contents.replyTo.contextId,
+        ).prompt.trimStart()
       : messageText,
   };
 }

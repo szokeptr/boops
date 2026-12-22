@@ -4,21 +4,15 @@ import {
   MessageId,
   ThreadId,
 } from "@t3tools/contracts";
-import {
-  collectAssistantCitations,
-  serializeAssistantCitation,
-} from "@t3tools/shared/assistantCitations";
+import { collectAssistantCitations } from "@t3tools/shared/assistantCitations";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   appendAssistantCitationToDraft,
   draftCitationAt,
   mobileAssistantCitation,
-  mobileReplyCitation,
   removeDraftCitation,
   setDraftCitationComment,
-  splitMessageCitations,
-  withReplyCitation,
 } from "./composerCitation";
 
 const source = {
@@ -46,35 +40,6 @@ describe("mobileAssistantCitation", () => {
   });
 });
 
-const quoted = {
-  version: 1 as const,
-  ...source,
-  text: "earlier",
-  start: 0,
-  end: 7,
-  prefix: "",
-  suffix: "",
-};
-
-describe("mobileReplyCitation", () => {
-  it.each([
-    [
-      "quotes the message as plain text",
-      "## Plan\n\n**Ship** the `fix_bug` in [the PR](https://example.com/1), *today*.\n\n* 2 * 3 = 6",
-      "Plan\n\nShip the fix_bug in the PR, today.\n\n* 2 * 3 = 6",
-    ],
-    ["keeps code without its fence", "Run:\n```sh\nvp test\n```", "Run:\n\nvp test"],
-    ["cuts a long message at a word", `${"word ".repeat(80)}`, `${"word ".repeat(55)}word…`],
-    ["nothing to quote", "```\n```", null],
-    ["leaves out the quote a reply carries", `${serializeAssistantCitation(quoted)}\nsure`, "sure"],
-  ])("%s", (_name, markdown, expected) => {
-    const citation = mobileReplyCitation({ ...source, markdown });
-    expect(citation && { text: citation.text, start: citation.start }).toEqual(
-      expected === null ? null : { text: expected, start: 0 },
-    );
-  });
-});
-
 describe("appendAssistantCitationToDraft", () => {
   it.each([
     ["empty draft", "", ""],
@@ -88,26 +53,6 @@ describe("appendAssistantCitationToDraft", () => {
     expect(next.slice(match!.end)).toBe(" ");
     expect(match!.citation).toEqual(citation);
     expect(range).toEqual({ source: match!.source, start: match!.start, end: match!.end });
-  });
-});
-
-describe("splitMessageCitations", () => {
-  it("puts a reply's quote ahead of the text that answers it", () => {
-    const own = mobileReplyCitation({ ...source, markdown: "mine", role: "user" })!;
-    expect(own.role).toBe("user");
-    expect(splitMessageCitations(withReplyCitation("Sounds good", own))).toEqual([
-      { type: "citation", citation: own },
-      { type: "text", text: "Sounds good" },
-    ]);
-  });
-
-  it("keeps the text around quotes placed mid-message", () => {
-    const marker = serializeAssistantCitation(quoted);
-    expect(splitMessageCitations(`Look\n\n${marker} why?\n\n`)).toEqual([
-      { type: "text", text: "Look" },
-      { type: "citation", citation: quoted },
-      { type: "text", text: "why?" },
-    ]);
   });
 });
 

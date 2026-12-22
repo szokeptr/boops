@@ -13,10 +13,14 @@ import {
   collectAssistantCitations,
   expandAssistantCitationsForProvider,
   formatAssistantCitationHref,
+  messageReplyCitation,
   parseAssistantCitationHref,
   renderAssistantCitationsAsText,
   serializeAssistantCitation,
+  splitMessageCitations,
   withAssistantCitationComment,
+  withoutReplyCitation,
+  withReplyCitation,
 } from "./assistantCitations.ts";
 
 const citation: AssistantCitation = {
@@ -285,5 +289,62 @@ describe("assistant citation references", () => {
         "",
       ].join("\n"),
     );
+  });
+});
+
+const source = {
+  environmentId: EnvironmentId.make("env"),
+  threadId: ThreadId.make("thread"),
+  messageId: MessageId.make("message"),
+};
+
+const quoted = {
+  version: 1 as const,
+  ...source,
+  text: "earlier",
+  start: 0,
+  end: 7,
+  prefix: "",
+  suffix: "",
+};
+
+describe("messageReplyCitation", () => {
+  it.each([
+    [
+      "quotes the message as plain text",
+      "## Plan\n\n**Ship** the `fix_bug` in [the PR](https://example.com/1), *today*.\n\n* 2 * 3 = 6",
+      "Plan\n\nShip the fix_bug in the PR, today.\n\n* 2 * 3 = 6",
+    ],
+    ["keeps code without its fence", "Run:\n```sh\nvp test\n```", "Run:\n\nvp test"],
+    ["cuts a long message at a word", `${"word ".repeat(80)}`, `${"word ".repeat(55)}word…`],
+    ["nothing to quote", "```\n```", null],
+    ["leaves out the quote a reply carries", `${serializeAssistantCitation(quoted)}\nsure`, "sure"],
+  ])("%s", (_name, markdown, expected) => {
+    const citation = messageReplyCitation({ ...source, markdown });
+    expect(citation && { text: citation.text, start: citation.start }).toEqual(
+      expected === null ? null : { text: expected, start: 0 },
+    );
+  });
+});
+
+describe("splitMessageCitations", () => {
+  it("puts a reply's quote ahead of the text that answers it", () => {
+    const own = messageReplyCitation({ ...source, markdown: "mine", role: "user" })!;
+    expect(own.role).toBe("user");
+    const sent = withReplyCitation("Sounds good", own);
+    expect(splitMessageCitations(sent)).toEqual([
+      { type: "citation", citation: own },
+      { type: "text", text: "Sounds good" },
+    ]);
+    expect(withoutReplyCitation(sent, own)).toBe("Sounds good");
+  });
+
+  it("keeps the text around quotes placed mid-message", () => {
+    const marker = serializeAssistantCitation(quoted);
+    expect(splitMessageCitations(`Look\n\n${marker} why?\n\n`)).toEqual([
+      { type: "text", text: "Look" },
+      { type: "citation", citation: quoted },
+      { type: "text", text: "why?" },
+    ]);
   });
 });

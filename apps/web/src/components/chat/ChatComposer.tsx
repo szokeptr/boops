@@ -295,6 +295,8 @@ import {
 } from "./preparingComposerImages";
 import { ComposerControlsBar } from "./ComposerControlsBar";
 import { composerCommandKeyHandler } from "./composerCommandKey";
+import { ComposerReplyPreview } from "./ComposerReplyPreview";
+import { messageReplyRecord, revealTimelineMessage, stepMessageReply } from "./messageReply";
 
 function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
   const armed = Date.now() <= deadline.current;
@@ -2278,6 +2280,43 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   };
   const expandMobileComposerStable = useStableCallback(expandMobileComposer);
 
+  const replyTo = composerDraft?.replyTo ?? null;
+  const quotedReply = botName === undefined ? null : replyTo;
+  const cancelReply = () => {
+    if (replyTo === null) return false;
+    setComposerDraftReplyTo(composerDraftTarget, null);
+    return true;
+  };
+  const stepReply = (direction: "older" | "newer") => {
+    if (botName === undefined || projectSelectionRequired) return false;
+    const next = stepMessageReply(
+      promptHistoryEntries.flatMap((entry) =>
+        entry.kind === "message"
+          ? [{ message: entry.message, itemId: entry.projectedItem?.sourceItemId }]
+          : [],
+      ),
+      replyTo?.citation.messageId ?? null,
+      direction,
+    );
+    if (next === undefined) return replyTo !== null || direction === "older";
+    if (next === null) return cancelReply();
+    const record = messageReplyRecord(next, routeThreadRef);
+    if (record === null) return false;
+    setComposerDraftReplyTo(composerDraftTarget, record);
+    revealTimelineMessage(record.citation.messageId);
+    return true;
+  };
+  const revealReply = () => {
+    if (replyTo === null) return;
+    const { citation } = replyTo;
+    void navigate(
+      assistantCitationNavigation(
+        citation,
+        readThreadShell(scopeThreadRef(citation.environmentId, citation.threadId)),
+      ),
+    );
+  };
+
   const onComposerCommandKey = (key: string, event: KeyboardEvent, isTaskItem?: boolean) =>
     composerCommandKeyHandler({
       keybindings,
@@ -2315,6 +2354,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       resolveActiveComposerTrigger,
       readComposerSnapshot,
       applyPromptReplacement,
+      stepReply,
+      cancelReply,
       submitComposer,
     })(key, event, isTaskItem);
 
@@ -2446,36 +2487,30 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   );
   // An open question owns the space above the composer. Only a machine problem,
   // which is why an answer could not go through, stays beside it.
-  const replyTo = composerDraft?.replyTo ?? null;
-  const replyBannerItems: readonly ComposerBannerStackItem[] = replyTo
-    ? [
-        {
-          id: "reply-to",
-          variant: "default",
-          icon: <ReplyIcon />,
-          title: replyTo.subagents
-            ? `Replying to ${replyTo.subagents.map((subagent) => subagent.title).join(", ")}`
-            : "Replying to",
-          description: (
-            <button
-              type="button"
-              className="cursor-pointer hover:text-foreground"
-              onClick={() => {
-                const { citation } = replyTo;
-                const source = readThreadShell(
-                  scopeThreadRef(citation.environmentId, citation.threadId),
-                );
-                void navigate(assistantCitationNavigation(citation, source));
-              }}
-            >
-              {assistantCitationLabel(replyTo.citation)}
-            </button>
-          ),
-          dismissLabel: "Cancel reply",
-          onDismiss: () => setComposerDraftReplyTo(composerDraftTarget, null),
-        },
-      ]
-    : [];
+  const replyBannerItems: readonly ComposerBannerStackItem[] =
+    replyTo && quotedReply === null
+      ? [
+          {
+            id: "reply-to",
+            variant: "default",
+            icon: <ReplyIcon />,
+            title: replyTo.subagents
+              ? `Replying to ${replyTo.subagents.map((subagent) => subagent.title).join(", ")}`
+              : "Replying to",
+            description: (
+              <button
+                type="button"
+                className="cursor-pointer hover:text-foreground"
+                onClick={revealReply}
+              >
+                {assistantCitationLabel(replyTo.citation)}
+              </button>
+            ),
+            dismissLabel: "Cancel reply",
+            onDismiss: cancelReply,
+          },
+        ]
+      : [];
   const bannerItems: readonly ComposerBannerStackItem[] =
     runtimeModeCeilingDenial === undefined || activePendingProgress
       ? [...props.bannerItems, ...replyBannerItems]
@@ -3368,6 +3403,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           data-inline-resting-controls="true"
           className={composerProviderState.composerFrameClassName}
         >
+          {quotedReply !== null && botName !== undefined && !isComposerCollapsedMobile ? (
+            <ComposerReplyPreview
+              citation={quotedReply.citation}
+              author={quotedReply.citation.role === "user" ? "You" : botName}
+              accentColor={botAccent?.background ?? null}
+              onReveal={revealReply}
+              onCancel={() => {
+                cancelReply();
+                focusComposer();
+              }}
+            />
+          ) : null}
           <div
             ref={composerSurfaceRef}
             data-chat-composer-surface="true"

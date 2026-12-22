@@ -1,9 +1,9 @@
+import { citationExcerpt } from "@t3tools/shared/assistantCitations";
 import { Pressable, View } from "react-native";
 import Animated, { FadeIn, FadeOut, ReduceMotion } from "react-native-reanimated";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
-import { citationExcerpt } from "../../lib/composerCitation";
 import type { ComposerReply } from "../../state/composer-reply";
 
 /** The message a draft answers, docked above the input: who said it, one line of it, and ✕. */

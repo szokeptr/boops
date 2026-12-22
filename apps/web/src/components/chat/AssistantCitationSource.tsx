@@ -1,5 +1,6 @@
 import type { LegendListRef } from "@legendapp/list/react";
 import type { AssistantCitation, MessageId, ScopedThreadRef } from "@t3tools/contracts";
+import { isWholeMessageCitation } from "@t3tools/shared/assistantCitations";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import {
   resolveAssistantCitationRange,
@@ -99,6 +100,25 @@ export interface AssistantCitationTarget extends AssistantCitationRequest {
   onComplete: () => void;
 }
 
+const MESSAGE_FLASH_MS = 1_400;
+
+/** Rings the bubble a reply points at, then lets it go. */
+function flashBubble(bubble: HTMLElement, reducedMotion: boolean) {
+  const ring = "0 0 0 3px color-mix(in srgb, var(--foreground) 38%, transparent)";
+  const none = "0 0 0 3px transparent";
+  bubble.animate(
+    reducedMotion
+      ? [{ boxShadow: ring }, { boxShadow: ring }]
+      : [
+          { offset: 0, boxShadow: none, scale: "1" },
+          { offset: 0.12, boxShadow: ring, scale: "1.012" },
+          { offset: 0.3, boxShadow: ring, scale: "1" },
+          { offset: 1, boxShadow: none, scale: "1" },
+        ],
+    { duration: MESSAGE_FLASH_MS, easing: "ease-out" },
+  );
+}
+
 function observeAssistantCitationSource({
   root,
   itemKey,
@@ -163,7 +183,11 @@ function observeAssistantCitationSource({
     const state = list.getState();
     const index = state.indexByKey(itemKey);
     if (index === undefined || !(state.sizeAtIndex(index) > 0)) return;
-    const range = resolveAssistantCitationRange(root, request.citation);
+    // A reply quotes the whole message, so its bubble answers instead of a passage in it.
+    const bubble = isWholeMessageCitation(request.citation)
+      ? root.closest<HTMLElement>("[data-message-bubble]")
+      : null;
+    const range = bubble ? null : resolveAssistantCitationRange(root, request.citation);
     const rect = (range ?? root).getBoundingClientRect();
     if (rect.height <= 0 || scrollNode.clientHeight <= 0) {
       clear();
@@ -204,7 +228,9 @@ function observeAssistantCitationSource({
       if (rect.bottom <= scrollRect.top || rect.top >= scrollRect.bottom) return;
       activation.scrolled = true;
       request.onComplete();
-      if (!range) {
+      if (bubble) {
+        flashBubble(bubble, reducedMotion);
+      } else if (!range) {
         toastManager.add({
           type: "warning",
           title: "The quoted text has changed",
@@ -338,8 +364,11 @@ export function AssistantCitationSource({
   itemKey,
   request,
   listRef,
+  own = false,
   children,
 }: {
+  /** Your own message: a reply can land on it, but its text is not a response to cite. */
+  own?: boolean;
   messageId: MessageId;
   threadRef?: ScopedThreadRef;
   itemKey: string;
@@ -359,7 +388,7 @@ export function AssistantCitationSource({
   return (
     <div
       ref={rootRef}
-      data-assistant-citation-source={messageId}
+      data-assistant-citation-source={own ? undefined : messageId}
       data-assistant-citation-environment={threadRef?.environmentId}
       data-assistant-citation-thread={threadRef?.threadId}
     >

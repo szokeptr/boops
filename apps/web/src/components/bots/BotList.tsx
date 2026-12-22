@@ -2,7 +2,8 @@ import { botAttention, type BotRow } from "@t3tools/client-runtime/state/bot-lis
 import type { EnvironmentId, EnvironmentMachineKind } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { HistoryIcon } from "lucide-react";
-import type { MouseEvent, ReactNode } from "react";
+import { furLookFor } from "@t3tools/shared/furAvatar";
+import type { CSSProperties, MouseEvent, ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
@@ -17,6 +18,8 @@ export interface BotListProps {
   readonly pinnedRows: ReadonlyArray<BotRow>;
   readonly rows: ReadonlyArray<BotRow>;
   readonly activeKey: string | null;
+  /** The machine whose bots need no badge: this one, when others are linked too. */
+  readonly homeEnvironmentId: EnvironmentId | null;
   /** Badges only tell bots apart when they run on more than one machine. */
   readonly showMachineBadges: boolean;
   readonly machineKindById: ReadonlyMap<EnvironmentId, EnvironmentMachineKind>;
@@ -28,13 +31,16 @@ export interface BotListProps {
   readonly onContextMenu?: (row: BotRow, event: MouseEvent) => void;
 }
 
-// Selected rows and tiles share one raised look that hover never matches.
+// The selected bot's row and tile take on its own colour, which hover never matches.
 const ENTRY_CLASS =
-  "cursor-pointer rounded-xl outline-hidden hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[active=true]:bg-sidebar-row-active data-[active=true]:shadow-xs data-[active=true]:hover:bg-sidebar-row-active";
+  "cursor-pointer rounded-2xl outline-hidden transition-colors duration-150 hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[active=true]:bg-(--bot-coat)/24 data-[active=true]:hover:bg-(--bot-coat)/24 dark:data-[active=true]:bg-(--bot-coat)/20 dark:data-[active=true]:hover:bg-(--bot-coat)/20";
 
 const ROW_CLASS = cn(ENTRY_CLASS, "flex w-full items-center gap-3 px-2 py-2 text-left");
 
-const TILE_CLASS = cn(ENTRY_CLASS, "flex size-full flex-col items-center px-1 pt-2 pb-1.5");
+const TILE_CLASS = cn(ENTRY_CLASS, "flex size-full flex-col items-center px-1 pt-1.5 pb-2.5");
+
+const coatStyle = (row: BotRow) =>
+  ({ "--bot-coat": furLookFor(row.avatar, row.name).coat }) as CSSProperties;
 
 export function BotList(props: BotListProps) {
   return (
@@ -64,7 +70,9 @@ export function BotList(props: BotListProps) {
               key={row.key}
               row={row}
               isActive={props.activeKey === row.key}
-              showMachineBadge={props.showMachineBadges}
+              showMachineBadge={
+                props.showMachineBadges && row.environmentId !== props.homeEnvironmentId
+              }
               machineKind={props.machineKindById.get(row.environmentId) ?? "server"}
               jumpLabel={props.jumpLabelByKey?.get(row.key) ?? null}
               onNavigate={props.onNavigate}
@@ -106,6 +114,7 @@ function BotEntryTarget(props: BotEntryProps & { className: string; children: Re
     <button
       type="button"
       className={props.className}
+      style={coatStyle(row)}
       aria-label={botRowLabel(row)}
       data-active={props.isActive}
       onClick={() => props.onStartConversation(row)}
@@ -118,6 +127,7 @@ function BotEntryTarget(props: BotEntryProps & { className: string; children: Re
       to="/$environmentId/$threadId"
       params={{ environmentId: row.environmentId, threadId: row.mainThreadId }}
       className={props.className}
+      style={coatStyle(row)}
       aria-label={botRowLabel(row)}
       data-active={props.isActive}
       aria-current={props.isActive ? "page" : undefined}
@@ -139,16 +149,17 @@ function PinnedBotTile(props: BotEntryProps) {
   const { row } = props;
   const attention = botAttention(row);
   return (
-    <li className="w-1/3 list-none">
+    <li data-bot-greets="" className="w-1/3 list-none">
       <BotEntryTarget {...props} className={TILE_CLASS}>
         <span className="relative">
-          <BotAvatar avatar={row.avatar} name={row.name} size={48} {...rowAvatarProps(row)} />
+          <BotAvatar avatar={row.avatar} name={row.name} size={68} {...rowAvatarProps(row)} />
           {attention === null ? null : (
             <span
               aria-hidden
               data-attention={attention}
               className={cn(
-                "absolute top-0 right-0 size-2.5 rounded-full ring-2 ring-sidebar",
+                // On the body's shoulder rather than the square canvas's corner.
+                "absolute top-2 right-2 size-3 rounded-full ring-2 ring-sidebar",
                 BOT_ATTENTION_DOT[attention].className,
               )}
             />
@@ -156,7 +167,7 @@ function PinnedBotTile(props: BotEntryProps) {
         </span>
         <span
           className={cn(
-            "-mt-1 line-clamp-2 w-full text-center text-xs leading-tight wrap-break-word text-sidebar-foreground",
+            "line-clamp-2 w-full text-center text-xs leading-tight wrap-break-word text-sidebar-foreground",
             attention === null ? "font-medium" : "font-semibold",
           )}
         >
@@ -180,6 +191,7 @@ export function BotListRow(
     <li
       ref={props.dnd?.setNodeRef}
       {...props.dnd?.listeners}
+      data-bot-greets=""
       className={cn("group/bot relative list-none", sidebarEntryDndClassName(props.dnd))}
     >
       <BotEntryTarget {...props} className={ROW_CLASS}>
@@ -198,7 +210,7 @@ export function BotListRow(
               <MachineBadge label={row.machineLabel} kind={props.machineKind} />
             ) : null}
             <span className="shrink-0 text-2xs text-sidebar-muted-foreground tabular-nums">
-              {props.jumpLabel ?? <RelativeTime timestamp={row.lastActivityAt} />}
+              {props.jumpLabel ?? <RelativeTime compact timestamp={row.lastActivityAt} />}
             </span>
             {attention === null ? null : (
               <span
@@ -219,8 +231,8 @@ export function BotListRow(
                 "group-hover/bot:pr-6 group-focus-within/bot:pr-6 pointer-coarse:pr-6",
             )}
           >
-            {row.status === "needs-you" ? <BotStatusLabel status={row.status} /> : null}
-            <span className="min-w-0 truncate">
+            <BotStatusLabel status={row.status} />
+            <span className={cn("min-w-0 truncate", row.status === "working" && "sr-only")}>
               {row.lastMessagePreview === null
                 ? "No messages yet"
                 : row.lastMessageFromUser

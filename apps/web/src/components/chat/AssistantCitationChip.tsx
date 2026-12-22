@@ -2,11 +2,13 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { AssistantCitation, ResponseContextRecord } from "@t3tools/contracts";
 import {
   assistantCitationLabel,
+  citationExcerpt,
   serializeAssistantCitation,
 } from "@t3tools/shared/assistantCitations";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { PencilIcon, QuoteIcon } from "lucide-react";
 import {
+  use,
   useEffect,
   useEffectEvent,
   useRef,
@@ -30,6 +32,7 @@ import { AssistantCitationCommentEditor } from "./AssistantCitationCommentEditor
 import { resolveAssistantCitationCommentDismissal } from "./assistantCitationCommentDismissal";
 import { observeAssistantCitationCommentSource } from "./AssistantCitationSource";
 import { composerFloatingLayerProps } from "./composerEventScope";
+import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineRowContext";
 import { textDirection } from "~/textDirection";
 
 function useCitationSourceLinkProps(citation: AssistantCitation) {
@@ -51,6 +54,63 @@ function useCitationSourceLinkProps(citation: AssistantCitation) {
 }
 
 const flat = (text: string) => text.replace(/\s+/g, " ");
+
+/**
+ * A quoted message: an accent bar, who said it, and a couple of lines of it. It tints itself from
+ * the bubble's ink, so it reads on any bot's colour. Clicking it goes to the original.
+ */
+function QuoteBlock(props: {
+  readonly citation: AssistantCitation;
+  readonly copyMarkdown: string;
+  readonly label: string;
+  readonly title?: string | undefined;
+  readonly preview: ReactNode;
+}) {
+  const { citation } = props;
+  const row = use(TimelineRowCtx) as TimelineRowSharedState | null;
+  const author = citation.role === "user" ? "You" : row?.assistantName;
+  const linkProps = useCitationSourceLinkProps(citation);
+  return (
+    <Link
+      {...linkProps}
+      data-markdown-copy={props.copyMarkdown}
+      // The message is findable where it was said; here it is clamped and mostly hidden.
+      data-thread-find-ignore
+      aria-label={props.label}
+      // The message's markdown styles colour and underline links; a quote is neither.
+      className="flex min-w-0 overflow-hidden rounded-lg bg-message-foreground/10 text-start text-sm leading-snug text-message-foreground! no-underline! wrap-break-word transition-colors hover:bg-message-foreground/16 focus-visible:outline-2 focus-visible:outline-ring"
+      data-message-quote=""
+    >
+      <span aria-hidden className="w-[3px] shrink-0 bg-message-foreground" />
+      <span className="min-w-0 flex-1 py-1 ps-2 pe-2.5">
+        {(props.title ?? author) ? (
+          <span className="block truncate font-semibold" dir="auto">
+            {props.title ?? author}
+          </span>
+        ) : null}
+        <span className="line-clamp-2 opacity-80" dir={textDirection(citation.text)}>
+          {props.preview}
+        </span>
+      </span>
+    </Link>
+  );
+}
+
+/** The quote a reply opens with. */
+export function MessageQuote(props: {
+  readonly citation: AssistantCitation;
+  readonly copyMarkdown: string;
+}) {
+  const excerpt = citationExcerpt(props.citation);
+  return (
+    <QuoteBlock
+      citation={props.citation}
+      copyMarkdown={props.copyMarkdown}
+      label={`Go to quoted message: ${excerpt}`}
+      preview={excerpt}
+    />
+  );
+}
 
 /**
  * The card a response shows as inside a message. Clicking it goes to the source; a comment follows
@@ -77,32 +137,20 @@ function ResponseCard({
   leading: boolean;
   trailing: boolean;
 }) {
-  const linkProps = useCitationSourceLinkProps(citation);
   return (
     // One copy boundary for the card and its comment, so a copied card carries the comment once.
     <span
       data-markdown-copy={copyMarkdown}
       className={cn("block", !leading && "mt-[0.65rem]", !trailing && "mb-[0.65rem]")}
     >
-      <Link
-        {...linkProps}
+      <QuoteBlock
+        citation={citation}
         // A selection inside the card's boundary copies the card here and the comment as text.
-        data-markdown-copy={cardCopyMarkdown}
-        // The response is findable in its own message; here it is clamped and mostly hidden.
-        data-thread-find-ignore
-        aria-label={label}
-        // The message's markdown styles colour and underline links; a card is neither.
-        className="block min-w-0 rounded-lg bg-black/10 px-2.5 py-1.5 text-start text-sm text-muted-foreground! no-underline! wrap-break-word hover:bg-black/14 focus-visible:outline-2 focus-visible:outline-ring dark:bg-black/35 dark:hover:bg-black/50"
-      >
-        {title ? (
-          <span className="block truncate text-xs font-medium text-foreground/80" dir="auto">
-            {title}
-          </span>
-        ) : null}
-        <span className="line-clamp-2" dir={textDirection(citation.text)}>
-          {preview}
-        </span>
-      </Link>
+        copyMarkdown={cardCopyMarkdown}
+        label={label}
+        title={title}
+        preview={preview}
+      />
       {comment ? (
         <span className="mt-1.5 block whitespace-pre-wrap" dir={textDirection(comment)}>
           {comment}

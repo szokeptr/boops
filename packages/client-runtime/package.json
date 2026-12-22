@@ -183,6 +183,10 @@
       "types": "./src/state/homeBriefing.ts",
       "default": "./src/state/homeBriefing.ts"
     },
+    "./state/homePresentation": {
+      "types": "./src/state/homePresentation.ts",
+      "default": "./src/state/homePresentation.ts"
+    },
     "./state/homeFeed": {
       "types": "./src/state/homeFeed.ts",
       "default": "./src/state/homeFeed.ts"
