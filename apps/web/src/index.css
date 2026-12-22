@@ -1001,11 +1001,15 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     padding-inline: 0;
   }
 
-  /* LegendList clips each row to its own box. The row in use lets go of that, so a bubble's
-     actions can hang over the next bubble and a swiped bubble can leave its lane. */
+  /* LegendList clips each row to its own box, and the lane clips its sides. The row in use lets
+     go of both, so a bubble's actions can reach into the margin and a swiped bubble can leave. */
   .messages-timeline-scroll [style*="layout style paint"]:is(:hover, :focus-within) {
     contain: layout style !important;
     z-index: 1;
+
+    [data-timeline-root]:has([data-message-bubble]) {
+      overflow: visible;
+    }
   }
 
   .settings-slider {

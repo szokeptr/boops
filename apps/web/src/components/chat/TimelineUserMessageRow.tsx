@@ -166,7 +166,7 @@ export function UserFileCard({
       data-markdown-copy={copyMarkdown}
       className={cn(
         "flex max-w-full items-center gap-1 py-2 ps-2 pe-1 text-message-foreground",
-        nested ? "w-72 rounded-xl bg-foreground/6" : "w-64 rounded-2xl bg-message",
+        nested ? "w-80 rounded-xl bg-foreground/6" : "w-64 rounded-2xl bg-message",
       )}
     >
       {file.downloadable === false ? (
