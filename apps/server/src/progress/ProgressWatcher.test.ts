@@ -390,6 +390,7 @@ it.effect(
         assert.lengthOf(world.sent, 1);
         assert.strictEqual(world.sent[0]?.threadId, main);
         assert.strictEqual(world.sent[0]?.notification?.outcome, "updated");
+        assert.include(world.sent[0]?.text, "asks: Ship it now?");
         yield* TestClock.adjust("4 minutes");
         yield* sweepRemote;
         const [asking] = yield* listed;
