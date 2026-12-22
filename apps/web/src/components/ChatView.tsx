@@ -3705,7 +3705,9 @@ export default function ChatView(props: ChatViewProps) {
                 handle={threadPanelPopoverHandle}
                 environmentId={activeThread.environmentId}
                 threadId={activeThread.id}
-                {...(draftId ? { draftId } : {})}
+                {...(draftId
+                  ? { draftId, draftProject: isBotConversation ? activeProject : null }
+                  : {})}
                 usage={{
                   providerInstanceId: activeProviderInstanceId,
                   providers: providerStatuses,

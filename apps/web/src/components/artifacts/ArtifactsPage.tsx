@@ -59,7 +59,13 @@ export function ArtifactsPage() {
         <div className="mx-auto flex w-full max-w-6xl flex-col px-5 pt-3 pb-20 sm:px-8">
           <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
             <div>
-              <h1 className="font-bold text-4xl tracking-tight">Artifacts</h1>
+              <h1
+                tabIndex={-1}
+                data-workspace-focus-default
+                className="font-bold text-4xl tracking-tight outline-none"
+              >
+                Artifacts
+              </h1>
               <p className="mt-1.5 text-muted-foreground text-sm">
                 Pages your bots made, kept up to date and ready to reopen.
               </p>

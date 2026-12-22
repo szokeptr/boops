@@ -9,7 +9,7 @@ import type {
 } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeftIcon } from "lucide-react";
+import { ArrowLeftIcon, HistoryIcon } from "lucide-react";
 
 import { cn } from "~/lib/utils";
 import { isElectron } from "../../env";
@@ -19,8 +19,10 @@ import { useProject, useQuietThreadShells } from "../../state/entities";
 import { useUiStateStore } from "../../uiStateStore";
 import { RelativeTime } from "../RelativeTime";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
+import { ScrollArea } from "../ui/scroll-area";
 import { SidebarInset } from "../ui/sidebar";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
+import { BotAvatar } from "./BotAvatar";
 import { BotStatusLabel } from "./BotStatusLabel";
 
 export function BotActivityPage(props: {
@@ -87,30 +89,50 @@ export function BotActivityView(props: {
             <ArrowLeftIcon aria-hidden className="size-4" />
           </Link>
         )}
-        <h1 className="min-w-0 truncate text-sm font-medium">
-          {project.title}
-          <span className="text-muted-foreground"> · Activity</span>
-        </h1>
       </WorkspacePageHeader>
-      {rows.length === 0 ? (
-        <Empty className="flex-1">
-          <EmptyHeader>
-            <EmptyTitle>No activity yet</EmptyTitle>
-            <EmptyDescription>
-              Helpers, its Heartbeat and other work this bot does on its own show up here.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <ul
-          aria-label={`${project.title} activity`}
-          className="mx-auto flex w-full max-w-3xl min-h-0 flex-1 flex-col gap-px overflow-y-auto px-3 py-2"
-        >
-          {rows.map((row) => (
-            <BotActivityRow key={row.threadId} row={row} />
-          ))}
-        </ul>
-      )}
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="mx-auto flex w-full max-w-2xl flex-col px-5 pt-1 pb-20 sm:px-8">
+          <header data-bot-greets="" className="flex items-center gap-4">
+            <BotAvatar
+              avatar={project.avatar ?? null}
+              name={project.title}
+              status="idle"
+              size={72}
+            />
+            <div className="min-w-0">
+              <h1
+                tabIndex={-1}
+                data-workspace-focus-default
+                className="truncate font-bold text-3xl tracking-tight outline-none"
+              >
+                {project.title}’s activity
+              </h1>
+              <p className="mt-1 text-muted-foreground text-sm">
+                What it does on its own: routines, helpers and check-ins.
+              </p>
+            </div>
+          </header>
+          {rows.length === 0 ? (
+            <Empty className="flex-1">
+              <EmptyHeader>
+                <EmptyTitle>No activity yet</EmptyTitle>
+                <EmptyDescription>
+                  Its routines, helpers and check-ins show up here once they run.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <ul
+              aria-label={`${project.title} activity`}
+              className="-mx-3 mt-6 flex list-none flex-col gap-px"
+            >
+              {rows.map((row) => (
+                <BotActivityRow key={row.threadId} row={row} />
+              ))}
+            </ul>
+          )}
+        </div>
+      </ScrollArea>
     </div>
   );
 }
@@ -122,8 +144,11 @@ function BotActivityRow(props: { readonly row: BotThreadRow }) {
       <Link
         to="/$environmentId/$threadId"
         params={{ environmentId: row.environmentId, threadId: row.threadId }}
-        className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm outline-hidden hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="flex items-center gap-3 rounded-2xl p-3 text-sm outline-hidden transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-foreground/6 text-muted-foreground">
+          <HistoryIcon aria-hidden className="size-4" />
+        </span>
         <span
           className={cn("min-w-0 flex-1 truncate", row.unread ? "font-semibold" : "font-medium")}
         >

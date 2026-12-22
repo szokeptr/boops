@@ -1,3 +1,4 @@
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 
 import type { DraftId } from "../../composerDraftStore";
@@ -36,6 +37,8 @@ interface ThreadDetailsPanelProps extends Pick<
   environmentId: EnvironmentId;
   threadId: ThreadId;
   draftId?: DraftId;
+  /** The bot a new conversation is with, before the server has a thread that says so. */
+  draftProject?: EnvironmentProject | null;
   usage: ThreadDetailsUsageInput;
 }
 
@@ -45,9 +48,10 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
     environmentId: props.environmentId,
     threadId: props.threadId,
   });
-  const project = useProject(
+  const threadProject = useProject(
     thread ? { environmentId: thread.environmentId, projectId: thread.projectId } : null,
   );
+  const project = threadProject ?? props.draftProject ?? null;
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
 
   return (
@@ -81,30 +85,30 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
         return (
           <>
             <div className="group/details-items">
-              {!props.draftId && visible.identity ? (
-                <ThreadBotIdentity environmentId={props.environmentId} threadId={props.threadId} />
+              {project && visible.identity ? (
+                <ThreadBotIdentity project={project} threadId={props.threadId} />
               ) : null}
 
-              {density === "full" && !props.draftId && project && visible.openItems ? (
+              {density === "full" && project && visible.openItems ? (
                 <ThreadOpenItemsPanel project={project} />
               ) : null}
 
-              {density === "full" && !props.draftId && project && visible.artifacts ? (
+              {density === "full" && project && visible.artifacts ? (
                 <ThreadArtifactsPanel
                   project={project}
                   threadRef={{ environmentId: props.environmentId, threadId: props.threadId }}
                 />
               ) : null}
 
-              {density === "full" && !props.draftId && visible.automations ? (
+              {density === "full" && project && visible.automations ? (
                 <ThreadAutomationsPanel
                   environmentId={props.environmentId}
                   threadId={props.threadId}
-                  projectId={project?.id ?? null}
+                  projectId={project.id}
                 />
               ) : null}
 
-              {density === "full" && !props.draftId && project && visible.sources ? (
+              {density === "full" && project && visible.sources ? (
                 <ThreadSourcesPanel project={project} />
               ) : null}
 

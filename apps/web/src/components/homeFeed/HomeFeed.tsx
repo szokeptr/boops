@@ -294,7 +294,14 @@ function Headline(props: {
         <p className="font-semibold text-muted-foreground text-sm">
           {headlineDate.format(new Date(props.nowMs))}
         </p>
-        <h1 className="mt-0.5 text-balance font-bold text-4xl tracking-tight">{props.title}</h1>
+        {/* Opening the page lands here: it names the page, and arrow keys scroll it. */}
+        <h1
+          tabIndex={-1}
+          data-workspace-focus-default
+          className="mt-0.5 text-balance font-bold text-4xl tracking-tight outline-none"
+        >
+          {props.title}
+        </h1>
         {props.detail === null ? null : (
           <p className="mt-1.5 flex items-center gap-2 text-muted-foreground text-sm">
             {props.working ? (
