@@ -64,6 +64,7 @@ import { MessageQuote } from "./AssistantCitationChip";
 import { AssistantCitationSource } from "./AssistantCitationSource";
 import {
   MESSAGE_BUBBLE_ACTIONS_CLASS_NAME,
+  MESSAGE_BUBBLE_TIME_CLASS_NAME,
   MESSAGE_REPLY_TARGET_CLASS_NAME,
   MessageReplyButton,
   useMessageBubbleMenu,
@@ -105,6 +106,7 @@ import { useMediaQuery } from "~/hooks/useMediaQuery";
 import {
   formatChatTimestampTooltip,
   formatDayAwareTimestamp,
+  formatShortTimestamp,
   formatTimeMarker,
 } from "../../timestampFormat";
 import { WorkflowOpeningBlock } from "./WorkflowOpeningBlock";
@@ -117,18 +119,21 @@ import {
 } from "./TimelineUserMessageRow.logic";
 
 // Drawn inside the media so dark screenshots keep an edge on the dark background.
-const MEDIA_EDGE_CLASS_NAME =
+export const MEDIA_EDGE_CLASS_NAME =
   "relative after:pointer-events-none after:absolute after:inset-0 after:z-10 after:rounded-[inherit] after:ring-1 after:ring-inset after:ring-black/9 dark:after:ring-white/12";
 
 const BUBBLE_CHIP_CLASS_NAME =
   "[&_[data-slot=context-chip]]:[--context-chip-message-ink:var(--context-chip-message)]";
 
-function UserFileCard({
+export function UserFileCard({
   file,
   copyMarkdown,
+  nested = false,
 }: {
   readonly file: ChatFileAttachment;
   readonly copyMarkdown: string | undefined;
+  /** Inside a bubble rather than standing in for one. */
+  readonly nested?: boolean;
 }) {
   const ctx = use(TimelineRowCtx);
   const pastedText = file.source?._tag === "pasted-text";
@@ -159,7 +164,10 @@ function UserFileCard({
   return (
     <div
       data-markdown-copy={copyMarkdown}
-      className="flex w-64 max-w-full items-center gap-1 rounded-2xl bg-message py-2 ps-2 pe-1 text-message-foreground"
+      className={cn(
+        "flex max-w-full items-center gap-1 py-2 ps-2 pe-1 text-message-foreground",
+        nested ? "w-72 rounded-xl bg-foreground/6" : "w-64 rounded-2xl bg-message",
+      )}
     >
       {file.downloadable === false ? (
         <>
@@ -199,7 +207,7 @@ function UserFileCard({
   );
 }
 
-function UserVideoAttachment({
+export function UserVideoAttachment({
   file,
   standalone = false,
   cornerClassName,
@@ -996,7 +1004,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
     copyText: contextClipboardFragment ? copyText : plainText,
     reaction,
   });
-  // In a DM the actions float over the bubble's edge, so hidden ones leave no gap below it.
+  // In a DM the actions wait beside the bubble, so hidden ones leave no gap below it.
   const overlayActions = ctx.directMessage && !folded && !coarsePointer;
   // Touch shows actions all the time, and narrow lanes have no room beside the
   // bubble, so both keep the actions on their own line.
@@ -1004,7 +1012,8 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
   const messageActions = (
     <div
       className={cn(
-        "flex items-center justify-end gap-x-2 gap-y-0.5",
+        "flex justify-end",
+        overlayActions ? "flex-col-reverse items-end" : "items-center gap-x-2 gap-y-0.5",
         floatActions ? "flex-wrap" : "shrink-0",
       )}
     >
@@ -1018,13 +1027,16 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
           render={
             <p
               className={cn(
-                "text-muted-foreground text-xs whitespace-nowrap tabular-nums",
-                overlayActions && "ps-1.5",
+                "text-muted-foreground whitespace-nowrap tabular-nums",
+                overlayActions ? MESSAGE_BUBBLE_TIME_CLASS_NAME : "text-xs",
               )}
             />
           }
         >
-          {formatDayAwareTimestamp(row.message.createdAt, ctx.timestampFormat)}
+          {(overlayActions ? formatShortTimestamp : formatDayAwareTimestamp)(
+            row.message.createdAt,
+            ctx.timestampFormat,
+          )}
         </TooltipTrigger>
         <TooltipPopup>
           {formatChatTimestampTooltip(row.message.createdAt, ctx.timestampFormat)}
@@ -1358,7 +1370,8 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
           <div
             className={cn(
               MESSAGE_BUBBLE_ACTIONS_CLASS_NAME,
-              "group-hover:opacity-100 pointer-fine:end-3 pointer-fine:group-hover:pointer-events-auto",
+              "group-hover:opacity-100 pointer-fine:end-full pointer-fine:me-1 pointer-fine:group-hover:pointer-events-auto",
+              reaction.groups.length > 0 && "pointer-fine:me-7",
             )}
           >
             {messageActions}

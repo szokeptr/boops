@@ -36,6 +36,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { RelativeTime } from "../RelativeTime";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import {
   ArtifactPointPanel,
@@ -354,6 +355,10 @@ function ArtifactPage(props: {
           {/* In the side panel its tab already carries the title. */}
           {props.page ? (
             <span className="truncate font-semibold text-sm">{props.title}</span>
+          ) : props.version !== null ? (
+            <span className="truncate text-muted-foreground text-xs">
+              Updated <RelativeTime timestamp={props.version.createdAt} />
+            </span>
           ) : null}
           {props.maker}
         </div>
@@ -361,22 +366,25 @@ function ArtifactPage(props: {
           <ArtifactPointToggle pressed={pointing} onPressedChange={setPointMode} />
         ) : null}
         {props.actions}
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label="Open full screen"
-                disabled={loaded === null}
-                onClick={() => void openFullScreen()}
-              />
-            }
-          >
-            <FullscreenIcon />
-          </TooltipTrigger>
-          <TooltipPopup side="bottom">Open full screen</TooltipPopup>
-        </Tooltip>
+        {/* The side panel has its own way to grow. */}
+        {props.page ? (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Open full screen"
+                  disabled={loaded === null}
+                  onClick={() => void openFullScreen()}
+                />
+              }
+            >
+              <FullscreenIcon />
+            </TooltipTrigger>
+            <TooltipPopup side="bottom">Open full screen</TooltipPopup>
+          </Tooltip>
+        ) : null}
       </ViewerBar>
       {loaded !== null ? (
         <div

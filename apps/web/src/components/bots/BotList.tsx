@@ -215,7 +215,8 @@ export function BotListRow(
                   <RelativeTime compact timestamp={row.lastActivityAt} />
                 ))}
             </span>
-            {attention === null ? null : (
+            {/* A bot that needs you says so below, with a dot of its own. */}
+            {attention === null || row.status === "needs-you" ? null : (
               <span
                 aria-hidden
                 data-attention={attention}

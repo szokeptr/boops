@@ -49,7 +49,7 @@ export function ThreadOpenItemsPanel(props: { readonly project: EnvironmentProje
         {tasks.map((task) => (
           <HomeTaskRow
             key={task.entry.card.id}
-            inPanel
+            panelOf={{ avatar: project.avatar ?? null, name: project.title }}
             task={task}
             bot={null}
             actions={actions}

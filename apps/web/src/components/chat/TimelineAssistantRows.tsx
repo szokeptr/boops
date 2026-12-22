@@ -22,6 +22,7 @@ import {
 } from "../../state/entities";
 import {
   MESSAGE_BUBBLE_ACTIONS_CLASS_NAME,
+  MESSAGE_BUBBLE_TIME_CLASS_NAME,
   MESSAGE_REPLY_TARGET_CLASS_NAME,
   MessageReplyButton,
   useMessageBubbleMenu,
@@ -36,11 +37,16 @@ import {
   useMessageReactions,
 } from "./MessageReactions";
 import { AssistantCitationSource } from "./AssistantCitationSource";
+import { BotMessageAttachments } from "./BotMessageAttachments";
 import { resolveAssistantMessageCopyState } from "./MessagesTimeline.logic";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { cn } from "~/lib/utils";
 import { useUiStateStore } from "~/uiStateStore";
-import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
+import {
+  formatChatTimestampTooltip,
+  formatDayAwareTimestamp,
+  formatShortTimestamp,
+} from "../../timestampFormat";
 import { useV2ItemSupport } from "../../state/v2ItemSupport";
 import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
 import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
@@ -100,9 +106,11 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
   );
 
   if (ctx.directMessage) {
+    const attachments = (row.message.attachments?.length ?? 0) > 0;
     return (
       <div className="flex min-w-0 max-w-full flex-col items-start gap-1">
-        <div className="relative flex min-w-0 max-w-[88%] items-end gap-1 has-[pre,table]:max-w-full">
+        {/* Code and tables take the whole lane but for the room the actions need. */}
+        <div className="relative flex min-w-0 max-w-[88%] items-end gap-1 has-[pre,table]:max-w-[calc(100%-4.75rem)]">
           <div
             ref={setReactionAnchor}
             {...bubbleMenu}
@@ -115,29 +123,44 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
               row.groupedWithPrevious && "rounded-tl-md",
               row.groupedWithNext && "rounded-bl-md",
             )}
+            // The bot's colour, as the quote above the input has.
+            style={
+              ctx.replyTargetId === row.message.id && ctx.ownBubbleColors
+                ? { outlineColor: ctx.ownBubbleColors.background }
+                : undefined
+            }
             data-thread-find-text="true"
           >
             <MessageReactionBadges controller={reaction} corner="end" />
             <MessageAuthorHeading>{ctx.assistantName}</MessageAuthorHeading>
-            {markdown}
+            {attachments && text.trim() === "" ? null : markdown}
+            {attachments ? <BotMessageAttachments message={row.message} /> : null}
           </div>
           {row.message.streaming ? null : (
             <div
               className={cn(
                 MESSAGE_BUBBLE_ACTIONS_CLASS_NAME,
-                "group-hover/assistant:opacity-100 pointer-fine:start-3 pointer-fine:group-hover/assistant:pointer-events-auto",
+                "group-hover/assistant:opacity-100 pointer-fine:start-full pointer-fine:ms-1 pointer-fine:group-hover/assistant:pointer-events-auto",
+                reaction.groups.length > 0 && "pointer-fine:ms-7",
               )}
             >
-              {onReply ? <MessageReplyButton onReply={onReply} /> : null}
-              <MessageReactionTrigger controller={reaction} />
-              {text ? <MessageCopyButton text={text} variant="ghost" /> : null}
+              <div className="flex items-center">
+                {onReply ? <MessageReplyButton onReply={onReply} /> : null}
+                <MessageReactionTrigger controller={reaction} />
+                {text ? <MessageCopyButton text={text} variant="ghost" /> : null}
+              </div>
               <Tooltip>
                 <TooltipTrigger
                   render={
-                    <p className="px-1 text-muted-foreground text-xs whitespace-nowrap tabular-nums" />
+                    <p
+                      className={cn(
+                        "w-fit text-muted-foreground whitespace-nowrap tabular-nums",
+                        MESSAGE_BUBBLE_TIME_CLASS_NAME,
+                      )}
+                    />
                   }
                 >
-                  {formatDayAwareTimestamp(row.message.createdAt, ctx.timestampFormat)}
+                  {formatShortTimestamp(row.message.createdAt, ctx.timestampFormat)}
                 </TooltipTrigger>
                 <TooltipPopup>
                   {formatChatTimestampTooltip(row.message.createdAt, ctx.timestampFormat)}

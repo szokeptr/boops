@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { AssistantCitation } from "@t3tools/contracts";
 import { type AtomCommandSuccess, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { isAgentSelfSentMessage } from "@t3tools/client-runtime/user-message";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 import type { TimelineEntry } from "../../session-logic";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
@@ -136,13 +137,12 @@ export function citedThreadSnapshot(input: {
       (row.item.type === "assistant_message" || row.item.type === "user_message") &&
       row.item.messageId === input.messageId,
   )?.item;
+  // What a bot sent into its own conversation counts as its words, as the timeline shows it.
+  const own =
+    item?.type === "user_message" &&
+    !isAgentSelfSentMessage({ ...item, role: "user" }, item.threadId);
   return {
-    message:
-      item === undefined
-        ? null
-        : item.type === (input.role === "user" ? "user_message" : "assistant_message")
-          ? "cited"
-          : "other",
+    message: item === undefined ? null : own === (input.role === "user") ? "cited" : "other",
     hasMoreHistory: input.history.hasMoreHistory,
   };
 }

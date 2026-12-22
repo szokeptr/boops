@@ -50,6 +50,8 @@ import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts
 import { forkParked } from "../serverActivation.ts";
 
 const THUMBNAIL_DATA_DELAY = "1 minute";
+/** Older captures are of a page too wide to read on a tile, so they are taken again. */
+const THUMBNAIL_READABLE_SINCE = Date.parse("2026-12-22T16:30:00.000Z");
 
 export interface StoredArtifact extends Artifact {
   readonly sourcePath: string | null;
@@ -701,11 +703,12 @@ const make = Effect.gen(function* () {
   }) {
     const path = version.thumbnailId === null ? null : pagePath(version.thumbnailId);
     if (path === null) return true;
-    if (version.dataUpdatedAt === null) return false;
     const captured = yield* fileSystem.stat(path).pipe(Effect.option);
     const capturedAt = Option.flatMap(captured, (info) => info.mtime);
+    const changedAt = version.dataUpdatedAt === null ? 0 : Date.parse(version.dataUpdatedAt);
     return (
-      Option.isNone(capturedAt) || capturedAt.value.getTime() < Date.parse(version.dataUpdatedAt)
+      Option.isNone(capturedAt) ||
+      capturedAt.value.getTime() < Math.max(changedAt, THUMBNAIL_READABLE_SINCE)
     );
   });
 

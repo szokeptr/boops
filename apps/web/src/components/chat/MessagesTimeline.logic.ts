@@ -2,6 +2,7 @@ import { type BotCallWorkEntry, foldBotCallMessages } from "@t3tools/client-runt
 import { worktreeSetupAgentStarted } from "@t3tools/client-runtime/worktree-setup";
 import {
   foldRepeatedRoutineRuns,
+  isAgentSelfSentMessage,
   picksUpConversation,
   readsAsEventLine,
   resolveUserMessagePresentation,
@@ -2522,6 +2523,11 @@ function directMessageRows(
     .flatMap((row): MessagesTimelineRow[] => {
       if (row.kind !== "message") return [row];
       if (calls.hidden.has(row.message.id)) return [];
+      // What the bot sent into its own conversation, such as a file, is the bot speaking.
+      const threadId = row.projectedItem?.item.threadId;
+      if (threadId !== undefined && isAgentSelfSentMessage(row.message, threadId)) {
+        return [{ ...row, message: { ...row.message, role: "assistant" } }];
+      }
       const callWork = calls.workByRecapId.get(row.message.id);
       return [callWork === undefined ? row : { ...row, callWork }];
     })

@@ -9,6 +9,7 @@ import { cn } from "~/lib/utils";
 import type { HomeFeedEntry } from "~/state/homeFeed";
 
 import { BotAvatar } from "../bots/BotAvatar";
+import { BotTint } from "./HomeAskCard";
 import { HomeRowActions } from "./HomeCardMenu";
 import { type HomeCardActions, markDone } from "./homeFeedActions";
 import { homeFeedCardAnchor, useChecklistTicks } from "./useChecklistTicks";
@@ -38,12 +39,13 @@ export function HomeTaskRow(props: {
   readonly task: BotOpenItem<HomeFeedEntry>;
   readonly bot: BotRow | null;
   readonly actions: HomeCardActions;
-  /** Inside the bot's own panel, which already says whose it is. */
-  readonly inPanel?: boolean;
+  /** The bot whose own panel this is, which already says whose it is. */
+  readonly panelOf?: Pick<BotRow, "avatar" | "name">;
   readonly nowMs: number;
   readonly formatClock: (epochMs: number) => string;
 }) {
-  const { bot, actions, nowMs, formatClock, inPanel = false } = props;
+  const { bot, actions, nowMs, formatClock, panelOf } = props;
+  const inPanel = panelOf !== undefined;
   const { entry } = props.task;
   const { card, canAct } = entry;
   const { content } = card;
@@ -71,11 +73,12 @@ export function HomeTaskRow(props: {
       className={cn(
         "group/row relative transition-colors target:bg-accent/70",
         inPanel
-          ? "rounded-xl px-2.5 py-2 hover:bg-foreground/5"
+          ? "isolate mx-2.5 overflow-hidden rounded-2xl bg-card p-3 text-card-foreground"
           : "-mx-3 rounded-2xl px-3 py-2.5 hover:bg-accent/50",
       )}
     >
-      <div className={cn("flex items-start", inPanel ? "gap-2.5" : "gap-3")}>
+      {panelOf ? <BotTint bot={panelOf} /> : null}
+      <div className={cn("relative flex items-start", inPanel ? "gap-2.5" : "gap-3")}>
         {items === null ? (
           <button
             type="button"
@@ -119,7 +122,11 @@ export function HomeTaskRow(props: {
             <span
               className={cn(
                 "mt-1 block text-foreground/75 text-sm",
-                expanded ? "whitespace-pre-wrap text-pretty" : "line-clamp-1",
+                expanded
+                  ? "whitespace-pre-wrap text-pretty"
+                  : inPanel
+                    ? "line-clamp-2"
+                    : "line-clamp-1",
               )}
             >
               {body}
@@ -127,7 +134,7 @@ export function HomeTaskRow(props: {
           ) : null}
         </button>
         {inPanel ? (
-          <div className="absolute end-1.5 top-1.5 rounded-lg bg-popover opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-within/row:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
+          <div className="absolute -end-1.5 -top-1.5 rounded-lg bg-popover opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-within/row:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
             <HomeRowActions entry={entry} bot={null} actions={actions} />
           </div>
         ) : (
@@ -143,7 +150,7 @@ export function HomeTaskRow(props: {
         ) : null}
       </div>
       {items === null ? null : (
-        <ul className={inPanel ? "mt-1" : "mt-1 ps-8.5"}>
+        <ul className={cn("relative mt-1", !inPanel && "ps-8.5")}>
           {items.map((item, index) => (
             <li key={item}>
               <button

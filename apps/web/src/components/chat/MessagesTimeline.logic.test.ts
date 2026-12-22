@@ -2786,6 +2786,24 @@ describe("v2 run and attempt history", () => {
     ]);
     expect(timelineRowIndexForEntry(eventRows, "reply-2")).toBe(4);
 
+    // A file the bot sends into its own conversation is its message; another agent's is not.
+    const sharedBy = (senderThreadId: string) => ({
+      ...event("shared-file", "2026-01-01T00:00:30Z", { createdBy: "agent", senderThreadId }),
+      projectedItem: { item: { type: "user_message", threadId: "bot-thread" } } as never,
+    });
+    const sharedRows = (senderThreadId: string) =>
+      deriveMessagesTimelineRows({
+        timelineEntries: [...timelineEntries, sharedBy(senderThreadId)],
+        isWorking: false,
+        turnDiffSummaries: [],
+        supportsConversationRollback: false,
+        directMessage: true,
+      }).flatMap((row) =>
+        row.kind === "message" ? [[row.message.role, row.groupedWithPrevious]] : [],
+      );
+    expect(sharedRows("bot-thread").at(-1)).toEqual(["assistant", true]);
+    expect(sharedRows("other-thread").at(-1)).toEqual(["user", false]);
+
     // Reactions reach their bubbles, and a new reaction replaces only the row it is on.
     const heart = [{ emoji: "❤️", by: { kind: "user" as const }, at: "2026-01-01T00:00:00.000Z" }];
     const finalMessage = timelineEntries.find((entry) => entry.id === "assistant-final-entry");
