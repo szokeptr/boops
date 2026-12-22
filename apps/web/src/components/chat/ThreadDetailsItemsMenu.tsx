@@ -10,16 +10,20 @@ import {
   RESET_THREAD_DETAILS_ITEMS,
   setThreadDetailsItem,
   THREAD_DETAILS_ITEMS,
+  type ThreadDetailsItemId,
 } from "./threadDetailsItems";
 
 /** Menu body that shows and hides thread details items. The card's context menu and Settings share it. */
-export function ThreadDetailsItemsMenuItems() {
+export function ThreadDetailsItemsMenuItems(props: {
+  /** An item the sidebar shows instead right now, so its switch here would do nothing. */
+  readonly elsewhere?: ThreadDetailsItemId | undefined;
+}) {
   const visibility = useClientSettings(resolveThreadDetailsVisibility);
   return (
     <>
       <MenuGroup>
         <MenuGroupLabel>Show in conversation details</MenuGroupLabel>
-        {THREAD_DETAILS_ITEMS.map((item) => (
+        {THREAD_DETAILS_ITEMS.filter((item) => item.id !== props.elsewhere).map((item) => (
           <MenuCheckboxItem
             key={item.id}
             checked={visibility[item.id]}

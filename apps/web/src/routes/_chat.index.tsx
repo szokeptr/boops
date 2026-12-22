@@ -67,7 +67,7 @@ function BotHome() {
             {showBotList ? (
               <Button size="sm" variant="outline" onClick={openCreateBotDialog}>
                 <PlusIcon className="size-4" />
-                Add bot
+                New bot
               </Button>
             ) : null}
           </>

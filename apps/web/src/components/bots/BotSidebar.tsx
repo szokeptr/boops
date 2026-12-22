@@ -1,392 +1,368 @@
-import { useAtomValue } from "@effect/atom-react";
-import { splitPinnedBots, type BotRow } from "@t3tools/client-runtime/state/bot-list";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { organizeSidebar, sidebarBotKey } from "@t3tools/client-runtime/state/sidebar-sections";
-import type {
-  ContextMenuItem,
-  EnvironmentId,
-  EnvironmentMachineKind,
-  SidebarSectionId,
-} from "@t3tools/contracts";
-import { useParams, useRouter } from "@tanstack/react-router";
-import { PlusIcon, SearchIcon } from "lucide-react";
-import { useEffect, useState, type ComponentProps, type MouseEvent, type ReactNode } from "react";
+import type { BotRow } from "@t3tools/client-runtime/state/bot-list";
+import type { SidebarSectionId } from "@t3tools/contracts";
+import { Link, useLocation } from "@tanstack/react-router";
+import {
+  FolderIcon,
+  FolderPlusIcon,
+  HouseIcon,
+  LayoutGridIcon,
+  type LucideIcon,
+  PlusIcon,
+} from "lucide-react";
+import { type KeyboardEvent, type ReactNode, useState } from "react";
 
-import { isCommandPaletteOpen, openCommandPalette } from "../../commandPaletteBus";
-import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
-import { openCreateBotDialog } from "../CreateBotDialog";
-import { isElectron } from "../../env";
-import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
-import { useProjectPin } from "../../hooks/useProjectGroupUpdate";
-import { readLocalApi } from "../../localApi";
-import { useBotRows } from "../../hooks/useBotRows";
-import { useTerminalFocus } from "../../hooks/useTerminalFocus";
-import {
-  resolveShortcutCommand,
-  shortcutLabelForCommand,
-  shouldShowThreadJumpHintsForModifiers,
-  threadJumpCommandForIndex,
-  threadJumpIndexFromCommand,
-  threadTraversalDirectionFromCommand,
-} from "../../keybindings";
-import { isTerminalFocused } from "../../lib/terminalFocus";
-import { isModelPickerOpen } from "../../modelPickerVisibility";
-import { useShortcutModifierState } from "../../shortcutModifierState";
-import { useQuietThreadShell } from "../../state/entities";
+import { cn } from "../../lib/utils";
+import { useAllEnvironmentArtifacts } from "../../state/artifacts";
 import { useEnvironmentMachines, usePrimaryEnvironmentId } from "../../state/environments";
-import { useSidebarLayout } from "../../state/sidebarLayout";
-import { primaryServerKeybindingsAtom } from "../../state/server";
-import { buildThreadRouteParams } from "../../threadRoutes";
-import { useThreadRouteRef } from "../../hooks/useThreadRouteTarget";
-import { resolveAdjacentThreadId, useThreadJumpHintsVisible } from "../Sidebar.logic";
+import { openCreateBotDialog } from "../CreateBotDialog";
+import {
+  SidebarMoreMenu,
+  SidebarNotices,
+  SidebarSearchField,
+  SidebarStatus,
+  SidebarTitleBar,
+} from "../sidebar/SidebarChrome";
 import { Button } from "../ui/button";
-import { SidebarChromeFooter, SidebarChromeHeader } from "../sidebar/SidebarChrome";
-import { SidebarContent, SidebarGroup, useSidebar } from "../ui/sidebar";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { MenuItem } from "../ui/menu";
+import {
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  useSidebar,
+  useSidebarVisibility,
+} from "../ui/sidebar";
 import { ArchivedBotList } from "./ArchivedBotList";
-import { BotList, BotListRow } from "./BotList";
-import { SidebarDestinations } from "./SidebarDestinations";
-import { useSidebarEntryDnd } from "./sidebarDnd";
+import { BotHoverCard } from "./BotHoverCard";
+import { type OpenPlace, useOpenPlace, useWaitingBots } from "./botPlaces";
 import {
-  moveToSectionMenu,
-  type SidebarSectionsApi,
-  SidebarSectionsContext,
-} from "./sidebarSectionsContext";
+  BotSidebarRow,
+  SIDEBAR_FACE_SIZE,
+  SIDEBAR_ROW_CLASS,
+  type SidebarDensity,
+  sidebarDensityFor,
+} from "./BotSidebarRow";
+import { WaitingCount } from "./BotStatusLabel";
+import { OffscreenWaiting } from "./OffscreenWaiting";
+import { useSidebarItemDragActive } from "./sidebarDnd";
+import { createSidebarSection, SidebarSectionsContext } from "./sidebarSectionsContext";
 import {
-  NewSectionButton,
   type SidebarEntry,
   SidebarDnd,
   SidebarSectionBlock,
   UnsortedHeader,
 } from "./SidebarSections";
+import { useBotHoverCard } from "./useBotHoverCard";
+import { useBotRoster } from "./useBotRoster";
+import { useSidebarBranches } from "./useSidebarBranches";
 
-/** The bot whose conversation, new conversation, background thread, or activity page the route shows. */
-function useActiveBotKey(): string | null {
-  const routeThreadRef = useThreadRouteRef();
-  const routeThread = useQuietThreadShell(routeThreadRef);
-  const activityEnvironmentId = useParams({
-    strict: false,
-    select: (params) => params.environmentId,
-  });
-  const activityProjectId = useParams({ strict: false, select: (params) => params.projectId });
-  const draftId = useParams({ strict: false, select: (params) => params.draftId });
-  const draftKey = useComposerDraftStore((store) => {
-    const draft = draftId ? store.getDraftSession(DraftId.make(draftId)) : null;
-    return draft ? `${draft.environmentId}:${draft.projectId}` : null;
-  });
-  if (routeThread !== null) return `${routeThread.environmentId}:${routeThread.projectId}`;
-  if (draftKey !== null) return draftKey;
-  if (activityEnvironmentId && activityProjectId) {
-    return `${activityEnvironmentId}:${activityProjectId}`;
-  }
-  return null;
+/** One list for everything: the places that are nobody's, then the bots, the open one unfolded. */
+export default function BotSidebar() {
+  const { isMobile, setOpenMobile } = useSidebar();
+  const onNavigate = isMobile ? () => setOpenMobile(false) : undefined;
+  const roster = useBotRoster(onNavigate);
+  const { sectionsApi, organized } = roster;
+  const place = useOpenPlace();
+  const waiting = useWaitingBots();
+  const density = sidebarDensityFor(roster.botRows.length);
+  const [showEmpty, setShowEmpty] = useState(false);
+  const empty = organized.sections.filter((entry) => entry.items.length === 0).length;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" onKeyDown={moveBetweenRows}>
+      <SidebarTitleBar />
+      <div className="shrink-0 px-3 pb-2">
+        <SidebarSearchField />
+      </div>
+      <SidebarContent
+        className="min-h-full"
+        // Home, and what waits there, stay put while the bots scroll.
+        fixedHeader={
+          <div className="pb-1.5">
+            <SidebarGroup role="presentation">
+              <Destinations
+                place={place}
+                density={density}
+                waiting={waiting.size}
+                onNavigate={onNavigate}
+              />
+            </SidebarGroup>
+          </div>
+        }
+      >
+        <SidebarGroup className="flex-1" role="presentation">
+          <BotSidebarList
+            roster={roster}
+            place={place}
+            waiting={waiting}
+            density={density}
+            showEmptySections={showEmpty}
+            onNavigate={onNavigate}
+          />
+          <div className="mt-auto pt-2">
+            <ArchivedBotList />
+          </div>
+        </SidebarGroup>
+      </SidebarContent>
+      <OffscreenWaiting />
+      <SidebarFooter>
+        <SidebarNotices />
+        <div className="flex min-w-0 items-center gap-1">
+          <Button variant="ghost-muted" size="sm" onClick={openCreateBotDialog}>
+            <PlusIcon />
+            New bot
+          </Button>
+          <SidebarStatus />
+          <SidebarMoreMenu>
+            {roster.sectionsLoaded ? (
+              <MenuItem onClick={() => createSidebarSection(sectionsApi)}>
+                <FolderPlusIcon />
+                New section
+              </MenuItem>
+            ) : null}
+            {empty > 0 ? (
+              <MenuItem onClick={() => setShowEmpty(!showEmpty)}>
+                <FolderIcon />
+                {showEmpty ? "Hide" : "Show"} empty sections
+              </MenuItem>
+            ) : null}
+          </SidebarMoreMenu>
+        </div>
+      </SidebarFooter>
+    </div>
+  );
 }
 
-/** Opens a bot's conversation, starting one when the bot has none yet. */
-export function useOpenBot() {
-  const router = useRouter();
-  const handleNewThread = useNewThreadHandler();
-  return (row: BotRow) => {
-    if (row.mainThreadId === null) {
-      return handleNewThread(scopeProjectRef(row.environmentId, row.projectId));
-    }
-    return router.navigate({
-      to: "/$environmentId/$threadId",
-      params: buildThreadRouteParams({
-        environmentId: row.environmentId,
-        threadId: row.mainThreadId,
-      }),
-    });
-  };
+/** Up and Down go from row to row, over the buttons that Tab stops at. */
+function moveBetweenRows(event: KeyboardEvent<HTMLElement>) {
+  const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+  if (step === 0 || event.defaultPrevented) return;
+  const rows = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-sidebar-row]")];
+  const current = (event.target as HTMLElement)
+    .closest("li")
+    ?.querySelector<HTMLElement>("[data-sidebar-row]");
+  const next = current ? rows[rows.indexOf(current) + step] : undefined;
+  if (!next) return;
+  event.preventDefault();
+  next.focus();
 }
 
-/** Right-click on a bot: pin or unpin it, open its activity, or move it to a section. */
-function useBotContextMenu(
-  onNavigate: (() => void) | undefined,
-  sections: SidebarSectionsApi | null,
-) {
-  const router = useRouter();
-  const { canPinProjectGroup, setProjectGroupPinned } = useProjectPin();
-  return async (row: BotRow, event: MouseEvent) => {
-    const api = readLocalApi();
-    if (!api) return;
-    event.preventDefault();
-    const group = {
-      memberProjects: [
-        { environmentId: row.environmentId, id: row.projectId, environmentLabel: row.machineLabel },
-      ],
-      pinned: row.pinnedAt !== null,
-    };
-    const moveMenu = moveToSectionMenu(sections, sidebarBotKey(row.environmentId, row.projectId));
-    const items: Array<ContextMenuItem> = [
-      { id: "pin", label: group.pinned ? "Unpin" : "Pin", disabled: !canPinProjectGroup(group) },
-    ];
-    if (row.activityThreadCount > 0) {
-      items.push({ id: "activity", label: `Activity (${row.activityThreadCount})` });
-    }
-    items.push(...moveMenu.items);
-    const action = await api.contextMenu.show(items, { x: event.clientX, y: event.clientY });
-    if (moveMenu.handle(action)) return;
-    if (action === "pin") setProjectGroupPinned(group, !group.pinned);
-    if (action === "activity") {
-      onNavigate?.();
-      void router.navigate({
-        to: "/bots/$environmentId/$projectId/activity",
-        params: { environmentId: row.environmentId, projectId: row.projectId },
-      });
-    }
-  };
+/** The bots alone, for the narrow Home that has no room for a sidebar. */
+export function BotListPanel() {
+  const roster = useBotRoster();
+  return (
+    <div onKeyDown={moveBetweenRows}>
+      <BotSidebarList
+        roster={roster}
+        place={useOpenPlace()}
+        waiting={useWaitingBots()}
+        density={sidebarDensityFor(roster.botRows.length)}
+        showEmptySections={false}
+        onNavigate={undefined}
+      />
+    </div>
+  );
 }
 
-const botKey = (row: BotRow) => sidebarBotKey(row.environmentId, row.projectId);
-
-/** Bots, in the viewer's own sections first, then the rest by activity. */
-export function BotListPanel({ onNavigate }: { readonly onNavigate?: () => void }) {
-  const botRows = useBotRows();
-  const { pinned, unpinned } = splitPinnedBots(botRows);
-  const { layout, loaded: layoutLoaded, update } = useSidebarLayout();
-  const [editingSectionId, setEditingSectionId] = useState<SidebarSectionId | null>(null);
-  const sectionsApi: SidebarSectionsApi = { layout, update, editingSectionId, setEditingSectionId };
-  const organized = organizeSidebar<SidebarEntry>(
-    layout,
-    botRows.map((row) => ({ sidebarKey: botKey(row), row })),
+function BotSidebarList(props: {
+  readonly roster: ReturnType<typeof useBotRoster>;
+  readonly place: OpenPlace;
+  readonly waiting: ReadonlyMap<string, number>;
+  readonly density: SidebarDensity;
+  readonly showEmptySections: boolean;
+  readonly onNavigate: (() => void) | undefined;
+}) {
+  const { roster, place, onNavigate } = props;
+  const { sectionsApi, organized } = roster;
+  const branches = useSidebarBranches(place.botKey);
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const card = useBotHoverCard(`${pathname} ${useSidebarVisibility()}`);
+  const machineKinds = useEnvironmentMachines();
+  const homeEnvironmentId = usePrimaryEnvironmentId();
+  // Only a bot on another machine is worth telling apart from the ones on this one.
+  const machineOf = (row: BotRow) =>
+    row.environmentId === homeEnvironmentId ||
+    roster.botRows.every((bot) => bot.environmentId === row.environmentId)
+      ? null
+      : {
+          kind: machineKinds.get(row.environmentId) ?? ("server" as const),
+          label: row.machineLabel ?? "Unknown machine",
+        };
+  // A new section stays in sight while it is still empty.
+  const [madeId, setMadeId] = useState<SidebarSectionId | null>(null);
+  const { editingSectionId } = sectionsApi;
+  if (editingSectionId !== null && editingSectionId !== madeId) setMadeId(editingSectionId);
+  const shown = organized.sections.filter(
+    (entry) => entry.items.length > 0 || entry.section.id === madeId,
   );
-  const placedKeys = new Set(
-    organized.sections.flatMap((entry) => entry.items.map((item) => item.sidebarKey)),
+  const empty = organized.sections.filter((entry) => !shown.includes(entry));
+  const bot = (row: BotRow, sectionId: SidebarSectionId | null, pinned = false) => (
+    <BotSidebarRow
+      key={row.key}
+      row={row}
+      sectionId={sectionId}
+      pinned={pinned}
+      density={props.density}
+      place={place}
+      waiting={props.waiting.get(row.key) ?? 0}
+      jumpLabel={roster.jumpLabelByKey.get(row.key) ?? null}
+      machine={machineOf(row)}
+      branches={branches}
+      card={card}
+      onNavigate={onNavigate}
+      onOpen={() => {
+        onNavigate?.();
+        void roster.openBot(row);
+      }}
+      menuOpen={roster.menuKey === row.key}
+      onContextMenu={(event) => {
+        card.close();
+        void roster.showContextMenu(row, event);
+      }}
+    />
   );
-  const unsortedBots = unpinned.filter((row) => !placedKeys.has(botKey(row)));
-  // Jump shortcuts and next/previous follow the bots in the order shown: pins, sections, the rest.
-  const rows = [
-    ...new Map(
-      [
-        ...pinned,
-        ...organized.sections.flatMap((entry) =>
-          entry.section.collapsed ? [] : entry.items.map((item) => item.row),
-        ),
-        ...unsortedBots,
-      ].map((row) => [row.key, row]),
-    ).values(),
-  ];
-  const showBotContextMenu = useBotContextMenu(onNavigate, sectionsApi);
-  const activeKey = useActiveBotKey();
-  const machineKindById = useEnvironmentMachines();
-  const openBot = useOpenBot();
-  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const shortcutModifiers = useShortcutModifierState();
-  const terminalFocused = useTerminalFocus();
-  const shortcutContext = {
-    terminalFocus: terminalFocused,
-    modelPickerOpen: isModelPickerOpen(),
-    isWeb: !isElectron,
-    isDesktop: isElectron,
-  };
-  const showJumpHints = useThreadJumpHintsVisible(
-    shouldShowThreadJumpHintsForModifiers(shortcutModifiers, keybindings, {
-      platform: navigator.platform,
-      context: shortcutContext,
-    }),
+  const section = (entry: (typeof organized.sections)[number]) => (
+    <SidebarSectionBlock
+      key={entry.section.id}
+      entry={entry}
+      index={organized.sections.indexOf(entry)}
+      openBotKey={place.botKey}
+      waiting={props.waiting}
+      renderItem={(item: SidebarEntry, sectionId) => bot(item.row, sectionId)}
+    />
   );
-  const jumpLabelByKey = new Map<string, string>();
-  if (showJumpHints) {
-    for (const [index, row] of rows.entries()) {
-      const label = shortcutLabelForCommand(keybindings, threadJumpCommandForIndex(index), {
-        platform: navigator.platform,
-        context: shortcutContext,
-      });
-      if (label === null) break;
-      jumpLabelByKey.set(row.key, label);
-    }
-  }
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window keydown listener for bot jump and next/previous shortcuts over the current list
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.repeat || isCommandPaletteOpen() || isModelPickerOpen()) {
-        return;
-      }
-      const command = resolveShortcutCommand(event, keybindings, {
-        platform: navigator.platform,
-        context: {
-          terminalFocus: isTerminalFocused(),
-          modelPickerOpen: isModelPickerOpen(),
-          isWeb: !isElectron,
-          isDesktop: isElectron,
-        },
-      });
-      const direction = threadTraversalDirectionFromCommand(command);
-      const targetKey =
-        direction !== null
-          ? resolveAdjacentThreadId({
-              threadIds: rows.map((row) => row.key),
-              currentThreadId: activeKey,
-              direction,
-            })
-          : (rows[threadJumpIndexFromCommand(command ?? "") ?? -1]?.key ?? null);
-      const target = rows.find((row) => row.key === targetKey);
-      if (!target) return;
-      event.preventDefault();
-      event.stopPropagation();
-      onNavigate?.();
-      void openBot(target);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeKey, keybindings, onNavigate, openBot, rows]);
-
-  const showMachineBadges = new Set(botRows.map((row) => row.environmentId)).size > 1;
-  const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const rowProps = {
-    homeEnvironmentId: primaryEnvironmentId,
-    showMachineBadges,
-    machineKindById,
-    jumpLabelByKey,
-    activeKey,
-    ...(onNavigate ? { onNavigate } : {}),
-    onStartConversation: (row: BotRow) => {
-      onNavigate?.();
-      void openBot(row);
-    },
-    onContextMenu: (row: BotRow, event: MouseEvent) => void showBotContextMenu(row, event),
-  };
-  const renderEntry = (item: SidebarEntry, sectionId: SidebarSectionId | null) => (
-    <DraggableBotRow key={item.sidebarKey} row={item.row} sectionId={sectionId} {...rowProps} />
-  );
-
   return (
     <SidebarSectionsContext value={sectionsApi}>
       <SidebarDnd sections={organized.sections}>
-        <div className="flex flex-col">
-          {botRows.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-sidebar-muted-foreground">
-              <span>No bots yet</span>
-              <AddBotButton />
-            </div>
-          ) : pinned.length > 0 ? (
-            <BotList
-              pinnedRows={pinned}
-              rows={[]}
-              activeKey={activeKey}
-              homeEnvironmentId={primaryEnvironmentId}
-              showMachineBadges={showMachineBadges}
-              machineKindById={machineKindById}
-              jumpLabelByKey={jumpLabelByKey}
-              {...(onNavigate ? { onNavigate } : {})}
-              onStartConversation={rowProps.onStartConversation}
-              onContextMenu={rowProps.onContextMenu}
-            />
-          ) : null}
-          {organized.sections.map((entry, index) => (
-            <SidebarSectionBlock
-              key={entry.section.id}
-              entry={entry}
-              index={index}
-              renderItem={renderEntry}
-            />
-          ))}
-          {unsortedBots.length > 0 ? (
-            <>
-              {organized.sections.length > 0 ? <UnsortedHeader label="Bots" /> : null}
-              <ul aria-label="Bots" className="flex flex-col gap-px">
-                {unsortedBots.map((row) => renderEntry({ sidebarKey: botKey(row), row }, null))}
+        <div {...branches.listProps}>
+          <div
+            className="flex flex-col"
+            // Rows slide out from under the pointer, so a card would point at the wrong one.
+            onWheel={card.close}
+          >
+            {roster.botRows.length === 0 ? (
+              <NoBots />
+            ) : roster.pinned.length > 0 ? (
+              <ul aria-label="Pinned bots" className="flex flex-col gap-px">
+                {roster.pinned.map((row) => bot(row, null, true))}
               </ul>
-            </>
-          ) : null}
-          {layoutLoaded ? <NewSectionButton /> : null}
+            ) : null}
+            {shown.map(section)}
+            {roster.unsorted.length > 0 ? (
+              <>
+                {shown.length > 0 || roster.pinned.length > 0 ? (
+                  <UnsortedHeader label={shown.length > 0 ? "Everyone else" : "Bots"} />
+                ) : null}
+                <ul aria-label="Bots" className="flex flex-col gap-px">
+                  {roster.unsorted.map((row) => bot(row, null))}
+                </ul>
+              </>
+            ) : null}
+            <EmptySections shown={props.showEmptySections}>{empty.map(section)}</EmptySections>
+          </div>
+          {/* In here, a pointer on the card is still in the list, and the rows behind it keep still. */}
+          <BotHoverCard
+            state={card}
+            rows={roster.botRows}
+            machineOf={(row) => machineOf(row)?.label ?? null}
+            onNavigate={onNavigate}
+          />
         </div>
       </SidebarDnd>
     </SidebarSectionsContext>
   );
 }
 
-function DraggableBotRow(
-  props: Omit<
-    ComponentProps<typeof BotListRow>,
-    "dnd" | "isActive" | "jumpLabel" | "showMachineBadge" | "machineKind" | "onNavigate"
-  > & {
-    readonly sectionId: SidebarSectionId | null;
-    readonly activeKey: string | null;
-    readonly homeEnvironmentId: EnvironmentId | null;
-    readonly showMachineBadges: boolean;
-    readonly machineKindById: ReadonlyMap<EnvironmentId, EnvironmentMachineKind>;
-    readonly jumpLabelByKey: ReadonlyMap<string, string>;
-    readonly onNavigate?: () => void;
-  },
-) {
-  const { row } = props;
-  const dnd = useSidebarEntryDnd(
-    { kind: "item", key: botKey(row), label: row.name },
-    props.sectionId,
-  );
+/** Sections nobody is in only take up space, so they wait to be asked for or dragged to. */
+function EmptySections(props: { readonly shown: boolean; readonly children: ReactNode }) {
+  const dragging = useSidebarItemDragActive();
+  return props.shown || dragging ? props.children : null;
+}
+
+function NoBots() {
   return (
-    <BotListRow
-      row={row}
-      isActive={props.activeKey === row.key}
-      showMachineBadge={props.showMachineBadges && row.environmentId !== props.homeEnvironmentId}
-      machineKind={props.machineKindById.get(row.environmentId) ?? "server"}
-      jumpLabel={props.jumpLabelByKey.get(row.key) ?? null}
-      onNavigate={props.onNavigate}
-      onStartConversation={props.onStartConversation}
-      onContextMenu={props.onContextMenu}
-      dnd={dnd}
-    />
+    <div className="flex flex-col items-start gap-2 px-2 py-3 text-sm">
+      <p className="text-pretty text-sidebar-muted-foreground">
+        Your bots will stand here once you have one.
+      </p>
+      <Button size="sm" variant="outline" onClick={openCreateBotDialog}>
+        <PlusIcon />
+        New bot
+      </Button>
+    </div>
   );
 }
 
-function AddBotButton() {
-  return (
-    <Button size="sm" variant="outline" onClick={openCreateBotDialog}>
-      <PlusIcon className="size-4" />
-      Add bot
-    </Button>
-  );
-}
-
-export default function BotSidebar() {
-  const { isMobile, setOpenMobile } = useSidebar();
-  return (
-    <>
-      <SidebarChromeHeader
-        isElectron={isElectron}
-        actions={
-          <>
-            <SidebarHeaderRoundButton label="Search" onClick={() => openCommandPalette()}>
-              <SearchIcon />
-            </SidebarHeaderRoundButton>
-            <SidebarHeaderRoundButton label="Add bot" onClick={openCreateBotDialog}>
-              <PlusIcon />
-            </SidebarHeaderRoundButton>
-          </>
-        }
-      />
-      <SidebarContent className="min-h-full">
-        <SidebarGroup className="flex-1" role="presentation">
-          <SidebarDestinations onNavigate={isMobile ? () => setOpenMobile(false) : undefined} />
-          <BotListPanel {...(isMobile ? { onNavigate: () => setOpenMobile(false) } : {})} />
-          <div className="mt-auto pt-2">
-            <ArchivedBotList />
-          </div>
-        </SidebarGroup>
-      </SidebarContent>
-      <SidebarChromeFooter />
-    </>
-  );
-}
-
-function SidebarHeaderRoundButton(props: {
-  readonly label: string;
-  readonly onClick: () => void;
-  readonly children: ReactNode;
+/** The places that belong to no one bot. */
+function Destinations(props: {
+  readonly place: OpenPlace;
+  readonly density: SidebarDensity;
+  readonly waiting: number;
+  readonly onNavigate: (() => void) | undefined;
 }) {
+  const environments = useAllEnvironmentArtifacts();
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button variant="glass" size="icon-sm" aria-label={props.label} onClick={props.onClick} />
-        }
+    <ul aria-label="Boops" className="flex list-none flex-col gap-px">
+      <Destination
+        to="/"
+        icon={HouseIcon}
+        label="Home"
+        description={props.waiting > 0 ? `Home, ${props.waiting} waiting for you` : "Home"}
+        active={props.place.page === "home"}
+        density={props.density}
+        onNavigate={props.onNavigate}
       >
+        {props.waiting > 0 ? <WaitingCount count={props.waiting} /> : null}
+      </Destination>
+      {environments.some((environment) => environment.allowed) ? (
+        <Destination
+          to="/artifacts"
+          icon={LayoutGridIcon}
+          label="Artifacts"
+          description="Artifacts"
+          active={props.place.page === "artifacts"}
+          density={props.density}
+          onNavigate={props.onNavigate}
+        />
+      ) : null}
+    </ul>
+  );
+}
+
+function Destination(props: {
+  readonly to: "/" | "/artifacts";
+  readonly icon: LucideIcon;
+  readonly label: string;
+  readonly description: string;
+  readonly active: boolean;
+  readonly density: SidebarDensity;
+  readonly onNavigate: (() => void) | undefined;
+  readonly children?: ReactNode;
+}) {
+  const Icon = props.icon;
+  return (
+    <li>
+      <Link
+        to={props.to}
+        // Otherwise Home counts as open everywhere, and Artifacts on each of its pages.
+        activeOptions={{ exact: true }}
+        aria-label={props.description}
+        aria-current={props.active ? "page" : undefined}
+        data-active={props.active}
+        data-sidebar-row=""
+        className={cn(
+          SIDEBAR_ROW_CLASS,
+          "h-8.5 gap-1.5 rounded-xl pe-2 ps-1 font-medium text-sidebar-foreground text-sm data-[active=true]:bg-sidebar-row-active",
+        )}
+        onClick={props.onNavigate}
+      >
+        <span
+          className="flex shrink-0 justify-center"
+          style={{ width: SIDEBAR_FACE_SIZE[props.density] }}
+        >
+          <Icon aria-hidden className="size-4.5 text-sidebar-foreground/75" />
+        </span>
+        <span className="min-w-0 flex-1 truncate">{props.label}</span>
         {props.children}
-      </TooltipTrigger>
-      <TooltipPopup side="bottom">{props.label}</TooltipPopup>
-    </Tooltip>
+      </Link>
+    </li>
   );
 }

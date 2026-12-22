@@ -12,13 +12,14 @@ export function CollapsibleSectionHeader({
   children,
   expanded,
   tone = "muted",
-  variant = "default",
+  variant = "plain",
   accessory,
   ...buttonProps
 }: Omit<ComponentProps<"button">, "className" | "style" | "aria-expanded"> & {
   expanded: boolean;
   tone?: keyof typeof tones;
-  variant?: "default" | "panel";
+  /** plain: a quiet label with no rule, whose chevron waits for the pointer. */
+  variant?: "panel" | "plain";
   accessory?: ReactNode;
 }) {
   return (
@@ -27,8 +28,10 @@ export function CollapsibleSectionHeader({
       type="button"
       aria-expanded={expanded}
       className={cn(
-        "flex h-8 w-full cursor-pointer items-center gap-2 rounded-md text-left text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
-        variant === "panel" ? "ps-2 pe-2.5" : "px-2",
+        "group/section-header flex w-full cursor-pointer items-center gap-2 rounded-md text-left text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+        variant === "panel"
+          ? "h-8 ps-2 pe-2.5 font-medium"
+          : "h-7 px-2 font-semibold hover:text-sidebar-foreground",
         tones[tone].label,
       )}
     >
@@ -36,35 +39,33 @@ export function CollapsibleSectionHeader({
       <span
         aria-hidden
         // A header with a trailing count drops its rule so it doesn't read as a leader.
-        className={cn("h-px min-w-2 flex-1", tones[tone].line, accessory && "invisible")}
+        className={cn(
+          "h-px min-w-2 flex-1",
+          tones[tone].line,
+          (accessory || variant === "plain") && "invisible",
+        )}
       />
       {accessory}
       <ChevronDownIcon
         aria-hidden
-        className={cn("size-3 shrink-0 transition-transform", !expanded && "-rotate-90")}
+        className={cn(
+          "size-3 shrink-0 transition-[rotate,opacity]",
+          !expanded && "-rotate-90",
+          variant === "plain" &&
+            expanded &&
+            "opacity-0 group-hover/section-header:opacity-100 group-focus-visible/section-header:opacity-100",
+        )}
       />
     </button>
   );
 }
 
-/** A section header that does not collapse, set in the same type and rule as one that does. */
-export function SectionHeader({
-  children,
-  tone = "muted",
-}: {
-  children: ReactNode;
-  tone?: keyof typeof tones;
-}) {
+/** A plain section header that does not collapse, set in the same type as one that does. */
+export function SectionHeader({ children }: { children: ReactNode }) {
   return (
-    <div
-      className={cn(
-        "flex h-8 w-full items-center gap-2 px-2 text-xs font-medium",
-        tones[tone].label,
-      )}
-    >
-      <h2 className="shrink-0">{children}</h2>
-      <span aria-hidden className={cn("h-px min-w-2 flex-1", tones[tone].line)} />
-    </div>
+    <h2 className="flex h-7 w-full items-center px-2 text-xs font-semibold text-sidebar-muted-foreground">
+      {children}
+    </h2>
   );
 }
 

@@ -21,12 +21,10 @@ import {
   sidebarSectionTitle,
 } from "@t3tools/client-runtime/state/sidebar-sections";
 import type { ContextMenuItem, SidebarLayout, SidebarSectionId } from "@t3tools/contracts";
-import { PlusIcon } from "lucide-react";
 import { use, useRef, useState, type MouseEvent, type ReactNode } from "react";
 
 import { readLocalApi } from "../../localApi";
 import { cn } from "~/lib/utils";
-import { Button } from "../ui/button";
 import { CollapsibleSectionHeader, SectionHeader } from "../ui/collapsible-section-header";
 import { Input } from "../ui/input";
 import {
@@ -40,12 +38,8 @@ import {
   useSidebarUnsortedDrop,
 } from "./sidebarDnd";
 import { BotAvatar } from "./BotAvatar";
-import { BOT_ATTENTION_DOT } from "./BotStatusLabel";
-import {
-  createSidebarSection,
-  NEW_SECTION_TITLE,
-  SidebarSectionsContext,
-} from "./sidebarSectionsContext";
+import { BOT_ATTENTION_DOT, WaitingCount } from "./BotStatusLabel";
+import { NEW_SECTION_TITLE, SidebarSectionsContext } from "./sidebarSectionsContext";
 
 export interface SidebarEntry {
   readonly sidebarKey: string;
@@ -182,6 +176,9 @@ function sectionContextMenu(index: number, count: number): ContextMenuItem[] {
 export function SidebarSectionBlock(props: {
   readonly entry: OrganizedSidebarSection<SidebarEntry>;
   readonly index: number;
+  readonly openBotKey: string | null;
+  /** How much each bot waits on the user for. */
+  readonly waiting: ReadonlyMap<string, number>;
   readonly renderItem: (item: SidebarEntry, sectionId: SidebarSectionId) => ReactNode;
 }) {
   const api = use(SidebarSectionsContext);
@@ -192,23 +189,25 @@ export function SidebarSectionBlock(props: {
     label: section.title,
   });
   const itemDragActive = useSidebarItemDragActive();
+  const [menuOpen, setMenuOpen] = useState(false);
   if (api === null) return null;
   const count = api.layout.sections.length;
   const editing = api.editingSectionId === section.id;
-  const attentions = items.map((item) => botAttention(item.row));
-  const attention = attentions.includes("needs-you")
-    ? BOT_ATTENTION_DOT["needs-you"]
-    : attentions.includes("unread")
-      ? BOT_ATTENTION_DOT.unread
-      : null;
+  // Folded, a section still shows the bot that is open.
+  const shown = section.collapsed
+    ? items.filter((item) => item.row.key === props.openBotKey)
+    : items;
+  const hidden = items.filter((item) => !shown.includes(item));
+  const waiting = hidden.map((item) => props.waiting.get(item.row.key) ?? 0).filter(Boolean);
+  const unread = hidden.some((item) => botAttention(item.row) === "unread");
   const showMenu = async (event: MouseEvent) => {
     const local = readLocalApi();
     if (!local) return;
     event.preventDefault();
-    const action = await local.contextMenu.show(sectionContextMenu(props.index, count), {
-      x: event.clientX,
-      y: event.clientY,
-    });
+    setMenuOpen(true);
+    const action = await local.contextMenu
+      .show(sectionContextMenu(props.index, count), { x: event.clientX, y: event.clientY })
+      .finally(() => setMenuOpen(false));
     if (action === "rename") api.setEditingSectionId(section.id);
     if (action === "up")
       api.update((layout) => moveSidebarSection(layout, section.id, props.index - 1));
@@ -222,6 +221,9 @@ export function SidebarSectionBlock(props: {
       <div
         ref={setNodeRef}
         {...(editing ? {} : listeners)}
+        data-popup-open={menuOpen ? "" : undefined}
+        data-dragging={isDragging || undefined}
+        data-waits={waiting.length > 0 ? waiting.length : undefined}
         className={sidebarEntryDndClassName({ isDragging, dropEdge })}
       >
         {editing ? (
@@ -246,15 +248,21 @@ export function SidebarSectionBlock(props: {
             accessory={
               section.collapsed ? (
                 <span className="flex shrink-0 items-center gap-1.5 tabular-nums">
-                  {attention === null ? null : (
+                  {waiting.length > 0 ? (
+                    <>
+                      <span className="sr-only">{waiting.length} waiting for you</span>
+                      <WaitingCount count={waiting.reduce((sum, asks) => sum + asks, 0)} />
+                    </>
+                  ) : unread ? (
                     <span
-                      aria-label={attention.label}
-                      className={cn("size-1.5 rounded-full", attention.className)}
+                      role="img"
+                      aria-label={BOT_ATTENTION_DOT.unread.label}
+                      className={cn("size-1.5 rounded-full", BOT_ATTENTION_DOT.unread.className)}
                     />
-                  )}
+                  ) : null}
                   {/* Who is in there, so a folded section is still somebody and not a number. */}
                   <span className="flex -space-x-1.5">
-                    {items.slice(0, COLLAPSED_FACES).map(({ sidebarKey, row }) => (
+                    {hidden.slice(0, COLLAPSED_FACES).map(({ sidebarKey, row }) => (
                       <BotAvatar
                         key={sidebarKey}
                         avatar={row.avatar}
@@ -264,7 +272,7 @@ export function SidebarSectionBlock(props: {
                       />
                     ))}
                   </span>
-                  {items.length > COLLAPSED_FACES ? `+${items.length - COLLAPSED_FACES}` : null}
+                  {hidden.length > COLLAPSED_FACES ? `+${hidden.length - COLLAPSED_FACES}` : null}
                 </span>
               ) : null
             }
@@ -273,13 +281,13 @@ export function SidebarSectionBlock(props: {
           </CollapsibleSectionHeader>
         )}
       </div>
-      {section.collapsed ? null : items.length === 0 ? (
-        itemDragActive ? (
+      {shown.length === 0 ? (
+        !section.collapsed && itemDragActive ? (
           <p className="px-2 pb-1 text-xs text-sidebar-muted-foreground">Drag bots here.</p>
         ) : null
       ) : (
         <ul className="flex flex-col gap-px">
-          {items.map((item) => props.renderItem(item, section.id))}
+          {shown.map((item) => props.renderItem(item, section.id))}
         </ul>
       )}
     </section>
@@ -320,19 +328,6 @@ export function UnsortedHeader(props: { readonly label: string }) {
   return (
     <div ref={setNodeRef} className={cn("mt-2 rounded-md", isOver && "bg-sidebar-row-hover")}>
       <SectionHeader>{props.label}</SectionHeader>
-    </div>
-  );
-}
-
-export function NewSectionButton() {
-  const api = use(SidebarSectionsContext);
-  if (api === null) return null;
-  return (
-    <div className="mt-3 self-start">
-      <Button size="xs" variant="ghost-muted" onClick={() => createSidebarSection(api)}>
-        <PlusIcon />
-        New section
-      </Button>
     </div>
   );
 }

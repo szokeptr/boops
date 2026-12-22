@@ -18,7 +18,8 @@ again. Direct links, such as Settings, open normally before setup is done.
 
 Select **Sign in with Boops Connect** to use one account across your devices.
 Signing in lets your phone, watch and other computers reach the bots on this
-computer. You can skip it and sign in later from the sidebar.
+computer. You can skip it and sign in later from the gear menu
+at the bottom of the sidebar.
 
 Below that, choose the computers to set bots up on. If you opened Boops
 directly from a server or the desktop app, that computer is already selected.

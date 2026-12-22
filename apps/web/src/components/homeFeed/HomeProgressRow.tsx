@@ -27,7 +27,7 @@ import { cn } from "~/lib/utils";
 import { useHideProgress } from "~/state/progress";
 
 import { BotAvatar } from "../bots/BotAvatar";
-import { useOpenBot } from "../bots/BotSidebar";
+import { useOpenBot } from "../bots/useBotRoster";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { BotTint } from "./HomeAskCard";

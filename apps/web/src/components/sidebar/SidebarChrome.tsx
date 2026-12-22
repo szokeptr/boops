@@ -1,249 +1,229 @@
 import { useAtomValue } from "@effect/atom-react";
+import { useLocation, useNavigate } from "@tanstack/react-router";
 import {
-  ArrowLeftIcon,
   ChartNoAxesColumnIcon,
-  PanelLeftCloseIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  SearchIcon,
   SettingsIcon,
 } from "lucide-react";
-import { BoopsWord } from "../BoopsWordmark";
-import type { ReactNode } from "react";
-import { lazy, memo, Suspense } from "react";
-import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { lazy, type ReactNode, Suspense } from "react";
 
+import { openCommandPalette } from "../../commandPaletteBus";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
-import { cn } from "../../lib/utils";
 import { shortcutLabelForCommand } from "../../keybindings";
+import {
+  canNavigateHistory,
+  type HistoryDirection,
+  navigateHistory,
+} from "../../navigationHistory";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import {
   resolveEnvironmentIdentificationPillLabel,
   useEnvironmentStageLabel,
 } from "../SidebarStageBackdrop";
 import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
 import { Kbd } from "../ui/kbd";
-import {
-  SidebarFooter,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  useSidebar,
-} from "../ui/sidebar";
+import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuShortcut, MenuTrigger } from "../ui/menu";
+import { SidebarMenu, SidebarTrigger, useSidebarVisibility } from "../ui/sidebar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
-import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
+import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUpdatePill";
-import { observeResize } from "~/lib/observeResize";
 
-export const SidebarChromeHeader = memo(function SidebarChromeHeader({
-  isElectron,
-  actions,
-}: {
-  isElectron: boolean;
-  /** Round buttons at the header's end, outside the window drag region. */
-  actions?: ReactNode;
+const T3ConnectSignInMenuItem = lazy(() =>
+  import("../clerk/T3ConnectSignInMenuItem").then((module) => ({
+    default: module.T3ConnectSignInMenuItem,
+  })),
+);
+
+type ShortcutCommand = Parameters<typeof shortcutLabelForCommand>[1];
+
+function useShortcutLabel(command: ShortcutCommand) {
+  const usagePageOpen = useLocation({ select: (location) => location.pathname === "/usage" });
+  return shortcutLabelForCommand(useAtomValue(primaryServerKeybindingsAtom), command, {
+    context: { usagePageOpen },
+  });
+}
+
+/** Hide the sidebar, back, forward: beside the window's own buttons, open or not. */
+export function SidebarWindowControls(props: {
+  /** Whether a bot asks for the user, which a hidden sidebar would keep to itself. */
+  readonly waiting: boolean;
 }) {
-  const stageLabel = useEnvironmentStageLabel();
-  const environmentIdentificationMode = useEnvironmentIdentificationMode();
-  const pillLabel =
-    environmentIdentificationMode === "pill"
-      ? resolveEnvironmentIdentificationPillLabel(stageLabel)
-      : null;
-
+  const visible = useSidebarVisibility();
+  const label = visible ? "Hide sidebar" : "Show sidebar";
   return (
     <div
-      className={cn(
-        "relative flex h-[var(--workspace-topbar-height)] shrink-0 flex-row items-center gap-2 pr-3",
-        isElectron && "drag-region",
-      )}
+      role="group"
+      aria-label="Window navigation"
+      className="pointer-events-auto flex items-center gap-0.5 [-webkit-app-region:no-drag]"
     >
-      <div className="relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5">
-        <SidebarBrand />
-        {pillLabel ? (
-          <div className="ml-1 flex h-7 items-center">
-            <Badge data-environment-identification="pill" size="sm" variant="secondary">
-              {pillLabel}
-            </Badge>
-          </div>
+      <span className="relative flex">
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <SidebarTrigger
+                variant="ghost-muted"
+                aria-label={
+                  !visible && props.waiting ? `${label}, a bot is waiting for you` : label
+                }
+              />
+            }
+          />
+          <TooltipPopup side="bottom">
+            <WithShortcut label={label} shortcut={useShortcutLabel("sidebar.toggle")} />
+          </TooltipPopup>
+        </Tooltip>
+        {!visible && props.waiting ? (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute end-0.5 top-0.5 size-2 rounded-full bg-warning ring-2 ring-background"
+          />
         ) : null}
-      </div>
-      {actions ? (
-        <div className="relative z-10 flex shrink-0 items-center gap-2 [-webkit-app-region:no-drag]">
-          {actions}
-        </div>
+      </span>
+      {/* A phone's browser has its own, and the page needs the room. */}
+      <span className="flex items-center gap-0.5 max-md:hidden">
+        <HistoryButton direction="back" />
+        <HistoryButton direction="forward" />
+      </span>
+    </div>
+  );
+}
+
+function HistoryButton(props: { readonly direction: HistoryDirection }) {
+  const back = props.direction === "back";
+  const label = back ? "Back" : "Forward";
+  // The history only changes with the location.
+  const disabled = useLocation({ select: () => !canNavigateHistory(props.direction) });
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost-muted"
+            size="icon-sm"
+            aria-label={label}
+            disabled={disabled}
+            onClick={() => navigateHistory(props.direction)}
+          />
+        }
+      >
+        {back ? <ChevronLeftIcon /> : <ChevronRightIcon />}
+      </TooltipTrigger>
+      <TooltipPopup side="bottom">
+        <WithShortcut
+          label={label}
+          shortcut={useShortcutLabel(back ? "navigation.back" : "navigation.forward")}
+        />
+      </TooltipPopup>
+    </Tooltip>
+  );
+}
+
+function WithShortcut(props: { readonly label: string; readonly shortcut: string | null }) {
+  return (
+    <span className="flex items-center gap-2">
+      {props.label}
+      {props.shortcut ? <Kbd>{props.shortcut}</Kbd> : null}
+    </span>
+  );
+}
+
+/** The strip beside the window's buttons, which names the build when Appearance asks for a label. */
+export function SidebarTitleBar() {
+  const stageLabel = useEnvironmentStageLabel();
+  const mode = useEnvironmentIdentificationMode();
+  const pill = mode === "pill" ? resolveEnvironmentIdentificationPillLabel(stageLabel) : null;
+  return (
+    <div className="drag-region flex h-[var(--workspace-topbar-height)] shrink-0 items-center justify-end px-3">
+      {pill ? (
+        <Badge data-environment-identification="pill" size="sm" variant="secondary">
+          {pill}
+        </Badge>
       ) : null}
     </div>
   );
-});
+}
 
-export function SidebarBrandWidthProbe({
-  onWidthChange,
-}: {
-  onWidthChange: (width: number) => void;
-}) {
-  const observeWidth = (probe: HTMLDivElement) => {
-    return observeResize(probe, ([entry]) => {
-      if (entry) onWidthChange(entry.borderBoxSize[0]?.inlineSize ?? probe.offsetWidth);
-    });
-  };
-
+/** Looks like the search field it opens. */
+export function SidebarSearchField() {
+  const shortcut = useShortcutLabel("commandPalette.toggle");
   return (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none invisible fixed top-0 left-0 flex w-max border-r border-transparent pr-3"
-      ref={observeWidth}
+    <button
+      type="button"
+      aria-label="Search"
+      className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-lg bg-foreground/[0.055] px-2.5 text-sidebar-muted-foreground text-sm outline-none transition-colors hover:bg-foreground/[0.085] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      onClick={() => openCommandPalette()}
     >
-      <div className="ml-[var(--workspace-controls-left)] flex gap-2">
-        <BoopsWord className="h-5 w-auto shrink-0" />
-        {/* The header's search and add buttons. */}
-        <div className="w-18" />
-      </div>
-    </div>
+      <SearchIcon aria-hidden className="size-4 shrink-0 opacity-80" />
+      <span className="min-w-0 flex-1 truncate text-start">Search</span>
+      {shortcut ? <span className="shrink-0 text-xs">{shortcut}</span> : null}
+    </button>
   );
 }
 
-function SidebarBrand() {
+/** The things you visit now and then, behind one gear. */
+export function SidebarMoreMenu(props: { readonly children?: ReactNode }) {
+  const navigate = useNavigate();
+  const usage = useShortcutLabel("usage.open");
   return (
-    <Link
-      aria-label="Boops home"
-      className="relative z-10 ml-[var(--workspace-controls-left)] flex h-7 w-fit min-w-0 shrink-0 items-center overflow-hidden rounded-md text-foreground outline-hidden ring-ring focus-visible:ring-2 focus-visible:ring-inset"
-      to="/"
-    >
-      <BoopsWord className="h-5 w-auto shrink-0" />
-    </Link>
-  );
-}
-
-const SidebarToggleItem = memo(function SidebarToggleItem() {
-  const { toggleSidebar } = useSidebar();
-  const usagePageOpen = useLocation({ select: (location) => location.pathname === "/usage" });
-  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const shortcutLabel = shortcutLabelForCommand(keybindings, "sidebar.toggle", {
-    context: { usagePageOpen },
-  });
-  return (
-    <SidebarUtilityItem
-      icon={<PanelLeftCloseIcon />}
-      label="Hide sidebar"
-      shortcut={shortcutLabel}
-      onClick={toggleSidebar}
-    />
-  );
-});
-
-const UsageUtilityItem = memo(function UsageUtilityItem({ onClick }: { onClick: () => void }) {
-  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  return (
-    <SidebarUtilityItem
-      icon={<ChartNoAxesColumnIcon />}
-      label="Usage"
-      shortcut={shortcutLabelForCommand(keybindings, "usage.open")}
-      onClick={onClick}
-    />
-  );
-});
-
-function SidebarUtilityItem({
-  icon,
-  label,
-  shortcut = null,
-  onClick,
-}: {
-  icon: ReactNode;
-  label: string;
-  shortcut?: string | null;
-  onClick: () => void;
-}) {
-  return (
-    <SidebarMenuItem className="shrink-0">
+    <Menu>
       <Tooltip>
         <TooltipTrigger
           render={
-            <SidebarMenuButton aria-label={label} onClick={onClick} size="icon">
-              {icon}
-            </SidebarMenuButton>
+            <MenuTrigger
+              render={
+                <Button variant="ghost-muted" size="icon-sm" aria-label="Settings and more" />
+              }
+            />
           }
-        />
-        <TooltipPopup side="top">
-          <span className="flex items-center gap-2">
-            {label}
-            {shortcut ? <Kbd>{shortcut}</Kbd> : null}
-          </span>
-        </TooltipPopup>
+        >
+          <SettingsIcon />
+        </TooltipTrigger>
+        <TooltipPopup side="top">Settings and more</TooltipPopup>
       </Tooltip>
-    </SidebarMenuItem>
+      <MenuPopup side="top" align="end">
+        <MenuItem onClick={() => void navigate({ to: "/settings" })}>
+          <SettingsIcon />
+          Settings
+        </MenuItem>
+        <MenuItem onClick={() => void navigate({ to: "/usage" })}>
+          <ChartNoAxesColumnIcon />
+          Usage
+          {usage ? <MenuShortcut>{usage}</MenuShortcut> : null}
+        </MenuItem>
+        <Suspense fallback={null}>
+          <T3ConnectSignInMenuItem />
+        </Suspense>
+        {props.children ? (
+          <>
+            <MenuSeparator />
+            {props.children}
+          </>
+        ) : null}
+      </MenuPopup>
+    </Menu>
   );
 }
 
-const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
-  const navigate = useNavigate();
-  const navigateToMainApp = useNavigateToMainApp();
-  const { isMobile, setOpenMobile } = useSidebar();
-  const isOnUtilityPage = useLocation({
-    select: (location) => isSidebarUtilityPage(location.pathname),
-  });
-  const closeMobileSidebar = () => {
-    if (isMobile) {
-      setOpenMobile(false);
-    }
-  };
-  const handleSettingsClick = () => {
-    closeMobileSidebar();
-    void navigate({ to: "/settings" });
-  };
-
-  const handleUsageClick = () => {
-    if (isMobile) {
-      setOpenMobile(false);
-    }
-    void navigate({ to: "/usage" });
-  };
-
-  const handleBackClick = () => {
-    closeMobileSidebar();
-    void navigateToMainApp();
-  };
-
+/** Notices that take a line of their own, above the footer. */
+export function SidebarNotices() {
   return (
-    <SidebarMenu className="flex-row items-center">
-      <SidebarToggleItem />
-      {isOnUtilityPage ? (
-        <SidebarMenuItem className="min-w-0 flex-1">
-          <SidebarMenuButton onClick={handleBackClick}>
-            <ArrowLeftIcon />
-            <span>Back</span>
-          </SidebarMenuButton>
-        </SidebarMenuItem>
-      ) : (
-        <>
-          <SidebarUtilityItem
-            icon={<SettingsIcon />}
-            label="Settings"
-            onClick={handleSettingsClick}
-          />
-          <UsageUtilityItem onClick={handleUsageClick} />
-        </>
-      )}
+    <>
+      <SidebarProviderUpdatePill />
+      <SidebarUpdateArchitectureWarning />
+    </>
+  );
+}
+
+/** Undo for the last thing done, and an update when there is one. */
+export function SidebarStatus() {
+  return (
+    <SidebarMenu className="min-w-0 flex-1 flex-row items-center">
       <SidebarThreadUndoNotice />
       <SidebarUpdatePill />
     </SidebarMenu>
   );
-});
-
-const T3ConnectSidebarSignIn = lazy(() =>
-  import("../clerk/T3ConnectSidebarSignIn").then((module) => ({
-    default: module.T3ConnectSidebarSignIn,
-  })),
-);
-
-export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
-  return (
-    <SidebarFooter>
-      <Suspense fallback={null}>
-        <T3ConnectSidebarSignIn />
-      </Suspense>
-      <SidebarProviderUpdatePill />
-      <SidebarUpdateArchitectureWarning />
-      <SidebarUtilityMenu />
-    </SidebarFooter>
-  );
-});
+}
