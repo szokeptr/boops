@@ -22,7 +22,7 @@ export function useProgressNow(
   const entries = useProgress();
   const nowMs = Date.parse(`${useNowMinute()}:00.000Z`);
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
-  if (project?.mainThreadId == null) return null;
+  if (!project) return null;
   const beside = progressBesideThread(
     botProgress(entries, { environmentId: project.environmentId, projectId: project.id }).filter(
       ({ item }) => progressConversationId(item, project) === threadId,

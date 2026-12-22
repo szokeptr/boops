@@ -25,7 +25,7 @@ export function useProgressStatus(thread: {
   const entries = useProgress();
   const now = useNowMinuteMs();
   const navigation = useNavigation();
-  if (project?.mainThreadId == null) return null;
+  if (!project) return null;
   const beside = progressBesideThread(
     botProgress(entries, { environmentId, projectId }).filter(
       ({ item }) => progressConversationId(item, project) === thread.id,
