@@ -20,7 +20,7 @@ export function ComposerReplyPreview(props: {
     <div
       role="group"
       aria-label={`Replying to ${props.author}`}
-      className="flex items-center gap-1 ps-3 pe-2 pt-2 transition-[opacity,translate] duration-150 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:transition-none"
+      className="flex items-center gap-1 ps-3 pe-2 pt-2 transition-[translate] duration-150 ease-out starting:translate-y-1 motion-reduce:transition-none"
       data-composer-reply={props.citation.messageId}
     >
       <button
