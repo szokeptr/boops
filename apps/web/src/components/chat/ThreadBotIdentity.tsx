@@ -35,7 +35,10 @@ export function ThreadBotIdentity(props: {
       title={row.name}
       showHeading={false}
     >
-      <div data-bot-greets="" className="flex min-w-0 flex-col items-center px-2 pt-2 text-center">
+      <div
+        data-bot-greets=""
+        className="flex min-w-0 flex-col items-center px-2.5 pt-2 text-center"
+      >
         <BotAvatar avatar={row.avatar} name={row.name} size={88} {...botRowAvatarStatus(row)} />
         <h2 className="mt-1 w-full truncate font-bold text-lg tracking-tight">{row.name}</h2>
         <p className="w-full truncate text-muted-foreground text-xs">

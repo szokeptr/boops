@@ -6,6 +6,8 @@ import { ShieldIcon } from "lucide-react";
 import { memo, use } from "react";
 import ChatMarkdown from "../ChatMarkdown";
 import { type PendingApproval } from "../../session-logic";
+import { cn } from "../../lib/utils";
+import { BotTint } from "../homeFeed/HomeAskCard";
 import { InlineButton } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { ComposerPendingApprovalActions } from "./ComposerPendingApprovalActions";
@@ -33,13 +35,118 @@ const APPROVAL_PRESENTATION = {
   { icon: WorkEntryIconName; label: string; detailLabel: string }
 >;
 
+const APPROVAL_ASK: Record<PendingApproval["requestKind"], string> = {
+  command: "wants to run a command",
+  "file-change": "wants to change files",
+  "file-read": "wants to read a file",
+  permission: "needs your permission",
+  "mcp-elicitation": "is asking you",
+};
+
+/** A bot's own conversation: it stops and asks, in its colour, with the answer right there. */
+function ApprovalCard({ approval }: { readonly approval: PendingApproval }) {
+  const ctx = use(TimelineRowCtx);
+  const { onRespondToApproval } = ctx;
+  const presentation = APPROVAL_PRESENTATION[approval.requestKind];
+  const canRespond = approval.responseCapability === "live";
+  const prose = approval.requestKind === "mcp-elicitation";
+  return (
+    <div
+      role="group"
+      aria-label={presentation.label}
+      data-v2-item-type="approval_request"
+      className="relative isolate w-fit min-w-72 max-w-[85%] overflow-hidden rounded-2xl bg-card p-4 text-card-foreground"
+    >
+      <BotTint bot={ctx.typingBot} />
+      <div className="relative flex flex-col gap-3">
+        <div>
+          <p className="font-semibold text-base leading-snug">
+            {ctx.assistantName} {APPROVAL_ASK[approval.requestKind]}
+            {approval.appName ? ` in ${approval.appName}` : ""}
+          </p>
+          {approval.reason ? (
+            <p className="mt-1 select-text text-foreground/75 text-sm wrap-anywhere">
+              {approval.reason}
+            </p>
+          ) : null}
+        </div>
+        {approval.detail ? (
+          <div
+            aria-label={presentation.detailLabel}
+            className={cn(
+              "max-h-60 min-w-0 select-text overflow-auto text-sm wrap-anywhere [scrollbar-width:thin] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+              !prose &&
+                "whitespace-pre-wrap rounded-lg bg-foreground/6 px-3 py-2 font-mono text-xs leading-5",
+            )}
+            data-approval-detail="complete"
+            tabIndex={0}
+          >
+            {prose ? (
+              <ChatMarkdown
+                text={approval.detail}
+                cwd={ctx.markdownCwd}
+                threadRef={ctx.threadRef ?? undefined}
+                headingLevelOffset={MESSAGE_HEADING_LEVEL}
+              />
+            ) : (
+              approval.detail
+            )}
+          </div>
+        ) : null}
+        {!canRespond ? (
+          <p className="text-sm text-warning-foreground">
+            This request can no longer be answered. Stop {ctx.assistantName} and ask again.
+          </p>
+        ) : onRespondToApproval ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <ComposerPendingApprovalActions
+              presentation="card"
+              requestId={approval.requestId}
+              disabled={!ctx.canOperateThread}
+              isResponding={ctx.respondingRequestIds.includes(approval.requestId)}
+              canRespond={canRespond}
+              options={approval.options}
+              onRespondToApproval={onRespondToApproval}
+            />
+          </div>
+        ) : null}
+        {approval.fullAccessOverride ? (
+          <FullAccessNote override={approval.fullAccessOverride} />
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function FullAccessNote(props: {
+  readonly override: NonNullable<PendingApproval["fullAccessOverride"]>;
+}) {
+  return (
+    <Popover>
+      <PopoverTrigger openOnHover render={<InlineButton tone="muted" />}>
+        {FULL_ACCESS_OVERRIDE_QUESTION}
+      </PopoverTrigger>
+      <PopoverPopup
+        aria-label={FULL_ACCESS_OVERRIDE_QUESTION}
+        tooltipStyle
+        side="top"
+        className="max-w-[min(22rem,calc(100vw-2rem))] whitespace-normal"
+      >
+        {fullAccessOverrideExplanation(props.override)}
+      </PopoverPopup>
+    </Popover>
+  );
+}
+
 export const TimelinePendingApprovalRow = memo(function TimelinePendingApprovalRow({
   approval,
 }: {
   approval: PendingApproval;
 }) {
+  const ctx = use(TimelineRowCtx);
   const { respondingRequestIds, canOperateThread, onRespondToApproval, markdownCwd, threadRef } =
-    use(TimelineRowCtx);
+    ctx;
+  if (ctx.directMessage) return <ApprovalCard approval={approval} />;
   const presentation = APPROVAL_PRESENTATION[approval.requestKind];
   const canRespond = approval.responseCapability === "live";
   return (
@@ -121,19 +228,7 @@ export const TimelinePendingApprovalRow = memo(function TimelinePendingApprovalR
             </span>
           )}
           {approval.fullAccessOverride ? (
-            <Popover>
-              <PopoverTrigger openOnHover render={<InlineButton tone="muted" />}>
-                {FULL_ACCESS_OVERRIDE_QUESTION}
-              </PopoverTrigger>
-              <PopoverPopup
-                aria-label={FULL_ACCESS_OVERRIDE_QUESTION}
-                tooltipStyle
-                side="top"
-                className="max-w-[min(22rem,calc(100vw-2rem))] whitespace-normal"
-              >
-                {fullAccessOverrideExplanation(approval.fullAccessOverride)}
-              </PopoverPopup>
-            </Popover>
+            <FullAccessNote override={approval.fullAccessOverride} />
           ) : null}
         </div>
       </div>

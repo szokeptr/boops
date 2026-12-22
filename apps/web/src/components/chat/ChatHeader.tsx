@@ -50,7 +50,6 @@ import { BotConversationTabs } from "../bots/BotConversationTabs";
 import { BotMenu } from "../bots/BotMenu";
 import { botRowAvatarStatus, BotStatusLine } from "../bots/BotStatusLine";
 import { useBotRow } from "../bots/useBotRow";
-import { resolveThreadDetailsVisibility, threadDetailsShowsIdentity } from "./threadDetailsItems";
 
 interface ChatHeaderProps {
   activeThreadEnvironmentId: EnvironmentId;
@@ -67,8 +66,6 @@ interface ChatHeaderProps {
   onFindInThread?: ((threadRef: ScopedThreadRef) => void) | undefined;
   /** A bot's conversation is headed by the bot, like a DM, not by a project and thread. */
   isBotConversation?: boolean;
-  /** The thread details card sits beside the chat. */
-  detailsCardShown?: boolean;
 }
 
 function resolveRenameCommit(input: {
@@ -132,7 +129,6 @@ export const ChatHeader = memo(function ChatHeader({
   onOpenProjectSettings,
   onFindInThread,
   isBotConversation = false,
-  detailsCardShown = false,
 }: ChatHeaderProps) {
   const activeProjectName = activeProject?.isScratch ? "No project" : activeProject?.title;
   const activeProjectCwd = activeProject?.workspaceRoot ?? null;
@@ -145,17 +141,7 @@ export const ChatHeader = memo(function ChatHeader({
     AuthOrchestrationOperateScope,
   );
   const canShareWithGuest = useAtomValue(canShareWithGuestAtom(activeThreadEnvironmentId));
-  const identityItemVisible = useClientSettings(
-    (settings) => resolveThreadDetailsVisibility(settings).identity,
-  );
   const botProject = isBotConversation ? activeProject : null;
-  const callInHeader =
-    botProject !== null &&
-    !threadDetailsShowsIdentity({
-      cardShown: detailsCardShown,
-      visibility: { identity: identityItemVisible },
-      isServerThread,
-    });
   const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
     reportFailure: false,
   });
@@ -379,11 +365,14 @@ export const ChatHeader = memo(function ChatHeader({
           <h2 className="flex min-w-0 items-baseline gap-2" dir={textDirection(activeThreadTitle)}>
             {label}
           </h2>
-          <ChevronDownIcon
-            aria-hidden
-            data-thread-title-chevron
-            className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/thread-title:opacity-100 group-focus-visible/thread-title:opacity-100"
-          />
+          {/* A bot's tab leaves the menu to the header's own button, so its label stays centred. */}
+          {isBotConversation ? null : (
+            <ChevronDownIcon
+              aria-hidden
+              data-thread-title-chevron
+              className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/thread-title:opacity-100 group-focus-visible/thread-title:opacity-100"
+            />
+          )}
         </TooltipTrigger>
         <TooltipPopup side="top">{activeThreadTitle}</TooltipPopup>
       </Tooltip>
@@ -407,7 +396,8 @@ export const ChatHeader = memo(function ChatHeader({
     <div
       ref={breadcrumbContainerRef}
       className={cn(
-        "flex min-w-0 flex-1 items-center gap-2 sm:gap-3",
+        "flex min-w-0 flex-1 items-center",
+        isBotConversation ? "gap-1" : "gap-2 sm:gap-3",
         rightPanelOpen ? "pr-9" : "pr-18",
       )}
       onContextMenu={handleHeaderContextMenu}
@@ -525,7 +515,7 @@ export const ChatHeader = memo(function ChatHeader({
           <TooltipPopup side="bottom">Conversation actions</TooltipPopup>
         </Tooltip>
       ) : null}
-      {botProject && callInHeader && isServerThread ? (
+      {botProject && isServerThread ? (
         <BotCallButton bot={botProject} threadId={activeThreadId} />
       ) : null}
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}

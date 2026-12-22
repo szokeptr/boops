@@ -42,20 +42,6 @@ export function resolveThreadDetailsVisibility(
   ) as Record<ThreadDetailsItemId, boolean>;
 }
 
-/**
- * Whether the bot's call button is on screen in the details card. The header shows one only when
- * it is not, so exactly one is visible.
- */
-export function threadDetailsShowsIdentity(input: {
-  /** The card sits beside the chat; a closed card or one that only opens as a popover does not count. */
-  readonly cardShown: boolean;
-  readonly visibility: Pick<ThreadDetailsVisibility, "identity">;
-  /** A draft has no thread yet, so the card has no bot row for it. */
-  readonly isServerThread: boolean;
-}) {
-  return input.cardShown && input.visibility.identity && input.isServerThread;
-}
-
 /** Stores only choices that differ from the default, so a later default change reaches everyone else. */
 export function setThreadDetailsItem(
   settings: ThreadDetailsItemSettings,

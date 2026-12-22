@@ -137,15 +137,15 @@ export function formatShortTimestamp(isoDate: string, timestampFormat: Timestamp
   return getTimestampFormatter(timestampFormat, false).format(date);
 }
 
-const numericDateOptions: Intl.DateTimeFormatOptions = { month: "numeric", day: "numeric" };
-const numericDateWithYearOptions: Intl.DateTimeFormatOptions = {
-  ...numericDateOptions,
+const calendarDateOptions: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
+const calendarDateWithYearOptions: Intl.DateTimeFormatOptions = {
+  ...calendarDateOptions,
   year: "numeric",
 };
-const numericDateFormatter = new Intl.DateTimeFormat(timestampLocale, numericDateOptions);
-const numericDateWithYearFormatter = new Intl.DateTimeFormat(
+const calendarDateFormatter = new Intl.DateTimeFormat(timestampLocale, calendarDateOptions);
+const calendarDateWithYearFormatter = new Intl.DateTimeFormat(
   timestampLocale,
-  numericDateWithYearOptions,
+  calendarDateWithYearOptions,
 );
 
 interface CalendarDay {
@@ -171,12 +171,12 @@ function calendarDay(date: Date, timeZone: string | undefined): CalendarDay {
   return { year, index: Date.UTC(year, part("month") - 1, part("day")) / 86_400_000 };
 }
 
-function formatNumericDate(date: Date, sameYear: boolean, timeZone: string | undefined): string {
+function formatCalendarDate(date: Date, sameYear: boolean, timeZone: string | undefined): string {
   if (!timeZone) {
-    return (sameYear ? numericDateFormatter : numericDateWithYearFormatter).format(date);
+    return (sameYear ? calendarDateFormatter : calendarDateWithYearFormatter).format(date);
   }
   return new Intl.DateTimeFormat(timestampLocale, {
-    ...(sameYear ? numericDateOptions : numericDateWithYearOptions),
+    ...(sameYear ? calendarDateOptions : calendarDateWithYearOptions),
     timeZone,
   }).format(date);
 }
@@ -197,18 +197,9 @@ export function formatDayAwareTimestamp(
 
   if (dayDiff <= 0) return time;
   if (dayDiff === 1) return `yesterday at ${time}`;
-  return `${formatNumericDate(date, messageDay.year === today.year, timeZone)} ${time}`;
+  return `${formatCalendarDate(date, messageDay.year === today.year, timeZone)} ${time}`;
 }
 
-const monthDayFormatter = new Intl.DateTimeFormat(timestampLocale, {
-  month: "short",
-  day: "numeric",
-});
-const monthDayYearFormatter = new Intl.DateTimeFormat(timestampLocale, {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
 const weekdayFormatter = new Intl.DateTimeFormat(timestampLocale, { weekday: "long" });
 
 /** Heads a stretch of a conversation: "Today 10:37 PM", "Monday 4:53 PM", then a date. */
@@ -226,7 +217,7 @@ export function formatTimeMarker(
   if (dayDiff <= 0) return `Today ${time}`;
   if (dayDiff === 1) return `Yesterday ${time}`;
   if (dayDiff < 7) return `${weekdayFormatter.format(date)} ${time}`;
-  return `${(day.year === today.year ? monthDayFormatter : monthDayYearFormatter).format(date)}, ${time}`;
+  return `${formatCalendarDate(date, day.year === today.year, undefined)}, ${time}`;
 }
 
 /** `timeZone` overrides the zone the formatters cached when they were built. */
@@ -247,7 +238,7 @@ export function formatUpcomingTimestamp(
   if (dayDiff < 0) return formatDayAwareTimestamp(isoDate, timestampFormat, nowMs, timeZone);
   if (dayDiff === 0) return time;
   if (dayDiff === 1) return `tomorrow at ${time}`;
-  return `${formatNumericDate(date, targetDay.year === today.year, timeZone)} ${time}`;
+  return `${formatCalendarDate(date, targetDay.year === today.year, timeZone)} ${time}`;
 }
 
 type RelativeTimeParts = { value: string; suffix: string | null };

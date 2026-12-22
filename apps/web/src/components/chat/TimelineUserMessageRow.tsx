@@ -1101,7 +1101,8 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
           <GuestMessageName name={userMessage.guestName} />
         </div>
       ) : null}
-      {(row.message.inputIntent === "steer" ||
+      {!ctx.directMessage &&
+      (row.message.inputIntent === "steer" ||
         row.message.inputIntent === "promoted_queued_to_steer") &&
       !row.continuesSteer ? (
         <UserMessageIntentMarker intent={row.message.inputIntent} />
@@ -1134,7 +1135,11 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
             userMessage.attribution === "guest"
               ? guestBubbleClassName(false)
               : !mediaOnly && !fileCardsOnly && !audioOnly && "bg-message",
-            !folded && !mediaOnly && !fileCardsOnly && !audioOnly && "p-3",
+            !folded &&
+              !mediaOnly &&
+              !fileCardsOnly &&
+              !audioOnly &&
+              (ctx.directMessage ? "px-3.5 py-2" : "p-3"),
           )}
           style={
             ctx.ownBubbleColors &&

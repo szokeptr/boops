@@ -362,7 +362,7 @@ function RestCard(props: {
           </Button>
         ) : onAskNow ? (
           <Button
-            variant="outline"
+            variant="secondary"
             disabled={asking}
             onClick={() => {
               setAsking(true);

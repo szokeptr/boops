@@ -102,14 +102,14 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
   if (ctx.directMessage) {
     return (
       <div className="flex min-w-0 max-w-full flex-col items-start gap-1">
-        <div className="relative flex min-w-0 max-w-full items-end gap-1">
+        <div className="relative flex min-w-0 max-w-[88%] items-end gap-1 has-[pre,table]:max-w-full">
           <div
             ref={setReactionAnchor}
             {...bubbleMenu}
             data-message-bubble=""
             data-replyable={onReply ? "" : undefined}
             className={cn(
-              "relative min-w-0 max-w-full rounded-2xl border border-border bg-message-reply px-3.5 py-2 text-message-foreground",
+              "relative min-w-0 max-w-full rounded-2xl bg-message-reply px-3.5 py-2 text-message-foreground",
               ctx.replyTargetId === row.message.id && MESSAGE_REPLY_TARGET_CLASS_NAME,
               reaction.groups.length > 0 && MESSAGE_REACTION_BUBBLE_CLEARANCE,
               row.groupedWithPrevious && "rounded-tl-md",
@@ -196,7 +196,7 @@ export function SentMessageTimelineRow({
       className={cn(
         "min-w-0",
         ctx.directMessage
-          ? "w-fit max-w-full rounded-2xl border border-border bg-message-reply px-3.5 py-2 text-message-foreground"
+          ? "w-fit max-w-[88%] rounded-2xl bg-message-reply px-3.5 py-2 text-message-foreground has-[pre,table]:max-w-full"
           : "px-1 py-0.5",
       )}
     >

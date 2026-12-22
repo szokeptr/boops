@@ -14,7 +14,7 @@ import { type HomeCardActions, markDone } from "./homeFeedActions";
 import { homeFeedCardAnchor, useChecklistTicks } from "./useChecklistTicks";
 
 const TICK_CLASS_NAME =
-  "flex shrink-0 items-center justify-center rounded-full border-2 transition-[background-color,border-color] duration-150";
+  "flex shrink-0 items-center justify-center rounded-full transition-[background-color,border-color] duration-150";
 
 function Tick(props: { readonly done: boolean; readonly small: boolean }) {
   return (
@@ -22,10 +22,10 @@ function Tick(props: { readonly done: boolean; readonly small: boolean }) {
       aria-hidden
       className={cn(
         TICK_CLASS_NAME,
-        props.small ? "mt-px size-4.5" : "size-5.5",
+        props.small ? "mt-0.5 size-4.5 border-2" : "size-5.5 border-2",
         props.done
           ? "border-foreground bg-foreground text-background"
-          : "border-foreground/25 text-transparent group-hover/tick:border-foreground/60 group-hover/tick:text-foreground/50",
+          : "border-foreground/40 text-transparent group-hover/tick:border-foreground/70 group-hover/tick:text-foreground/50",
       )}
     >
       <CheckIcon className={props.small ? "size-2.5" : "size-3.5"} strokeWidth={3} />
@@ -88,8 +88,8 @@ export function HomeTaskRow(props: {
           >
             <Tick done={done} small={inPanel} />
           </button>
-        ) : (
-          <ProgressRing part={checked.size / items.length} small={inPanel} />
+        ) : inPanel ? null : (
+          <ProgressRing part={checked.size / items.length} />
         )}
         <button
           type="button"
@@ -143,7 +143,7 @@ export function HomeTaskRow(props: {
         ) : null}
       </div>
       {items === null ? null : (
-        <ul className={inPanel ? "mt-0.5 ps-7" : "mt-1 ps-8.5"}>
+        <ul className={inPanel ? "mt-1" : "mt-1 ps-8.5"}>
           {items.map((item, index) => (
             <li key={item}>
               <button
@@ -153,11 +153,11 @@ export function HomeTaskRow(props: {
                 disabled={!canAct}
                 className={cn(
                   "group/tick flex w-full cursor-pointer items-start rounded-lg text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-default",
-                  inPanel ? "gap-2 py-1 text-xs" : "gap-2.5 py-1.5 text-sm",
+                  inPanel ? "gap-2 py-1 text-sm" : "gap-2.5 py-1.5 text-sm",
                 )}
                 onClick={() => toggle(index, !checked.has(index))}
               >
-                <Tick done={checked.has(index)} small={inPanel} />
+                <Tick done={checked.has(index)} small />
                 <span
                   className={cn(
                     "min-w-0 flex-1",
@@ -191,16 +191,9 @@ function dueLabel(
 const RING_RADIUS = 9.8;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 
-function ProgressRing(props: { readonly part: number; readonly small: boolean }) {
+function ProgressRing(props: { readonly part: number }) {
   return (
-    <svg
-      aria-hidden
-      viewBox="0 0 22 22"
-      className={cn(
-        "shrink-0 -rotate-90 text-foreground",
-        props.small ? "mt-px size-4.5" : "size-5.5",
-      )}
-    >
+    <svg aria-hidden viewBox="0 0 22 22" className="size-5.5 shrink-0 -rotate-90 text-foreground">
       <circle
         cx={11}
         cy={11}

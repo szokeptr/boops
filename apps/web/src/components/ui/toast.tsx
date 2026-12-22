@@ -601,7 +601,7 @@ function Toasts({ position }: { position: ToastPosition }) {
           return (
             <Toast.Root
               className={cn(
-                "dropdown-glass absolute z-[calc(9999-var(--toast-index))] w-full overflow-visible select-none rounded-xl text-popover-foreground shadow-xl shadow-black/25 data-[toast-shape=custom]:rounded-2xl [transition:transform_.5s_cubic-bezier(.22,1,.36,1),opacity_.5s,height_.15s]",
+                "group/toast dropdown-glass absolute z-[calc(9999-var(--toast-index))] w-full overflow-visible select-none rounded-xl text-popover-foreground shadow-xl shadow-black/25 data-[toast-shape=custom]:rounded-2xl [transition:transform_.5s_cubic-bezier(.22,1,.36,1),opacity_.5s,height_.15s]",
                 "data-[position*=right]:right-0 data-[position*=right]:left-auto",
                 "data-[position*=left]:right-auto data-[position*=left]:left-0",
                 "data-[position*=center]:right-0 data-[position*=center]:left-0",
@@ -661,7 +661,13 @@ function Toasts({ position }: { position: ToastPosition }) {
                 dismissAfterVisibleMs={toast.data?.dismissAfterVisibleMs}
                 toastId={toast.id}
               />
-              <div className={toastCornerDismissClass}>
+              <div
+                className={cn(
+                  toastCornerDismissClass,
+                  toast.data?.content &&
+                    "transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover/toast:opacity-100 pointer-fine:focus-within:opacity-100",
+                )}
+              >
                 <button
                   aria-label="Dismiss notification"
                   className={toastCornerOrbClass}

@@ -3231,7 +3231,6 @@ export default function ChatView(props: ChatViewProps) {
                 : {})}
               {...(threadFindEnabled ? { onFindInThread: openThreadFindStable } : {})}
               isBotConversation={isBotConversation}
-              detailsCardShown={threadPanelPresentation === "inline" && threadPanelOpen}
             />
           </header>
         )}
@@ -3412,6 +3411,13 @@ export default function ChatView(props: ChatViewProps) {
                   : "pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-1.5 sm:pt-2"
               }
             >
+              {isDraftHeroState ? null : (
+                // The conversation dissolves behind the composer instead of showing through below it.
+                <div
+                  aria-hidden
+                  className="absolute inset-x-0 top-0 bottom-0 bg-linear-to-t from-background from-45% to-transparent"
+                />
+              )}
               <div ref={draftHeroTransitionGroupRef} className="chat-composer-lane w-full">
                 <div
                   data-chat-composer-stack="true"

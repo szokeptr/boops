@@ -117,6 +117,16 @@ returns to the remembered selection.
 
 Leaving reasoning level or service tier unset uses the provider's own configuration.
 
+## Reply to a message
+
+Reply to one message, the bot's or your own, to say which one you mean. Its quote sits above the
+composer and is sent with your answer. On web and desktop, start from the message's hover actions or
+right-click menu, or swipe left over it with two fingers. From an empty composer, **Cmd+Up**
+(**Ctrl+Up** on Windows and Linux) picks the newest message and each further press goes back one;
+**Cmd+Down** comes forward again. **Esc** cancels the reply. On mobile, swipe the message left.
+
+Select a quote in a sent message to go to the original.
+
 ## Quote an assistant response
 
 On web and desktop, select text within one assistant response and choose

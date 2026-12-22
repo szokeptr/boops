@@ -3598,7 +3598,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       isComposerApprovalState
                         ? activePendingApproval?.supportsFeedback
                           ? "Send feedback to decline this request"
-                          : "Send a message to decline and redirect the agent"
+                          : botName === undefined
+                            ? "Send a message to decline and redirect the agent"
+                            : `Or tell ${botName} what to do instead`
                         : activePendingProgress
                           ? isChoiceOnlyPendingQuestion
                             ? "Choose an option above"

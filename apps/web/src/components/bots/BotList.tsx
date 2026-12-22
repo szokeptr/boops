@@ -210,7 +210,10 @@ export function BotListRow(
               <MachineBadge label={row.machineLabel} kind={props.machineKind} />
             ) : null}
             <span className="shrink-0 text-2xs text-sidebar-muted-foreground tabular-nums">
-              {props.jumpLabel ?? <RelativeTime compact timestamp={row.lastActivityAt} />}
+              {props.jumpLabel ??
+                (row.status === "working" || row.status === "needs-you" ? null : (
+                  <RelativeTime compact timestamp={row.lastActivityAt} />
+                ))}
             </span>
             {attention === null ? null : (
               <span

@@ -46,10 +46,10 @@ describe("chat canvas model", () => {
   it("moves the card into a popover when a preview below it leaves too little height", () => {
     const resolve = (fullContentHeight: number) =>
       resolveChatCanvasModel({
-        measurements: measurements(1100, 300),
-        detailsCardMeasurement: { threadRef, width: 280, fullContentHeight },
+        measurements: measurements(1132, 300),
+        detailsCardMeasurement: { threadRef, width: 312, fullContentHeight },
         threadRef,
-        preview: { ...preview, position: { x: 760, y: 150 }, lastInteraction: "drag" },
+        preview: { ...preview, position: { x: 792, y: 150 }, lastInteraction: "drag" },
         detailsCardInlineOpen: true,
       });
     const model = resolve(400);
@@ -59,10 +59,10 @@ describe("chat canvas model", () => {
 
   it("ignores a details card measured for another thread", () => {
     const model = resolveChatCanvasModel({
-      measurements: measurements(1100, 300),
-      detailsCardMeasurement: { threadRef: otherThreadRef, width: 280, fullContentHeight: 400 },
+      measurements: measurements(1132, 300),
+      detailsCardMeasurement: { threadRef: otherThreadRef, width: 312, fullContentHeight: 400 },
       threadRef,
-      preview: { ...preview, position: { x: 760, y: 150 }, lastInteraction: "drag" },
+      preview: { ...preview, position: { x: 792, y: 150 }, lastInteraction: "drag" },
       detailsCardInlineOpen: true,
     });
     expect(model.layout.overlapsDetailsCard).toBe(false);
@@ -74,9 +74,9 @@ describe("chat canvas model", () => {
     store.getState().setMeasurements(measurements(1400));
     const before = store.getState();
     store.getState().setMeasurements(measurements(1400));
-    store.getState().measureDetailsCard({ threadRef, width: 280, fullContentHeight: 300 });
+    store.getState().measureDetailsCard({ threadRef, width: 312, fullContentHeight: 300 });
     const measured = store.getState();
-    store.getState().measureDetailsCard({ threadRef, width: 280, fullContentHeight: 300 });
+    store.getState().measureDetailsCard({ threadRef, width: 312, fullContentHeight: 300 });
     expect(measured.measurements).toBe(before.measurements);
     expect(store.getState()).toBe(measured);
   });

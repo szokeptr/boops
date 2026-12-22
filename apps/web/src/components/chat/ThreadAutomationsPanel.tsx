@@ -30,7 +30,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS } from "./threadDetailsPanelStyles";
 
 const STATUS_DOT_CLASS: Record<ScheduledTask["lastRunStatus"], string> = {
-  never: "bg-muted-foreground/40",
+  never: "bg-foreground/55",
   running: "bg-sky-500",
   succeeded: "bg-emerald-500",
   failed: "bg-destructive",
@@ -38,10 +38,10 @@ const STATUS_DOT_CLASS: Record<ScheduledTask["lastRunStatus"], string> = {
 
 const FOLDED_ROUTINES = 3;
 
-// Laid over the row's end, so at rest a routine is only what it is called and when it runs.
+// In the room the row's text gives up on hover, so at rest a routine is only what it is called and when it runs.
 const ROUTINE_ACTIONS_CLASS_NAME = cn(
   "flex shrink-0 items-center gap-1 pointer-coarse:opacity-100",
-  "pointer-fine:pointer-events-none pointer-fine:absolute pointer-fine:inset-y-1 pointer-fine:end-1.5 pointer-fine:rounded-lg pointer-fine:bg-popover pointer-fine:ps-1.5 pointer-fine:pe-1 pointer-fine:opacity-0 pointer-fine:transition-opacity",
+  "pointer-fine:pointer-events-none pointer-fine:absolute pointer-fine:inset-y-0 pointer-fine:end-2 pointer-fine:opacity-0",
   "pointer-fine:group-hover/routine:pointer-events-auto pointer-fine:group-hover/routine:opacity-100 pointer-fine:focus-within:pointer-events-auto pointer-fine:focus-within:opacity-100",
 );
 
@@ -184,11 +184,18 @@ export function ThreadAutomationsPanel(props: {
               aria-hidden
               className={cn(
                 "mx-1 size-2 shrink-0 self-start rounded-full mt-1.5",
-                task.enabled ? STATUS_DOT_CLASS[task.lastRunStatus] : "bg-muted-foreground/40",
+                task.enabled
+                  ? STATUS_DOT_CLASS[task.lastRunStatus]
+                  : "ring-2 ring-muted-foreground/60 ring-inset",
               )}
             />
             <Tooltip>
-              <TooltipTrigger render={<div className="min-w-0 flex-1" />}>
+              <TooltipTrigger
+                delay={700}
+                render={
+                  <div className="min-w-0 flex-1 pointer-fine:group-hover/routine:pe-24 pointer-fine:group-focus-within/routine:pe-24" />
+                }
+              >
                 <span
                   className={cn(
                     "block truncate font-medium text-sm",

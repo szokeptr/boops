@@ -39,6 +39,7 @@ import {
   useSidebarSectionDnd,
   useSidebarUnsortedDrop,
 } from "./sidebarDnd";
+import { BotAvatar } from "./BotAvatar";
 import { BOT_ATTENTION_DOT } from "./BotStatusLabel";
 import {
   createSidebarSection,
@@ -166,6 +167,8 @@ export function SidebarDnd(props: { readonly sections: Sections; readonly childr
   );
 }
 
+const COLLAPSED_FACES = 4;
+
 function sectionContextMenu(index: number, count: number): ContextMenuItem[] {
   return [
     { id: "rename", label: "Rename" },
@@ -249,7 +252,19 @@ export function SidebarSectionBlock(props: {
                       className={cn("size-1.5 rounded-full", attention.className)}
                     />
                   )}
-                  {items.length}
+                  {/* Who is in there, so a folded section is still somebody and not a number. */}
+                  <span className="flex -space-x-1.5">
+                    {items.slice(0, COLLAPSED_FACES).map(({ sidebarKey, row }) => (
+                      <BotAvatar
+                        key={sidebarKey}
+                        avatar={row.avatar}
+                        name={row.name}
+                        status="idle"
+                        size={24}
+                      />
+                    ))}
+                  </span>
+                  {items.length > COLLAPSED_FACES ? `+${items.length - COLLAPSED_FACES}` : null}
                 </span>
               ) : null
             }

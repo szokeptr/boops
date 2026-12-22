@@ -11,7 +11,8 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { composerFloatingLayerProps } from "./composerEventScope";
 
 interface ComposerPendingApprovalActionsProps {
-  presentation?: "composer" | "inline";
+  /** "card" is the bot asking in its own conversation, where the answer is the point. */
+  presentation?: "composer" | "inline" | "card";
   requestId: RuntimeRequestId;
   isResponding: boolean;
   canRespond: boolean;
@@ -42,6 +43,8 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
   const primaryOptions = options.filter(
     (option) => option.decision === "decline" || option.decision === "accept",
   );
+  // Read first to last like the sentence above them, so the answer it expects comes first.
+  if (presentation === "card") primaryOptions.reverse();
   const moreOptions = options.filter(
     (option) => option.decision !== "decline" && option.decision !== "accept",
   );
@@ -79,8 +82,16 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
             <Button
               key={option.decision}
               {...buttonProps}
-              size="xs"
-              variant={option.decision === "accept" ? "default" : "outline"}
+              size={presentation === "card" ? "default" : "xs"}
+              variant={
+                presentation === "card"
+                  ? option.decision === "accept"
+                    ? "contrast"
+                    : "ghost"
+                  : option.decision === "accept"
+                    ? "default"
+                    : "outline"
+              }
             >
               {content}
             </Button>
@@ -102,7 +113,11 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
               presentation === "inline" ? (
                 <InlineButton tone="muted" aria-label="More approval options" />
               ) : (
-                <Button size="icon-xs" variant="outline" aria-label="More approval options" />
+                <Button
+                  size={presentation === "card" ? "icon" : "icon-xs"}
+                  variant={presentation === "card" ? "ghost-muted" : "outline"}
+                  aria-label="More approval options"
+                />
               )
             }
           >
