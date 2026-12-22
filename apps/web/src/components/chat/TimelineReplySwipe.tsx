@@ -118,10 +118,12 @@ export function TimelineReplySwipe(props: {
         window.clearTimeout(releaseTimer);
         releaseTimer = window.setTimeout(end, WEB_RELEASE_MS);
       }
-      gesture ??=
-        event.ctrlKey || event.shiftKey || event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL
-          ? { kind: "ignored" }
-          : { kind: "pending", path: event.composedPath(), sumX: 0, sumY: 0 };
+      if (gesture === null) {
+        gesture =
+          event.ctrlKey || event.shiftKey || event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL
+            ? { kind: "ignored" }
+            : { kind: "pending", path: event.composedPath(), sumX: 0, sumY: 0 };
+      }
       if (gesture.kind === "ignored") return;
       if (gesture.kind === "pending") {
         gesture.sumX += event.deltaX;
