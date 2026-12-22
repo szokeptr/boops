@@ -1,7 +1,7 @@
 import { BOT_WIDGET_MAX_ARRAY_ITEMS } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { pruneData, resolveValue } from "./botWidgets.ts";
+import { pruneData, resolveValue, withoutNulls } from "./botWidgets.ts";
 
 describe("pruneData", () => {
   it("keeps only read paths, whole arrays under a read prefix, and caps long arrays", () => {
@@ -18,5 +18,12 @@ describe("pruneData", () => {
       points: data.points.slice(0, BOT_WIDGET_MAX_ARRAY_ITEMS),
     });
     expect(resolveValue("{tasks.0.text}", pruned)).toBe("a");
+  });
+});
+
+it("leaves no null for the phone to choke on, and keeps every index", () => {
+  expect(withoutNulls({ a: null, b: { c: null, d: 1 }, list: [null, { e: null }, "x"] })).toEqual({
+    b: { d: 1 },
+    list: ["", {}, "x"],
   });
 });
