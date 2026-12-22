@@ -139,23 +139,21 @@ function SourcesList(props: {
             ) : null}
           </li>
         ) : null}
+      </ul>
+      <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0 px-2.5 pb-1">
         {sources.map((connection) => {
           const needsFix = connection.status !== "connected";
           return (
             <Tooltip key={connection.id}>
               <TooltipTrigger
                 render={
-                  <li className={rowClass}>
+                  <li className="flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-full bg-foreground/5 ps-1 pe-2.5 font-medium text-foreground/85 text-xs">
                     <ConnectorIcon
                       name={connection.displayName}
                       iconUrl={catalog.find((entry) => entry.id === connection.catalogId)?.iconUrl}
-                      className="size-5 rounded-md text-2xs"
+                      className="size-5 rounded-full text-2xs"
                     />
-                    <span
-                      className={cn("min-w-0 flex-1 truncate", THREAD_DETAILS_PANEL_LABEL_CLASS)}
-                    >
-                      {connectionLabel(connection, catalog)}
-                    </span>
+                    <span className="min-w-0 truncate">{connectionLabel(connection, catalog)}</span>
                     {needsFix && attention.length > 1 && canSignIn && pending === null ? (
                       <Button
                         size="micro"

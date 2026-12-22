@@ -70,6 +70,11 @@ export function revealTimelineMessage(messageId: string): void {
     ?.scrollIntoView({ block: "nearest" });
 }
 
+/** Lets the composer move its reply through the messages only the timeline holds. */
+export interface ReplyStepper {
+  readonly step: (direction: "older" | "newer") => ResponseContextRecord | null | undefined;
+}
+
 /** The quotes a message opens with, and the text that answers them. */
 export function splitLeadingQuotes(text: string): {
   readonly quotes: ReadonlyArray<{ readonly citation: AssistantCitation; readonly source: string }>;

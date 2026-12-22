@@ -12,3 +12,11 @@ export function artifactThumbnailId(
       : artifact.versions.find((candidate) => candidate.version === version);
   return entry?.thumbnails?.[theme] ?? null;
 }
+
+/** Pinned pages first, then whatever changed last. */
+export function compareArtifacts(a: Artifact, b: Artifact): number {
+  return (
+    Number(Boolean(b.pinnedAt)) - Number(Boolean(a.pinnedAt)) ||
+    Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
+  );
+}

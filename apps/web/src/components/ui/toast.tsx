@@ -35,6 +35,8 @@ export type ThreadToastData = {
   onClose?: (() => void) | undefined;
   dismissAfterVisibleMs?: number;
   hideCopyButton?: boolean;
+  /** Replaces the usual icon, text and buttons; it renders `Toast.Title` and `Toast.Description`. */
+  content?: ReactNode;
   additionalActions?: ReadonlyArray<{
     id: string;
     props: ComponentPropsWithoutRef<"button">;
@@ -541,7 +543,7 @@ function ThreadToastVisibleAutoDismiss({
   return null;
 }
 
-function ToastProvider({ children, position = "top-right", ...props }: ToastProviderProps) {
+function ToastProvider({ children, position = "top-center", ...props }: ToastProviderProps) {
   return (
     <Toast.Provider toastManager={toastManager} {...props}>
       {children}
@@ -599,7 +601,7 @@ function Toasts({ position }: { position: ToastPosition }) {
           return (
             <Toast.Root
               className={cn(
-                "dropdown-glass absolute z-[calc(9999-var(--toast-index))] w-full overflow-visible select-none rounded-lg text-popover-foreground shadow-xl shadow-black/25 [transition:transform_.5s_cubic-bezier(.22,1,.36,1),opacity_.5s,height_.15s]",
+                "dropdown-glass absolute z-[calc(9999-var(--toast-index))] w-full overflow-visible select-none rounded-xl text-popover-foreground shadow-xl shadow-black/25 data-[toast-shape=custom]:rounded-2xl [transition:transform_.5s_cubic-bezier(.22,1,.36,1),opacity_.5s,height_.15s]",
                 "data-[position*=right]:right-0 data-[position*=right]:left-auto",
                 "data-[position*=left]:right-auto data-[position*=left]:left-0",
                 "data-[position*=center]:right-0 data-[position*=center]:left-0",
@@ -638,6 +640,7 @@ function Toasts({ position }: { position: ToastPosition }) {
                 "data-expanded:data-ending-style:data-[swipe-direction=down]:transform-[translateY(calc(var(--toast-swipe-movement-y)+100%+var(--toast-inset)))]",
               )}
               data-position={position}
+              data-toast-shape={toast.data?.content ? "custom" : undefined}
               key={toast.id}
               style={
                 {
@@ -675,21 +678,30 @@ function Toasts({ position }: { position: ToastPosition }) {
                 className={cn(
                   // overflow-x:clip preserves visible vertical overflow; hidden would force overflow-y:auto
                   // and clip detail panels.
-                  "pointer-events-auto min-h-0 overflow-y-visible pl-3.5 text-sm transition-opacity duration-250 [overflow-x:clip] data-expanded:opacity-100",
-                  stackedActionLayout
-                    ? "flex flex-col gap-2 py-2.5 pr-3.5"
-                    : cn("py-3", "flex items-center justify-between gap-1.5", inlineContentEndPad),
+                  "pointer-events-auto min-h-0 overflow-y-visible text-sm transition-opacity duration-250 [overflow-x:clip] data-expanded:opacity-100",
+                  !toast.data?.content && "pl-3.5",
+                  toast.data?.content
+                    ? null
+                    : stackedActionLayout
+                      ? "flex flex-col gap-2 py-2.5 pr-3.5"
+                      : cn(
+                          "py-3",
+                          "flex items-center justify-between gap-1.5",
+                          inlineContentEndPad,
+                        ),
                   hideCollapsedContent &&
                     "not-data-expanded:pointer-events-none not-data-expanded:opacity-0",
                 )}
               >
-                <ToastBodyContent
-                  {...bodyDescriptor}
-                  actionProps={toast.actionProps}
-                  toastData={toast.data}
-                  toastDescription={toast.description}
-                  toastType={toast.type}
-                />
+                {toast.data?.content ?? (
+                  <ToastBodyContent
+                    {...bodyDescriptor}
+                    actionProps={toast.actionProps}
+                    toastData={toast.data}
+                    toastDescription={toast.description}
+                    toastType={toast.type}
+                  />
+                )}
               </Toast.Content>
             </Toast.Root>
           );

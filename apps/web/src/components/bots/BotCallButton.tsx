@@ -9,13 +9,7 @@ import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
 /** Starts a voice call with the bot in this conversation, or shows the one already going. */
-export function BotCallButton({
-  bot,
-  threadId,
-}: {
-  readonly bot: EnvironmentProject;
-  readonly threadId: ThreadId;
-}) {
+export function useBotCallAction(bot: EnvironmentProject, threadId: ThreadId) {
   const canCall = useAtomValue(projectEnvironment.startBotCall.permissionAtom(bot.environmentId));
   const call = useActiveBotCall();
   const inThisCall =
@@ -24,7 +18,28 @@ export function BotCallButton({
     call.target.projectId === bot.id &&
     (call.state.phase === "connecting" || call.state.phase === "live");
   if (!canCall) return null;
-  const label = inThisCall ? `Show call with ${bot.title}` : `Call ${bot.title}`;
+  return {
+    inThisCall,
+    label: inThisCall ? `Show call with ${bot.title}` : `Call ${bot.title}`,
+    run: () =>
+      inThisCall
+        ? setBotCallMinimized(false)
+        : startBotCall({
+            environmentId: bot.environmentId,
+            projectId: bot.id,
+            threadId,
+            name: bot.title,
+            avatar: bot.avatar ?? null,
+          }),
+  };
+}
+
+export function BotCallButton(props: {
+  readonly bot: EnvironmentProject;
+  readonly threadId: ThreadId;
+}) {
+  const action = useBotCallAction(props.bot, props.threadId);
+  if (action === null) return null;
   return (
     <Tooltip>
       <TooltipTrigger
@@ -32,25 +47,15 @@ export function BotCallButton({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={label}
+            aria-label={action.label}
             className="shrink-0"
-            onClick={() =>
-              inThisCall
-                ? setBotCallMinimized(false)
-                : startBotCall({
-                    environmentId: bot.environmentId,
-                    projectId: bot.id,
-                    threadId,
-                    name: bot.title,
-                    avatar: bot.avatar ?? null,
-                  })
-            }
+            onClick={action.run}
           />
         }
       >
         <PhoneIcon />
       </TooltipTrigger>
-      <TooltipPopup side="bottom">{label}</TooltipPopup>
+      <TooltipPopup side="bottom">{action.label}</TooltipPopup>
     </Tooltip>
   );
 }

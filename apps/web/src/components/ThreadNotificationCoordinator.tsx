@@ -11,18 +11,13 @@ import type {
   EnvironmentId,
   OrchestrationProjectShell,
   OrchestrationV2ThreadShell,
+  ProjectAvatar,
   ProjectId,
   ThreadId,
 } from "@t3tools/contracts";
 import type { ClientSettings } from "@t3tools/contracts/settings";
 import * as Option from "effect/Option";
 import type { AtomRegistry } from "effect/reactivity";
-import {
-  CircleAlertIcon,
-  CircleCheckIcon,
-  MessageCircleQuestionIcon,
-  ShieldQuestionIcon,
-} from "lucide-react";
 
 import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings";
 import { isWindowsPlatform } from "../lib/utils";
@@ -47,11 +42,13 @@ import {
   type ThreadNotificationKind,
   type ThreadNotificationObservation,
 } from "./ThreadNotificationCoordinator.logic";
+import { BotMessageToast } from "./bots/BotMessageToast";
 import { toastManager } from "./ui/toast";
 
 interface NotificationState extends ThreadNotificationObservation {
   readonly raw: OrchestrationV2ThreadShell;
   readonly botName: string;
+  readonly botAvatar: ProjectAvatar | null;
   readonly subagentRequest: PendingSubagentRequest | null;
   readonly thread: EnvironmentThreadShell;
   readonly status: ThreadStatus;
@@ -184,32 +181,24 @@ export function startThreadNotifications(
       const toastId: ToastId = toastManager.add({
         onRemove: (): void => forgetToast(toastKey, toastId),
         type: kind === "completion" ? "success" : status === "failed" ? "error" : "warning",
-        title,
-        description: body,
+        // The face says who; a message then speaks for itself, and anything else says what is wrong.
+        title: state.botName,
+        description: kind === "completion" ? body : title,
         data: {
-          hideCopyButton: true,
-          leadingIcon:
-            kind === "completion" ? (
-              <CircleCheckIcon aria-hidden className="size-4 text-success-foreground" />
-            ) : status === "approval" ? (
-              <ShieldQuestionIcon aria-hidden className="size-4 text-warning-foreground" />
-            ) : status === "limited" ? (
-              <CircleAlertIcon aria-hidden className="size-4 text-warning-foreground" />
-            ) : status === "failed" ? (
-              <CircleAlertIcon aria-hidden className="size-4 text-destructive-foreground" />
-            ) : (
-              <MessageCircleQuestionIcon aria-hidden className="size-4 text-info-foreground" />
-            ),
-        },
-        actionProps: {
-          children: "Open conversation",
-          onClick: () => {
-            toastManager.close(toastId);
-            void router.navigate({
-              to: "/$environmentId/$threadId",
-              params: { environmentId, threadId: thread.id },
-            });
-          },
+          content: (
+            <BotMessageToast
+              name={state.botName}
+              avatar={state.botAvatar}
+              needsYou={kind !== "completion"}
+              onOpen={() => {
+                toastManager.close(toastId);
+                void router.navigate({
+                  to: "/$environmentId/$threadId",
+                  params: { environmentId, threadId: thread.id },
+                });
+              }}
+            />
+          ),
         },
       });
       openToasts.set(toastKey, [...(openToasts.get(toastKey) ?? []), toastId]);
@@ -283,6 +272,7 @@ export function startThreadNotifications(
         !entry.reconnecting &&
         prior?.raw === rawThread &&
         prior.botName === project.title &&
+        prior.botAvatar === (project.avatar ?? null) &&
         prior.subagentRequest === subagentRequest
       ) {
         next.set(rawThread.id, prior);
@@ -308,6 +298,7 @@ export function startThreadNotifications(
       const state = {
         raw: rawThread,
         botName: project.title,
+        botAvatar: project.avatar ?? null,
         subagentRequest,
         thread,
         status,

@@ -296,7 +296,6 @@ import {
 import { ComposerControlsBar } from "./ComposerControlsBar";
 import { composerCommandKeyHandler } from "./composerCommandKey";
 import { ComposerReplyPreview } from "./ComposerReplyPreview";
-import { messageReplyRecord, revealTimelineMessage, stepMessageReply } from "./messageReply";
 
 function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
   const armed = Date.now() <= deadline.current;
@@ -389,6 +388,8 @@ export interface ChatComposerProps {
   activeThread: Thread | undefined;
   activeThreadShell: ThreadShell | null;
   promptHistoryEntries: ReadonlyArray<TimelineEntry>;
+  /** The message a step in the conversation answers next; null for none, undefined to stay. */
+  onStepReply: (direction: "older" | "newer") => ResponseContextRecord | null | undefined;
   forceExpandedOnMobile: boolean;
   projectSelectionRequired: boolean;
 
@@ -548,6 +549,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     activeThreadId,
     activeThread,
     promptHistoryEntries,
+    onStepReply,
     forceExpandedOnMobile,
     projectSelectionRequired,
     phase,
@@ -2289,21 +2291,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   };
   const stepReply = (direction: "older" | "newer") => {
     if (botName === undefined || projectSelectionRequired) return false;
-    const next = stepMessageReply(
-      promptHistoryEntries.flatMap((entry) =>
-        entry.kind === "message"
-          ? [{ message: entry.message, itemId: entry.projectedItem?.sourceItemId }]
-          : [],
-      ),
-      replyTo?.citation.messageId ?? null,
-      direction,
-    );
+    const next = onStepReply(direction);
     if (next === undefined) return replyTo !== null || direction === "older";
     if (next === null) return cancelReply();
-    const record = messageReplyRecord(next, routeThreadRef);
-    if (record === null) return false;
-    setComposerDraftReplyTo(composerDraftTarget, record);
-    revealTimelineMessage(record.citation.messageId);
+    setComposerDraftReplyTo(composerDraftTarget, next);
     return true;
   };
   const revealReply = () => {

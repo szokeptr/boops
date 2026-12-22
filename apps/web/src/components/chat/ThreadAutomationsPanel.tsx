@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { useNavigate } from "@tanstack/react-router";
-import { CalendarClockIcon, PencilIcon, PlayIcon, Settings2Icon } from "lucide-react";
+import { ChevronDownIcon, PencilIcon, PlayIcon, Settings2Icon } from "lucide-react";
 import { useState } from "react";
 import {
   AuthOrchestrationOperateScope,
@@ -27,10 +27,7 @@ import { readEnvironmentScope } from "../../state/session";
 import { Switch } from "../ui/switch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import {
-  THREAD_DETAILS_PANEL_ICON_CLASS,
-  THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS,
-} from "./threadDetailsPanelStyles";
+import { THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS } from "./threadDetailsPanelStyles";
 
 const STATUS_DOT_CLASS: Record<ScheduledTask["lastRunStatus"], string> = {
   never: "bg-muted-foreground/40",
@@ -38,6 +35,15 @@ const STATUS_DOT_CLASS: Record<ScheduledTask["lastRunStatus"], string> = {
   succeeded: "bg-emerald-500",
   failed: "bg-destructive",
 };
+
+const FOLDED_ROUTINES = 3;
+
+// Laid over the row's end, so at rest a routine is only what it is called and when it runs.
+const ROUTINE_ACTIONS_CLASS_NAME = cn(
+  "flex shrink-0 items-center gap-1 pointer-coarse:opacity-100",
+  "pointer-fine:pointer-events-none pointer-fine:absolute pointer-fine:inset-y-1 pointer-fine:end-1.5 pointer-fine:rounded-lg pointer-fine:bg-popover pointer-fine:ps-1.5 pointer-fine:pe-1 pointer-fine:opacity-0 pointer-fine:transition-opacity",
+  "pointer-fine:group-hover/routine:pointer-events-auto pointer-fine:group-hover/routine:opacity-100 pointer-fine:focus-within:pointer-events-auto pointer-fine:focus-within:opacity-100",
+);
 
 function taskScheduleLine(task: ScheduledTask) {
   return (
@@ -79,6 +85,7 @@ export function ThreadAutomationsPanel(props: {
   });
   const navigate = useNavigate();
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
 
   const boundTasks = botRoutines(tasksQuery.data?.tasks ?? [], {
     projectId: props.projectId,
@@ -86,6 +93,9 @@ export function ThreadAutomationsPanel(props: {
   });
 
   if (tasksQuery.error === null && boundTasks.length === 0) return null;
+  // One more row than the fold costs no more room than the button that would hide it.
+  const foldedCount =
+    boundTasks.length <= FOLDED_ROUTINES + 1 ? boundTasks.length : FOLDED_ROUTINES;
 
   const reportFailure = (title: string, error: unknown) => {
     toastManager.add(
@@ -160,60 +170,41 @@ export function ThreadAutomationsPanel(props: {
         </Tooltip>
       }
     >
-      <ul className="m-0 max-h-[13.5rem] list-none overflow-y-auto p-0">
-        {boundTasks.map((task) => (
+      <ul className="m-0 list-none p-0">
+        {(showAll ? boundTasks : boundTasks.slice(0, foldedCount)).map((task) => (
           <li
             key={task.id}
             className={cn(
-              "group flex items-center rounded-lg py-1.5",
+              "group/routine relative flex items-center rounded-lg py-1.5 transition-colors hover:bg-foreground/5",
               THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS,
+              !task.enabled && "text-muted-foreground",
             )}
           >
-            <span className="relative inline-flex size-4 shrink-0 items-center justify-center">
-              <CalendarClockIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} />
-              <span
-                className={cn(
-                  "absolute -right-1 -top-1 size-1.5 rounded-full",
-                  STATUS_DOT_CLASS[task.lastRunStatus],
-                )}
-                aria-hidden
-              />
-            </span>
+            <span
+              aria-hidden
+              className={cn(
+                "mx-1 size-2 shrink-0 self-start rounded-full mt-1.5",
+                task.enabled ? STATUS_DOT_CLASS[task.lastRunStatus] : "bg-muted-foreground/40",
+              )}
+            />
             <Tooltip>
               <TooltipTrigger render={<div className="min-w-0 flex-1" />}>
-                <span className="block truncate text-sm font-medium text-foreground/80">
+                <span
+                  className={cn(
+                    "block truncate font-medium text-sm",
+                    task.enabled ? "text-foreground" : "text-muted-foreground",
+                  )}
+                >
                   {task.title}
                 </span>
-                <p className="truncate text-2xs text-muted-foreground">{taskScheduleLine(task)}</p>
+                <p className="truncate text-muted-foreground text-xs">{taskScheduleLine(task)}</p>
               </TooltipTrigger>
               <TooltipPopup side="left">
                 <p className="font-medium">{task.title}</p>
                 <p className="text-muted-foreground">{taskScheduleLine(task)}</p>
               </TooltipPopup>
             </Tooltip>
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <ThreadDetailsControl
-                    size="icon-xs"
-                    variant="ghost"
-                    part="icon"
-                    aria-label={`Edit ${task.title}`}
-                    onClick={() =>
-                      void navigate({
-                        to: "/settings/scheduled-tasks",
-                        search: { environmentId: props.environmentId, taskId: task.id },
-                      })
-                    }
-                  >
-                    <PencilIcon className="size-3.5" />
-                  </ThreadDetailsControl>
-                }
-              />
-              <TooltipPopup>Edit routine</TooltipPopup>
-            </Tooltip>
-            {/* Webhook tasks need a request from their URL. */}
-            {task.schedule.type === "webhook" ? null : (
+            <div className={ROUTINE_ACTIONS_CLASS_NAME}>
               <Tooltip>
                 <TooltipTrigger
                   render={
@@ -221,28 +212,68 @@ export function ThreadAutomationsPanel(props: {
                       size="icon-xs"
                       variant="ghost"
                       part="icon"
-                      aria-label={`Run ${task.title} now`}
-                      disabled={
-                        !canOperate || busyTaskId !== null || task.lastRunStatus === "running"
+                      aria-label={`Edit ${task.title}`}
+                      onClick={() =>
+                        void navigate({
+                          to: "/settings/scheduled-tasks",
+                          search: { environmentId: props.environmentId, taskId: task.id },
+                        })
                       }
-                      onClick={() => void runNow(task)}
                     >
-                      <PlayIcon className="size-3.5" />
+                      <PencilIcon className="size-3.5" />
                     </ThreadDetailsControl>
                   }
                 />
-                <TooltipPopup>Run now</TooltipPopup>
+                <TooltipPopup>Edit routine</TooltipPopup>
               </Tooltip>
-            )}
-            <Switch
-              checked={task.enabled}
-              disabled={!canOperate || busyTaskId !== null}
-              aria-label={task.enabled ? `Pause ${task.title}` : `Resume ${task.title}`}
-              onCheckedChange={(enabled) => void toggleEnabled(task, enabled)}
-            />
+              {/* Webhook tasks need a request from their URL. */}
+              {task.schedule.type === "webhook" ? null : (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <ThreadDetailsControl
+                        size="icon-xs"
+                        variant="ghost"
+                        part="icon"
+                        aria-label={`Run ${task.title} now`}
+                        disabled={
+                          !canOperate || busyTaskId !== null || task.lastRunStatus === "running"
+                        }
+                        onClick={() => void runNow(task)}
+                      >
+                        <PlayIcon className="size-3.5" />
+                      </ThreadDetailsControl>
+                    }
+                  />
+                  <TooltipPopup>Run now</TooltipPopup>
+                </Tooltip>
+              )}
+              <Switch
+                checked={task.enabled}
+                disabled={!canOperate || busyTaskId !== null}
+                aria-label={task.enabled ? `Pause ${task.title}` : `Resume ${task.title}`}
+                onCheckedChange={(enabled) => void toggleEnabled(task, enabled)}
+              />
+            </div>
           </li>
         ))}
       </ul>
+      {boundTasks.length > foldedCount ? (
+        <ThreadDetailsControl
+          size="xs"
+          variant="ghost"
+          part="row"
+          tone="muted"
+          aria-expanded={showAll}
+          onClick={() => setShowAll(!showAll)}
+        >
+          <ChevronDownIcon
+            aria-hidden
+            className={cn("size-4 transition-transform", showAll && "rotate-180")}
+          />
+          {showAll ? "Show fewer" : `Show ${boundTasks.length - foldedCount} more`}
+        </ThreadDetailsControl>
+      ) : null}
       {/* Kept last: the details card treats a section whose last child is empty as empty. */}
       {tasksQuery.error !== null ? (
         <p className="px-2.5 py-1.5 text-2xs text-destructive">

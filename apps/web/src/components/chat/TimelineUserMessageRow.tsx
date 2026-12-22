@@ -1114,235 +1114,246 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
         </div>
       ) : null}
       <div
-        ref={setReactionAnchor}
-        {...(ctx.directMessage && !folded && !editing ? bubbleMenu : {})}
-        data-message-bubble=""
-        data-replyable={onReply ? "" : undefined}
         className={cn(
-          "relative min-w-0 max-w-[80%] rounded-2xl text-message-foreground",
-          ctx.replyTargetId === row.message.id && MESSAGE_REPLY_TARGET_CLASS_NAME,
-          reaction.groups.length > 0 && MESSAGE_REACTION_BUBBLE_CLEARANCE,
-          (mediaAboveText || row.groupedWithPrevious) && "rounded-tr-md",
-          row.groupedWithNext && "rounded-br-md",
-          BUBBLE_CHIP_CLASS_NAME,
-          userMessage.attribution === "guest"
-            ? guestBubbleClassName(false)
-            : !mediaOnly && !fileCardsOnly && !audioOnly && "bg-message",
-          !folded && !mediaOnly && !fileCardsOnly && !audioOnly && "p-3",
-          folded && expanded && "w-full",
-          editing && "w-full",
+          "relative min-w-0 max-w-[80%]",
+          ((folded && expanded) || editing) && "w-full",
         )}
-        style={
-          ctx.ownBubbleColors &&
-          userMessage.attribution === null &&
-          !mediaOnly &&
-          !fileCardsOnly &&
-          !audioOnly
-            ? ({
-                backgroundColor: ctx.ownBubbleColors.background,
-                color: ctx.ownBubbleColors.foreground,
-                // Markdown inside sets text-foreground; the bot's ink must win on its colour.
-                "--contrast-foreground": ctx.ownBubbleColors.foreground,
-                "--contrast-message-foreground": ctx.ownBubbleColors.foreground,
-                "--contrast-muted-foreground": ctx.ownBubbleColors.foreground,
-              } as CSSProperties)
-            : undefined
-        }
-        data-user-message-bubble=""
       >
-        <MessageReactionBadges controller={reaction} corner="start" />
-        {/* Outside the fold so a collapsed message still has a heading to navigate to. */}
-        {mediaAboveText ? null : (
-          <MessageAuthorHeading>
-            {folded
-              ? senderLabel
-              : senderBotName !== undefined
-                ? senderBotName
-                : userMessage.guestName === undefined
-                  ? "You"
-                  : `${userMessage.guestName} (guest)`}
-          </MessageAuthorHeading>
-        )}
-        {folded ? (
-          <FoldedMessageHeader
-            icon={MessagesSquareIcon}
-            label={senderLabel}
-            summary={foldSummary}
-            expanded={expanded}
-            onToggle={() => setExpanded((value) => !value)}
-          />
-        ) : null}
-        {/* Find reads the DOM, so a folded message stays mounted but hidden while find is open. */}
-        {!folded || expanded || ctx.findActive ? (
-          <div
-            ref={folded ? revealFoldRef : undefined}
-            hidden={folded && !expanded}
-            dir={markdownProseDirection(resolvedContext.text)}
-            className={cn(
-              folded && "px-3 pb-3",
-              folded && !ctx.findActive && "max-h-96 overflow-auto",
-            )}
-          >
-            {quotes.length > 0 ? (
-              <div className="mb-1.5 flex flex-col gap-1.5" onCopyCapture={onBodyCopyCapture}>
-                {quotes.map(({ citation, source }) => (
-                  <MessageQuote key={source} citation={citation} copyMarkdown={source} />
-                ))}
-              </div>
-            ) : null}
-            {!mediaAboveText && mediaBlock}
-            {userAudio.length > 0 ? (
-              <div className={cn("flex max-w-full flex-col gap-1", !audioOnly && "mb-2")}>
-                {userAudio.map((file) => (
-                  <InlineAudioPreview
-                    key={file.id}
-                    name={file.name}
-                    variant={audioOnly ? "bubble" : "chip"}
-                    environmentId={ctx.activeThreadEnvironmentId}
-                    resource={{
-                      _tag: "attachment",
-                      attachmentId: file.id,
-                      fileName: file.name,
-                      mimeType: file.mimeType,
-                      disposition: "inline",
-                    }}
-                    onOpen={() => ctx.onFileOpen(file)}
-                  />
-                ))}
-              </div>
-            ) : null}
-            {fileCardsOnly ? (
-              <div className="flex flex-col items-end gap-1" onCopyCapture={onBodyCopyCapture}>
-                {otherUserFiles.map((file) => (
-                  <UserFileCard
-                    key={file.id}
-                    file={file}
-                    copyMarkdown={
-                      attachmentReferences.find((reference) => reference.attachmentId === file.id)
-                        ?.source
+        <div
+          ref={setReactionAnchor}
+          {...(ctx.directMessage && !folded && !editing ? bubbleMenu : {})}
+          data-message-bubble=""
+          data-replyable={onReply ? "" : undefined}
+          className={cn(
+            "relative min-w-0 rounded-2xl text-message-foreground",
+            ctx.replyTargetId === row.message.id && MESSAGE_REPLY_TARGET_CLASS_NAME,
+            reaction.groups.length > 0 && MESSAGE_REACTION_BUBBLE_CLEARANCE,
+            (mediaAboveText || row.groupedWithPrevious) && "rounded-tr-md",
+            row.groupedWithNext && "rounded-br-md",
+            BUBBLE_CHIP_CLASS_NAME,
+            userMessage.attribution === "guest"
+              ? guestBubbleClassName(false)
+              : !mediaOnly && !fileCardsOnly && !audioOnly && "bg-message",
+            !folded && !mediaOnly && !fileCardsOnly && !audioOnly && "p-3",
+          )}
+          style={
+            ctx.ownBubbleColors &&
+            userMessage.attribution === null &&
+            !mediaOnly &&
+            !fileCardsOnly &&
+            !audioOnly
+              ? ({
+                  backgroundColor: ctx.ownBubbleColors.background,
+                  color: ctx.ownBubbleColors.foreground,
+                  // Markdown inside sets text-foreground; the bot's ink must win on its colour.
+                  "--contrast-foreground": ctx.ownBubbleColors.foreground,
+                  "--contrast-message-foreground": ctx.ownBubbleColors.foreground,
+                  "--contrast-muted-foreground": ctx.ownBubbleColors.foreground,
+                } as CSSProperties)
+              : undefined
+          }
+          data-user-message-bubble=""
+        >
+          <MessageReactionBadges controller={reaction} corner="start" />
+          {/* Outside the fold so a collapsed message still has a heading to navigate to. */}
+          {mediaAboveText ? null : (
+            <MessageAuthorHeading>
+              {folded
+                ? senderLabel
+                : senderBotName !== undefined
+                  ? senderBotName
+                  : userMessage.guestName === undefined
+                    ? "You"
+                    : `${userMessage.guestName} (guest)`}
+            </MessageAuthorHeading>
+          )}
+          {folded ? (
+            <FoldedMessageHeader
+              icon={MessagesSquareIcon}
+              label={senderLabel}
+              summary={foldSummary}
+              expanded={expanded}
+              onToggle={() => setExpanded((value) => !value)}
+            />
+          ) : null}
+          {/* Find reads the DOM, so a folded message stays mounted but hidden while find is open. */}
+          {!folded || expanded || ctx.findActive ? (
+            <div
+              ref={folded ? revealFoldRef : undefined}
+              hidden={folded && !expanded}
+              dir={markdownProseDirection(resolvedContext.text)}
+              className={cn(
+                folded && "px-3 pb-3",
+                folded && !ctx.findActive && "max-h-96 overflow-auto",
+              )}
+            >
+              {quotes.length > 0 ? (
+                <div className="mb-1.5 flex flex-col gap-1.5" onCopyCapture={onBodyCopyCapture}>
+                  {quotes.map(({ citation, source }) => (
+                    <MessageQuote key={source} citation={citation} copyMarkdown={source} />
+                  ))}
+                </div>
+              ) : null}
+              {!mediaAboveText && mediaBlock}
+              {userAudio.length > 0 ? (
+                <div className={cn("flex max-w-full flex-col gap-1", !audioOnly && "mb-2")}>
+                  {userAudio.map((file) => (
+                    <InlineAudioPreview
+                      key={file.id}
+                      name={file.name}
+                      variant={audioOnly ? "bubble" : "chip"}
+                      environmentId={ctx.activeThreadEnvironmentId}
+                      resource={{
+                        _tag: "attachment",
+                        attachmentId: file.id,
+                        fileName: file.name,
+                        mimeType: file.mimeType,
+                        disposition: "inline",
+                      }}
+                      onOpen={() => ctx.onFileOpen(file)}
+                    />
+                  ))}
+                </div>
+              ) : null}
+              {fileCardsOnly ? (
+                <div className="flex flex-col items-end gap-1" onCopyCapture={onBodyCopyCapture}>
+                  {otherUserFiles.map((file) => (
+                    <UserFileCard
+                      key={file.id}
+                      file={file}
+                      copyMarkdown={
+                        attachmentReferences.find((reference) => reference.attachmentId === file.id)
+                          ?.source
+                      }
+                    />
+                  ))}
+                </div>
+              ) : null}
+              {!fileCardsOnly && (unchippedFiles.length > 0 || unknownAttachments.length > 0) ? (
+                <div className="mb-2 flex flex-col gap-1">
+                  {unchippedFiles.map((file) => {
+                    const pastedText = file.source?._tag === "pasted-text";
+                    const label = userMessageFileLabel(file);
+                    const fileIdentity = (
+                      <>
+                        <PierreEntryIcon
+                          pathValue={file.name}
+                          kind="file"
+                          theme={ctx.resolvedTheme}
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate">{label}</span>
+                          {file.downloadable === false || pastedText ? (
+                            <span className="block text-xs text-muted-foreground tabular-nums">
+                              {file.downloadable === false
+                                ? "Sending…"
+                                : formatBytes(file.sizeBytes)}
+                            </span>
+                          ) : null}
+                        </span>
+                      </>
+                    );
+                    if (file.downloadable !== false) {
+                      return (
+                        <div key={file.id} className="flex min-w-0 items-center gap-1">
+                          <button
+                            type="button"
+                            aria-label={`Preview ${label}`}
+                            onClick={() => ctx.onFileOpen(file)}
+                            className="focus-visible:ring-ring/70 flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md py-1 text-left text-sm hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:outline-none"
+                          >
+                            {fileIdentity}
+                            <EyeIcon className="size-4 shrink-0" />
+                          </button>
+                          <Tooltip>
+                            <TooltipTrigger
+                              render={
+                                <Button
+                                  size="icon-xs"
+                                  variant="ghost-muted"
+                                  aria-label={`Download ${label}`}
+                                  onClick={() => ctx.onFileDownload(file)}
+                                />
+                              }
+                            >
+                              <DownloadIcon />
+                            </TooltipTrigger>
+                            <TooltipPopup side="top">Download {label}</TooltipPopup>
+                          </Tooltip>
+                        </div>
+                      );
                     }
-                  />
-                ))}
-              </div>
-            ) : null}
-            {!fileCardsOnly && (unchippedFiles.length > 0 || unknownAttachments.length > 0) ? (
-              <div className="mb-2 flex flex-col gap-1">
-                {unchippedFiles.map((file) => {
-                  const pastedText = file.source?._tag === "pasted-text";
-                  const label = userMessageFileLabel(file);
-                  const fileIdentity = (
-                    <>
+
+                    return (
+                      <div key={file.id} className="flex min-w-0 items-center gap-2 py-1 text-sm">
+                        {fileIdentity}
+                      </div>
+                    );
+                  })}
+                  {unknownAttachments.map((attachment) => (
+                    <div
+                      key={attachment.id}
+                      className="flex min-w-0 items-center gap-2 py-1 text-sm"
+                    >
                       <PierreEntryIcon
-                        pathValue={file.name}
+                        pathValue={attachment.name}
                         kind="file"
                         theme={ctx.resolvedTheme}
                       />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate">{label}</span>
-                        {file.downloadable === false || pastedText ? (
-                          <span className="block text-xs text-muted-foreground tabular-nums">
-                            {file.downloadable === false ? "Sending…" : formatBytes(file.sizeBytes)}
-                          </span>
-                        ) : null}
-                      </span>
-                    </>
-                  );
-                  if (file.downloadable !== false) {
-                    return (
-                      <div key={file.id} className="flex min-w-0 items-center gap-1">
-                        <button
-                          type="button"
-                          aria-label={`Preview ${label}`}
-                          onClick={() => ctx.onFileOpen(file)}
-                          className="focus-visible:ring-ring/70 flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md py-1 text-left text-sm hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:outline-none"
-                        >
-                          {fileIdentity}
-                          <EyeIcon className="size-4 shrink-0" />
-                        </button>
-                        <Tooltip>
-                          <TooltipTrigger
-                            render={
-                              <Button
-                                size="icon-xs"
-                                variant="ghost-muted"
-                                aria-label={`Download ${label}`}
-                                onClick={() => ctx.onFileDownload(file)}
-                              />
-                            }
-                          >
-                            <DownloadIcon />
-                          </TooltipTrigger>
-                          <TooltipPopup side="top">Download {label}</TooltipPopup>
-                        </Tooltip>
-                      </div>
-                    );
-                  }
-
-                  return (
-                    <div key={file.id} className="flex min-w-0 items-center gap-2 py-1 text-sm">
-                      {fileIdentity}
+                      <span className="min-w-0 flex-1 truncate">{attachment.name}</span>
                     </div>
-                  );
-                })}
-                {unknownAttachments.map((attachment) => (
-                  <div key={attachment.id} className="flex min-w-0 items-center gap-2 py-1 text-sm">
-                    <PierreEntryIcon
-                      pathValue={attachment.name}
-                      kind="file"
-                      theme={ctx.resolvedTheme}
+                  ))}
+                </div>
+              ) : null}
+              {editing && onEditMessage !== undefined ? (
+                <UserMessageEditor
+                  initialText={resolvedContext.text}
+                  onCancel={() => setEditing(false)}
+                  onSend={(text) =>
+                    onEditMessage(
+                      row.message.id,
+                      [...quotes.map((quote) => quote.source), text].join("\n"),
+                    )
+                  }
+                />
+              ) : fileCardsOnly || audioOnly ? null : (
+                <div onCopyCapture={onBodyCopyCapture}>
+                  <AssistantCitationSource
+                    own
+                    messageId={row.message.id}
+                    itemKey={row.id}
+                    request={ctx.citationRequest}
+                    listRef={ctx.listRef}
+                  >
+                    <CollapsibleUserMessageBody
+                      text={resolvedContext.text}
+                      renderContextReference={renderContextReference}
+                      skills={ctx.skills}
+                      markdownCwd={ctx.markdownCwd}
+                      collapsible={!folded}
                     />
-                    <span className="min-w-0 flex-1 truncate">{attachment.name}</span>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-            {editing && onEditMessage !== undefined ? (
-              <UserMessageEditor
-                initialText={resolvedContext.text}
-                onCancel={() => setEditing(false)}
-                onSend={(text) =>
-                  onEditMessage(
-                    row.message.id,
-                    [...quotes.map((quote) => quote.source), text].join("\n"),
-                  )
-                }
-              />
-            ) : fileCardsOnly || audioOnly ? null : (
-              <div onCopyCapture={onBodyCopyCapture}>
-                <AssistantCitationSource
-                  own
-                  messageId={row.message.id}
-                  itemKey={row.id}
-                  request={ctx.citationRequest}
-                  listRef={ctx.listRef}
-                >
-                  <CollapsibleUserMessageBody
-                    text={resolvedContext.text}
-                    renderContextReference={renderContextReference}
-                    skills={ctx.skills}
-                    markdownCwd={ctx.markdownCwd}
-                    collapsible={!folded}
-                  />
-                </AssistantCitationSource>
-              </div>
-            )}
-          </div>
-        ) : null}
+                  </AssistantCitationSource>
+                </div>
+              )}
+            </div>
+          ) : null}
+          {floatActions && !editing ? (
+            <div
+              className={cn(
+                "absolute end-full top-1/2 me-2 hidden w-max max-w-[calc(20cqw-0.5rem)] -translate-y-1/2 @min-[37rem]:flex",
+                ACTIONS_REVEAL_CLASS_NAME,
+              )}
+            >
+              {messageActions}
+            </div>
+          ) : null}
+        </div>
+        {/* Beside the bubble, not in it, so its icons keep the page's ink and not the bot's. */}
         {overlayActions && !editing ? (
           <div
             className={cn(
               MESSAGE_BUBBLE_ACTIONS_CLASS_NAME,
               "group-hover:opacity-100 pointer-fine:end-3 pointer-fine:group-hover:pointer-events-auto",
-            )}
-          >
-            {messageActions}
-          </div>
-        ) : null}
-        {floatActions && !editing ? (
-          <div
-            className={cn(
-              "absolute end-full top-1/2 me-2 hidden w-max max-w-[calc(20cqw-0.5rem)] -translate-y-1/2 @min-[37rem]:flex",
-              ACTIONS_REVEAL_CLASS_NAME,
             )}
           >
             {messageActions}
