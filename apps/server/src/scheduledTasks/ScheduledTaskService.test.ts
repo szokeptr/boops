@@ -31,6 +31,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import { OrchestratorDispatchError } from "../orchestration-v2/Orchestrator.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
+import * as Progress from "../progress/Progress.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ScheduledTaskService from "./ScheduledTaskService.ts";
@@ -913,7 +914,8 @@ it.effect(
         assert.lengthOf((yield* service.list()).tasks, 1);
         assert.lengthOf(yield* Ref.get(created), 1);
 
-        // A run lands in the heartbeat thread, asks for card upkeep, and its session ends with it.
+        // A run lands in the heartbeat thread, hears what is in flight, asks for card upkeep, and
+        // its session ends with it.
         yield* service.runNow({ id: task.id });
         assert.deepEqual(
           (yield* Ref.get(sent)).map((input) => [
@@ -924,7 +926,7 @@ it.effect(
           [
             [
               heartbeatThreadId,
-              `${ScheduledTaskService.DEFAULT_HEARTBEAT_PROMPT}\n\n${ScheduledTaskService.HEARTBEAT_HOME_FEED_NOTE}`,
+              `${ScheduledTaskService.DEFAULT_HEARTBEAT_PROMPT}\n\nLens: was due today.\n\n${ScheduledTaskService.HEARTBEAT_HOME_FEED_NOTE}`,
               { reason: "heartbeat" },
             ],
           ],
@@ -961,7 +963,17 @@ it.effect(
 
         yield* service.delete({ id: task.id });
         assert.lengthOf((yield* service.list()).tasks, 0);
-      }).pipe(Effect.provide(layer));
+      }).pipe(
+        Effect.provide(
+          layer.pipe(
+            Layer.provide(
+              Layer.mock(Progress.Progress)({
+                heartbeatNote: () => Effect.succeed("Lens: was due today."),
+              }),
+            ),
+          ),
+        ),
+      );
     }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
 
