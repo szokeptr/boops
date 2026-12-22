@@ -3,9 +3,9 @@ import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  applyAnswer,
   applyReport,
   applySighting,
-  applyUserReply,
   progressLeavesAt,
   type ProgressSighting,
   type TrackedProgress,
@@ -86,19 +86,18 @@ describe("applySighting", () => {
     expect(later.item.choices).toEqual(["Cabin", "Deck"]);
     expect(later.wake).toBeNull();
     // Answered, the bot gets its time again to pass that on before the user is asked once more.
-    const replied = applyUserReply(later, at(15));
-    expect([replied.item.state, replied.item.choices]).toEqual(["working", []]);
+    const replied = applyAnswer(later, "Deck", at(15));
+    expect(replied.item).toMatchObject({ state: "working", choices: [], note: "You said: Deck" });
     const passing = applySighting(replied, working(17, { question }), at(17));
     expect(passing.item.state).toBe("working");
     expect(applySighting(passing, working(19, { question }), at(19)).item.state).toBe("needs-you");
     expect(applySighting(passing, working(19), at(19)).item.state).toBe("working");
   });
 
-  it("keeps waiting the bot declared while the work goes on, until the user replies", () => {
+  it("keeps waiting the bot declared while the work goes on", () => {
     const held = applyReport(tracked(), { state: "needs-you", note: "Pick a cabin" }, at(1));
     const chatter = applySighting(held, working(5, { line: "Still searching" }), at(5));
     expect([chatter.item.state, chatter.item.note]).toEqual(["needs-you", "Pick a cabin"]);
-    expect(applyUserReply(chatter, at(6)).item.state).toBe("working");
   });
 
   it("ends with the work, and wakes the bot unless it saw the ending itself", () => {

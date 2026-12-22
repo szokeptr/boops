@@ -35,7 +35,7 @@ const ProgressTool = Tool.make(PROGRESS_TOOL_NAME, {
     title: described(ProgressTitle, "What it is, in the user's words. Needed for a new item."),
     state: described(
       ProgressState,
-      "Default working. waiting: on something else. needs-you: on the user, with what you need as the note; also after a failure only they can fix.",
+      "Default working. waiting: on something else. needs-you: on the user, with what you need as the note; also after a failure only they can fix. Set it back once they answer.",
     ),
     note: described(ProgressNote, "Where it stands in one plain line; when it ends, the result."),
     choices: described(ProgressChoices, "With needs-you: up to 6 likely answers to tap."),

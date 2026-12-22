@@ -153,21 +153,33 @@ describe("deriveHomeBriefing", () => {
     expect(working.map((row) => row.name)).toEqual(["busy"]);
   });
 
-  it("asks for work that needs the user once per bot, unless the bot asks already", () => {
+  it("asks for work that needs the user, unless the bot's conversation asks already", () => {
     const { line, progress } = deriveHomeBriefing({
       now,
-      bots: [],
+      bots: [
+        bot("stuck", {
+          waiting: {
+            threadId: ThreadId.make("t"),
+            preview: "Merge it?",
+            since: "2026-12-20T07:00:00.000Z",
+          },
+        }),
+      ],
       entries: [entry("card", "asker", question)],
       progress: [
         work("film", "maker", "working"),
         work("ferry", "maker", "needs-you"),
         work("cabin", "maker", "needs-you"),
-        work("asked", "asker", "needs-you"),
+        work("merge", "stuck", "needs-you"),
       ],
     });
-    expect(line.map((standing) => standing.asks.map(askId))).toEqual([["card"], ["ferry"]]);
-    // What the card asks is not listed under it again.
-    expect(progress.map(({ item }) => item.title)).toEqual(["cabin", "asked", "film"]);
+    expect(line.map((standing) => standing.asks.map(askId))).toEqual([
+      ["Merge it?"],
+      ["card"],
+      ["ferry", "cabin"],
+    ]);
+    // What a card asks is not listed under it again.
+    expect(progress.map(({ item }) => item.title)).toEqual(["merge", "film"]);
   });
 
   it("puts overdue tasks first, then important ones, then the next due, and drops ticked lists", () => {

@@ -141,16 +141,14 @@ function deriveLine<Entry extends FeedEntry>(
           ],
     ),
   ];
-  // A bot asks for its work what it already asks in a card or its conversation, so only one that
-  // has not asked yet stands in line for it.
-  const asking = new Set(asks.map((ask) => ask.botKey));
+  // A conversation that is blocked asks this already, in its own words.
+  const blocked = new Set(bots.flatMap((bot) => (bot.waiting === null ? [] : [bot.key])));
   for (const entry of progress) {
     const botKey = scopedProjectKey({
       environmentId: entry.environmentId,
       projectId: entry.item.projectId,
     });
-    if (entry.item.state !== "needs-you" || asking.has(botKey)) continue;
-    asking.add(botKey);
+    if (entry.item.state !== "needs-you" || blocked.has(botKey)) continue;
     asks.push({
       botKey,
       important: false,
