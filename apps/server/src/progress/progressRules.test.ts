@@ -21,6 +21,8 @@ const tracked = (
   item: {
     id: ProgressItemId.make("progress-1"),
     projectId: ProjectId.make("bot-1"),
+    conversationId: null,
+    choices: [],
     key: ProgressKey.make("trip"),
     title: "Plan the trip",
     state: "working",
@@ -71,16 +73,25 @@ describe("applySighting", () => {
   });
 
   it("wakes the bot at once for a question, and the user only once the bot had time to answer", () => {
-    const question = { id: "q1", since: at(10), text: "Cabin or deck seats?" };
+    const question = {
+      id: "q1",
+      since: at(10),
+      text: "Cabin or deck seats?",
+      choices: ["Cabin", "Deck", "x".repeat(90)],
+    };
     const asked = applySighting(tracked(), working(10, { question }), at(10));
     expect([asked.item.state, asked.wake?.kind]).toEqual(["working", "question"]);
     const later = applySighting({ ...asked, wake: null }, working(14, { question }), at(14));
     expect([later.item.state, later.item.note]).toEqual(["needs-you", "Cabin or deck seats?"]);
+    expect(later.item.choices).toEqual(["Cabin", "Deck"]);
     expect(later.wake).toBeNull();
-    // The user writing in the conversation does not answer the thread itself.
-    expect(applyUserReply(later, at(15)).item.state).toBe("needs-you");
-    const answered = applySighting(later, working(16), at(16));
-    expect(answered.item.state).toBe("working");
+    // Answered, the bot gets its time again to pass that on before the user is asked once more.
+    const replied = applyUserReply(later, at(15));
+    expect([replied.item.state, replied.item.choices]).toEqual(["working", []]);
+    const passing = applySighting(replied, working(17, { question }), at(17));
+    expect(passing.item.state).toBe("working");
+    expect(applySighting(passing, working(19, { question }), at(19)).item.state).toBe("needs-you");
+    expect(applySighting(passing, working(19), at(19)).item.state).toBe("working");
   });
 
   it("keeps waiting the bot declared while the work goes on, until the user replies", () => {

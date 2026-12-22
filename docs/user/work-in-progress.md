@@ -10,10 +10,11 @@ current without using your provider subscription. For work it can't see into, su
 a delivery, the bot or its script reports, and the bot checks on it at its Heartbeat.
 
 - **Needs you** means the work is stopped until you answer. The bot stands in line at the top of
-  Home until you do.
-- **Quiet for 40 min** means the work has not shown a sign of life for that long. It may be one
+  Home, where you can answer it like any other question. Your answer goes to its conversation.
+- **Quiet for 20 min** means the work has not shown a sign of life for that long. It may be one
   slow step, or stuck. Ask the bot if you want it checked now.
-- **by 20:30, was 19:00** means the bot moved its estimate.
+- **by 20:30** is what the bot promised, and **by 20:30, was 19:00** means it moved. **About 25 min
+  left** and **around 20:30** can be Boops' own estimate from the pace so far.
 
 Click or tap an item for its steps. Its menu opens the conversation, or the work itself where you
 can watch it. **Hide** only takes the item off your lists; the work goes on. Finished work leaves

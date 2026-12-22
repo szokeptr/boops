@@ -100,7 +100,14 @@ export function BotProfileDetails(props: {
                   title={item.title}
                   titleWeight="regular"
                   subtitle={item.note === null ? status : `${status}\n${item.note}`}
-                  icon={<ProgressMark item={item} part={view.part} size={ROW_ICON_SIZE + 3} />}
+                  icon={
+                    <ProgressMark
+                      item={item}
+                      part={view.part}
+                      moving={view.moving}
+                      size={ROW_ICON_SIZE + 3}
+                    />
+                  }
                   isFirst={index === 0}
                   right={null}
                 />

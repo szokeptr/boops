@@ -4,10 +4,13 @@
  * the item's status file, reports what Boops cannot see.
  */
 import {
+  CommandId,
   isProgressOpen,
+  MessageId,
   PROGRESS_MAX_OPEN_PER_BOT,
   PROGRESS_TOOL_NAME,
   ProgressError,
+  type ProgressAnswerInput,
   type ProgressFollows,
   type ProgressHideInput,
   type ProgressItem,
@@ -15,8 +18,9 @@ import {
   ProgressKey,
   type ProgressSnapshot,
   type ProjectId,
-  type ThreadId,
+  ThreadId,
 } from "@t3tools/contracts";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import { progressSilenceMs, progressView } from "@t3tools/shared/progress";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -33,9 +37,11 @@ import * as Semaphore from "effect/Semaphore";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
+import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import {
   applyReport,
+  applyUserReply,
   isUnchanged,
   progressLeavesAt,
   type ProgressReport,
@@ -87,6 +93,8 @@ export class Progress extends Context.Service<
     }) => Effect.Effect<number, ProgressError>;
     /** The user hides an item, or brings it back. */
     readonly hide: (input: ProgressHideInput) => Effect.Effect<void, ProgressError>;
+    /** The user answers work that needs them. The bot reads it in the work's conversation. */
+    readonly answer: (input: ProgressAnswerInput) => Effect.Effect<void, ProgressError>;
     /** What a heartbeat should look into, or null when nothing needs the bot. */
     readonly heartbeatNote: (projectId: ProjectId) => Effect.Effect<string | null>;
     /** Every item, for the watcher. */
@@ -135,6 +143,7 @@ const freeKey = (own: ReadonlyArray<TrackedProgress>, title: string) => {
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const projects = yield* ProjectService.ProjectService;
+  const threads = yield* ThreadManagementService.ThreadManagementService;
   const random = yield* SecureRandom.SecureRandom;
   const path = yield* Path.Path;
   const fileSystem = yield* FileSystem.FileSystem;
@@ -218,6 +227,21 @@ const make = Effect.gen(function* () {
     });
   });
 
+  /** The conversation a thread's work belongs to; routines and heartbeats speak in the main one. */
+  const conversationOf = (threadId: ThreadId) =>
+    sql<{ readonly root: string | null }>`
+      SELECT json_extract(payload_json, '$.lineage.rootThreadId') AS root
+      FROM orchestration_v2_projection_threads WHERE thread_id = ${threadId}
+    `.pipe(
+      NodeSqliteClient.readOnly,
+      Effect.map(([row]) =>
+        row?.root == null || /^(?:routine|heartbeat):/.test(row.root)
+          ? null
+          : ThreadId.make(row.root),
+      ),
+      Effect.mapError(failure("Could not read the conversation.")),
+    );
+
   const newItem = Effect.fnUntraced(function* (input: {
     readonly projectId: ProjectId;
     readonly originThreadId: ThreadId;
@@ -235,10 +259,12 @@ const make = Effect.gen(function* () {
       item: {
         id: ProgressItemId.make(`progress-${id}`),
         projectId: input.projectId,
+        conversationId: yield* conversationOf(input.originThreadId),
         key: input.key,
         title: input.title.slice(0, 100).trim(),
         state: "working",
         note: null,
+        choices: [],
         steps: [],
         step: null,
         count: null,
@@ -304,12 +330,11 @@ const make = Effect.gen(function* () {
       },
       auto: false,
       hidden: isProgressOpen(current.item.state) && current.hidden,
-      // The bot now describes the work this thread was doing, so the thread's own entry goes.
-      originThreadId: current.auto ? originThreadId : current.originThreadId,
     };
     yield* sql
       .withTransaction(
         Effect.gen(function* () {
+          // The bot now describes the work this thread was doing, so the thread's own entry goes.
           for (const other of own) {
             const { item, auto } = other;
             if (item.id === saved.item.id) continue;
@@ -357,6 +382,38 @@ const make = Effect.gen(function* () {
     const [current] = yield* select({ itemId: input.itemId });
     if (current === undefined) return yield* invalid("This work is no longer listed.");
     yield* change(input.itemId, (tracked) => ({ ...tracked, hidden: input.hidden }));
+  });
+
+  const answer: Progress["Service"]["answer"] = Effect.fn("Progress.answer")(function* (input) {
+    const [current] = yield* select({ itemId: input.itemId });
+    if (current?.item.state !== "needs-you") {
+      return yield* invalid("This work no longer waits on you.");
+    }
+    const { item } = current;
+    const bot = yield* projects
+      .getShell(item.projectId)
+      .pipe(Effect.mapError(failure("Could not read the bot.")));
+    const threadId =
+      item.conversationId ?? (Option.isSome(bot) ? (bot.value.mainThreadId ?? null) : null);
+    if (threadId === null) return yield* invalid("This bot has no conversation to answer in.");
+    // One id per time it asked, so a double tap delivers one answer.
+    const id = `progress-answer:${item.id}:${item.updatedAt}`;
+    const asked = item.note === null ? "" : `: "${item.note}"`;
+    yield* threads
+      .sendToThread({
+        projectId: item.projectId,
+        threadId,
+        commandId: CommandId.make(id),
+        messageId: MessageId.make(id),
+        text: `[Home feed] You need me for "${item.title}"${asked}\n\n${input.text}`,
+        attachments: [],
+        mode: "queue",
+        createdBy: "user",
+        creationSource: "server",
+      })
+      .pipe(Effect.mapError(failure("Could not send your answer to the bot.")));
+    const now = yield* nowIso;
+    yield* change(item.id, (tracked) => applyUserReply(tracked, now));
   });
 
   const found: Progress["Service"]["found"] = Effect.fn("Progress.found")(function* (work) {
@@ -411,6 +468,7 @@ const make = Effect.gen(function* () {
     report,
     remove,
     hide,
+    answer,
     heartbeatNote,
     tracked: select({}),
     found,

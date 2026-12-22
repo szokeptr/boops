@@ -109,7 +109,7 @@ export const layer = McpToolAccess.toLayer(ProgressToolkit, {
           return { message: `Removed ${removed} item${removed === 1 ? "" : "s"}.` };
         }
         case "post": {
-          const { key, title, state, note, steps, step, done, total, eta } = input;
+          const { key, title, state, note, choices, steps, step, done, total, eta } = input;
           if (eta !== undefined && Option.isNone(DateTime.make(eta))) {
             return yield* invalid("eta must be an ISO time with an offset.");
           }
@@ -122,7 +122,17 @@ export const layer = McpToolAccess.toLayer(ProgressToolkit, {
             originThreadId: caller.id,
             key,
             follows,
-            report: { title: title ?? undefined, state, note, steps, step, done, total, eta },
+            report: {
+              title: title ?? undefined,
+              state,
+              note,
+              choices,
+              steps,
+              step,
+              done,
+              total,
+              eta,
+            },
             fallbackTitle: helperTitle,
           });
           if (!isProgressOpen(item.state)) {

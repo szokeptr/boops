@@ -1,4 +1,5 @@
 import type { BotRow } from "@t3tools/client-runtime/state/bot-list";
+import { progressQuestion } from "@t3tools/client-runtime/state/progress";
 import type { HomeFeedCardContent, HomeFeedResponse } from "@t3tools/contracts";
 import { furLookFor } from "@t3tools/shared/furAvatar";
 import { ArrowUpIcon, CheckIcon, MessageCircleIcon, PencilLineIcon } from "lucide-react";
@@ -7,15 +8,21 @@ import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { isCommandPaletteOpen } from "~/commandPaletteBus";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { cn } from "~/lib/utils";
-import type { HomeFeedEntry } from "~/state/homeFeed";
 
 import { RelativeTime } from "../RelativeTime";
 import { Button } from "../ui/button";
 import { HomeCardMenu } from "./HomeCardMenu";
+import { ProgressMenu } from "./ProgressMenu";
 import type { HomeCardActions } from "./homeFeedActions";
 import { questionChoices, suggestionLabels } from "./homeFeed.logic";
 import { homeFeedCardAnchor } from "./useChecklistTicks";
 import type { Answering, Ask, LineBot } from "./useHomeBriefing";
+
+type OnAnswer = (
+  ask: Exclude<Ask, { type: "conversation" }>,
+  response: HomeFeedResponse,
+  text: string,
+) => void;
 
 /** What a bot asks, in one line. */
 export function askTitle(ask: Ask): string {
@@ -61,7 +68,7 @@ export function HomeAskCard(props: {
   readonly order: readonly [LineBot, ...LineBot[]];
   readonly answering: Answering | null;
   readonly actions: HomeCardActions;
-  readonly onAnswer: (entry: HomeFeedEntry, response: HomeFeedResponse, text: string) => void;
+  readonly onAnswer: OnAnswer;
   readonly onOpen: (bot: LineBot, ask: Ask) => void;
   readonly onPass: () => void;
 }) {
@@ -105,6 +112,8 @@ export function HomeAskCard(props: {
               <span className="flex-1" />
               {ask.type === "card" ? (
                 <HomeCardMenu entry={ask.entry} bot={front.bot} actions={props.actions} />
+              ) : ask.type === "progress" ? (
+                <ProgressMenu entry={ask.entry} bot={front.bot} />
               ) : null}
             </div>
             <h2 className="text-pretty font-bold text-2xl leading-tight tracking-tight">
@@ -207,7 +216,7 @@ function AskBody(props: {
   readonly bot: LineBot;
   readonly ask: Ask;
   readonly answering: Answering | null;
-  readonly onAnswer: (entry: HomeFeedEntry, response: HomeFeedResponse, text: string) => void;
+  readonly onAnswer: OnAnswer;
   readonly onOpen: () => void;
 }) {
   const { ask, answering } = props;
@@ -224,15 +233,14 @@ function AskBody(props: {
       </div>
     );
   }
-  if (ask.type === "card" && ask.entry.canAct) {
-    const { entry } = ask;
+  if (ask.type !== "conversation" && ask.entry.canAct) {
     // The line only holds questions and suggestions, which always offer an answer.
     return (
       <AskChoices
-        content={entry.card.content}
+        content={ask.type === "card" ? ask.entry.card.content : progressQuestion(ask.entry.item)}
         shortcuts
         answering={answering}
-        onAnswer={(response, text) => props.onAnswer(entry, response, text)}
+        onAnswer={(response, text) => props.onAnswer(ask, response, text)}
       />
     );
   }

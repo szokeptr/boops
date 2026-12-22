@@ -1,5 +1,6 @@
 import type { BotRow } from "@t3tools/client-runtime/state/bot-list";
 import {
+  progressConversationId,
   type ProgressEntry,
   progressLink,
   progressThreadId,
@@ -11,7 +12,7 @@ import {
   type ProgressStepState,
   progressView,
 } from "@t3tools/shared/progress";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
@@ -34,7 +35,7 @@ const FLAG_TONES: Record<ProgressFlagTone, string> = {
 const ENDED_MARKS = {
   "needs-you": { icon: "exclamationmark.circle.fill", tint: "accent-warning-foreground" },
   failed: { icon: "xmark.circle.fill", tint: "accent-danger-foreground" },
-  done: { icon: "checkmark.circle.fill", tint: "accent-foreground" },
+  done: { icon: "checkmark.circle", tint: "accent-icon-muted" },
   stopped: { icon: "minus.circle", tint: "accent-icon-subtle" },
 } as const satisfies Record<string, { icon: AppSymbolName; tint: string }>;
 
@@ -42,12 +43,18 @@ const ENDED_MARKS = {
 export function ProgressMark(props: {
   readonly item: ProgressItem;
   readonly part: number | null;
+  /** Showing signs of life; without them the mark steps back. */
+  readonly moving: boolean;
   readonly size?: number;
 }) {
   const { state } = props.item;
   const size = props.size ?? MARK;
   if (state === "working" || state === "waiting") {
-    return <ProgressRing part={props.part} size={size} />;
+    return (
+      <View style={{ opacity: props.moving ? 1 : 0.5 }}>
+        <ProgressRing part={props.part} size={size} />
+      </View>
+    );
   }
   const mark = ENDED_MARKS[state];
   return <SymbolView name={mark.icon} size={size} tintColorClassName={mark.tint} />;
@@ -57,6 +64,46 @@ export interface ProgressActions {
   readonly openBot: (bot: BotRow) => void;
   readonly openThread: (entry: ProgressEntry, threadId: ThreadId) => void;
   readonly hide: (entry: ProgressEntry) => void;
+}
+
+/** Watch the work, open its conversation, or take it off the list: a tap, or a long press on a row. */
+export function ProgressMenu(props: {
+  readonly entry: ProgressEntry;
+  readonly bot: BotRow | null;
+  readonly actions: ProgressActions;
+  readonly longPress?: boolean;
+  readonly children: ReactNode;
+}) {
+  const { entry, bot, actions } = props;
+  const { item } = entry;
+  const threadId = progressThreadId(item);
+  const link = progressLink(item);
+  const conversationId = bot && progressConversationId(item, bot);
+  const opensWork = (threadId !== null && threadId !== conversationId) || link !== null;
+  const menu = [
+    ...(opensWork ? [{ id: "watch", title: "Watch it work", image: "arrow.up.right" }] : []),
+    ...(bot ? [{ id: "open", title: "Open conversation", image: "bubble.left" }] : []),
+    ...(entry.canAct ? [{ id: "hide", title: "Hide", image: "eye.slash" }] : []),
+  ];
+  if (menu.length === 0) return props.children;
+  return (
+    <Menu
+      actions={menu}
+      shouldOpenOnLongPress={props.longPress}
+      {...(props.longPress ? { style: { flex: 1 } } : {})}
+      onPressAction={({ nativeEvent }) => {
+        if (nativeEvent.event === "open" && bot) {
+          actions.openBot({ ...bot, mainThreadId: conversationId });
+        }
+        if (nativeEvent.event === "hide") actions.hide(entry);
+        if (nativeEvent.event !== "watch") return;
+        if (threadId !== null) actions.openThread(entry, threadId);
+        else if (link !== null) void tryOpenExternalUrl(link, "markdown-link");
+      }}
+    >
+      {props.children}
+    </Menu>
+  );
 }
 
 /** One piece of work: where it stands and when it will be done. Tap it for its steps. */
@@ -72,14 +119,6 @@ export function ProgressRow(props: {
   const [expanded, setExpanded] = useState(false);
   const view = progressView(item, now);
   const ended = item.state === "done" || item.state === "stopped";
-  const threadId = progressThreadId(item);
-  const link = progressLink(item);
-  const opensWork = (threadId !== null && threadId !== bot?.mainThreadId) || link !== null;
-  const menu = [
-    ...(opensWork ? [{ id: "watch", title: "Watch it work", image: "arrow.up.right" }] : []),
-    ...(bot ? [{ id: "open", title: "Open conversation", image: "bubble.left" }] : []),
-    ...(entry.canAct ? [{ id: "hide", title: "Hide", image: "eye.slash" }] : []),
-  ];
   const row = (
     <Pressable
       accessibilityRole="button"
@@ -103,7 +142,7 @@ export function ProgressRow(props: {
       {item.note ? (
         <Text
           textRole="label"
-          numberOfLines={expanded ? undefined : 1}
+          numberOfLines={expanded ? undefined : view.flag === null ? 1 : 2}
           className="mt-0.5 text-foreground/75"
         >
           {item.note}
@@ -115,7 +154,7 @@ export function ProgressRow(props: {
   return (
     <View className="flex-row items-start gap-3 px-5 pt-2.5">
       <View className="pt-0.5">
-        <ProgressMark item={item} part={view.part} />
+        <ProgressMark item={item} part={view.part} moving={view.moving} />
       </View>
       <View
         className={cn(
@@ -123,24 +162,9 @@ export function ProgressRow(props: {
           !props.last && "border-b border-foreground/8",
         )}
       >
-        {menu.length === 0 ? (
-          row
-        ) : (
-          <Menu
-            actions={menu}
-            shouldOpenOnLongPress
-            style={{ flex: 1 }}
-            onPressAction={({ nativeEvent }) => {
-              if (nativeEvent.event === "open" && bot) actions.openBot(bot);
-              if (nativeEvent.event === "hide") actions.hide(entry);
-              if (nativeEvent.event !== "watch") return;
-              if (threadId !== null) actions.openThread(entry, threadId);
-              else if (link !== null) void tryOpenExternalUrl(link, "markdown-link");
-            }}
-          >
-            {row}
-          </Menu>
-        )}
+        <ProgressMenu entry={entry} bot={bot} actions={actions} longPress>
+          {row}
+        </ProgressMenu>
         {bot ? (
           <BotAvatarSlot
             avatar={bot.avatar}

@@ -32,6 +32,7 @@ export type FloatingWorkingStatus =
       readonly accessibilityLabel: string;
       readonly item: ProgressItem;
       readonly part: number | null;
+      readonly moving: boolean;
       readonly onPress: () => void;
     }
   | {

@@ -7,7 +7,7 @@ const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 /** Followed work can sit in one long command; past this, its silence is worth knowing. */
-const QUIET_AFTER_MS = 30 * MINUTE_MS;
+const QUIET_AFTER_MS = 15 * MINUTE_MS;
 /** Work only the bot can report on: a heartbeat should have come by within this. */
 const NO_UPDATE_AFTER_MS = 12 * HOUR_MS;
 const SLIP_WORTH_SAYING_MS = 15 * MINUTE_MS;
@@ -17,6 +17,8 @@ export type ProgressFlagTone = "attention" | "danger" | "muted";
 export interface ProgressView {
   /** Filled part of the ring, 0 to 1; null when nobody knows. */
   readonly part: number | null;
+  /** Under way and showing signs of life; anything else is drawn quieter. */
+  readonly moving: boolean;
   /** What sets the item apart from work going to plan. */
   readonly flag: { readonly label: string; readonly tone: ProgressFlagTone } | null;
   /** Where it stands and when it will be done, most telling first. */
@@ -50,11 +52,12 @@ function etaLabel(item: ProgressItem, now: number, clockTime: FormatClock): stri
     const [next, before] = [eta, first].map((at) => momentLabel(at, now, clockTime));
     if (next !== before) return `by ${next}, was ${before}`;
   }
-  if (left > HOUR_MS) return `by ${momentLabel(eta, now, clockTime)}`;
-  // Rounded up: nobody can promise the minute, and early beats late.
-  return left < 5 * MINUTE_MS
-    ? "a few min left"
-    : `about ${Math.ceil(left / (5 * MINUTE_MS)) * 5} min left`;
+  if (left > HOUR_MS) {
+    return `${item.firstEta === null ? "around" : "by"} ${momentLabel(eta, now, clockTime)}`;
+  }
+  // Rounded up, coarser further out: nobody can promise the minute, and early beats late.
+  const unit = left > 15 * MINUTE_MS ? 5 : 1;
+  return `about ${Math.ceil(left / (unit * MINUTE_MS)) * unit} min left`;
 }
 
 function amountLabel(count: NonNullable<ProgressItem["count"]>): string {
@@ -99,7 +102,7 @@ export function progressView(
   if (!isProgressOpen(item.state)) {
     const age = now - endedMs(item);
     const when = age < MINUTE_MS ? "just now" : `${durationLabel(age)} ago`;
-    return { part, flag, facts: [item.state === "done" ? `Done ${when}` : when] };
+    return { part, moving: false, flag, facts: [item.state === "done" ? `Done ${when}` : when] };
   }
   const eta = etaLabel(item, now, clockTime);
   const facts = [
@@ -111,6 +114,7 @@ export function progressView(
   ].filter((fact) => fact !== null);
   return {
     part,
+    moving: item.state === "working" && progressSilenceMs(item, now) === null,
     flag,
     // With nothing else to go on, how long it has run says it is under way.
     facts:
@@ -120,7 +124,7 @@ export function progressView(
 
 /**
  * The status for a picture nobody redraws, such as a widget: clock times that stay true, not how
- * long is left.
+ * long is left. What stopped says why.
  */
 export function progressStillStatus(
   item: ProgressItem,
@@ -128,6 +132,11 @@ export function progressStillStatus(
   clockTime: FormatClock = localeClock,
 ): string {
   if (item.state === "done") return `Done ${momentLabel(endedMs(item), now, clockTime)}`;
+  if (item.state === "needs-you" || item.state === "failed") {
+    return [item.state === "failed" ? "Failed" : "Needs you", item.note]
+      .filter(Boolean)
+      .join(" · ");
+  }
   const { flag } = progressView(item, now, clockTime);
   const silent = progressSilenceMs(item, now) !== null;
   const eta = item.eta === null ? null : Date.parse(item.eta);

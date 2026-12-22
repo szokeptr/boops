@@ -36,3 +36,12 @@ export function useSetProgressHidden() {
     return result._tag === "Success";
   };
 }
+
+/** Answers work that needs the user; resolves true once the bot has it. */
+export function useAnswerProgress() {
+  const run = useAtomCommand(progressEnvironment.answer, "Could not send your answer");
+  return async ({ environmentId, item }: ProgressEntry, text: string) => {
+    const result = await run({ environmentId, input: { itemId: item.id, text } });
+    return result._tag === "Success";
+  };
+}

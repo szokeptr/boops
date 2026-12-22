@@ -301,7 +301,9 @@ const layerSecretVaultsProvided = SecretVaults.layer.pipe(Layer.provide(layerPro
 const layerSecretRequestsProvided = SecretRequests.layer.pipe(
   Layer.provide(Layer.merge(layerThreadManagementProvided, layerSecretVaultsProvided)),
 );
-const layerProgressProvided = Progress.layer.pipe(Layer.provide(layerProjectService));
+const layerProgressProvided = Progress.layer.pipe(
+  Layer.provide(Layer.mergeAll(layerProjectService, layerThreadManagementProvided)),
+);
 const layerScheduledTaskProvided = ScheduledTaskService.layer.pipe(
   Layer.provide(
     Layer.mergeAll(

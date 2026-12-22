@@ -48,6 +48,10 @@ export const ProgressSteps = Schema.Array(
   TrimmedNonEmptyString.check(Schema.isMaxLength(60)),
 ).check(Schema.isMaxLength(PROGRESS_MAX_STEPS));
 
+export const ProgressChoices = Schema.Array(
+  TrimmedNonEmptyString.check(Schema.isMaxLength(80)),
+).check(Schema.isMaxLength(6));
+
 /** Where Boops reads the item's state from, so no turn is spent on keeping it current. */
 export const ProgressFollows = Schema.Union([
   /** A helper; null while it runs on a linked environment. */
@@ -86,11 +90,15 @@ export type ProgressFollows = typeof ProgressFollows.Type;
 export const ProgressItem = Schema.Struct({
   id: ProgressItemId,
   projectId: ProjectId,
+  /** Where the user hears about the work and answers it; null for the bot's main conversation. */
+  conversationId: Schema.NullOr(ThreadId),
   key: ProgressKey,
   title: ProgressTitle,
   state: ProgressState,
   /** The latest status in one line; once ended, the result. */
   note: Schema.NullOr(ProgressNote),
+  /** Likely answers while it needs the user; they can always type their own. */
+  choices: ProgressChoices,
   steps: ProgressSteps,
   /** The current step, counted from 1. */
   step: Schema.NullOr(PositiveInt),
@@ -114,6 +122,13 @@ export type ProgressSnapshot = typeof ProgressSnapshot.Type;
 /** The user hides an item or brings it back. The work itself goes on. */
 export const ProgressHideInput = Schema.Struct({ itemId: ProgressItemId, hidden: Schema.Boolean });
 export type ProgressHideInput = typeof ProgressHideInput.Type;
+
+/** The user answers work that needs them; the answer goes to the bot in its conversation. */
+export const ProgressAnswerInput = Schema.Struct({
+  itemId: ProgressItemId,
+  text: TrimmedNonEmptyString.check(Schema.isMaxLength(2_000)),
+});
+export type ProgressAnswerInput = typeof ProgressAnswerInput.Type;
 
 export class ProgressError extends Schema.TaggedError<ProgressError>()("ProgressError", {
   message: Schema.String,

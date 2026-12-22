@@ -35,7 +35,7 @@ export interface HomeLineBot<Entry> {
 
 export interface HomeBriefing<Entry> {
   readonly line: ReadonlyArray<HomeLineBot<Entry>>;
-  /** Work in flight and just ended, what needs a look first. */
+  /** Work in flight and just ended, what needs a look first; without what `line` asks about. */
   readonly progress: ReadonlyArray<ProgressEntry>;
   /** Reminders, events and unfinished checklists, most pressing first. */
   readonly tasks: ReadonlyArray<BotOpenItem<Entry>>;
@@ -70,9 +70,14 @@ export function deriveHomeBriefing<Entry extends FeedEntry>(input: {
   const progress = orderProgress(input.progress);
   const line = deriveLine(section("ask"), progress, input.bots);
   const waiting = new Set(line.map((bot) => bot.key));
+  const asked = new Set(
+    line.flatMap((bot) =>
+      bot.asks.flatMap((ask) => (ask.type === "progress" ? [ask.entry.item.id] : [])),
+    ),
+  );
   return {
     line,
-    progress,
+    progress: progress.filter(({ item }) => !asked.has(item.id)),
     tasks: section("task")
       .flatMap((entry) => openItem(entry) ?? [])
       .sort(

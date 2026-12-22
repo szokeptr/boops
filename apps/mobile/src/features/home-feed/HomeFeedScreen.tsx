@@ -8,6 +8,7 @@ import {
 } from "@t3tools/client-runtime/state/homePresentation";
 import {
   foldProgress,
+  progressConversationId,
   type ProgressEntry,
   progressEntryKey,
   progressSummary,
@@ -193,7 +194,11 @@ export function HomeFeedScreen() {
   const openAsk = (bot: LineBot, ask: Ask) => {
     if (bot.bot === null) return;
     openBot(
-      ask.type === "conversation" ? { ...bot.bot, mainThreadId: ask.waiting.threadId } : bot.bot,
+      ask.type === "conversation"
+        ? { ...bot.bot, mainThreadId: ask.waiting.threadId }
+        : ask.type === "progress"
+          ? { ...bot.bot, mainThreadId: progressConversationId(ask.entry.item, bot.bot) }
+          : bot.bot,
     );
   };
   const askNow = refresh
@@ -290,7 +295,9 @@ export function HomeFeedScreen() {
       );
     const reachable = connection.hasReadyEnvironment || !failed;
     const working = reachable ? workingLabel(briefing.working.map((bot) => bot.name)) : null;
-    const status = reachable ? (inFlight ?? working ?? (next && `Next check-in ${next}`)) : trying;
+    const status = reachable
+      ? (inFlight?.label ?? working ?? (next && `Next check-in ${next}`))
+      : trying;
     if (front)
       return (
         <>
@@ -298,7 +305,7 @@ export function HomeFeedScreen() {
             date={now}
             title={homeHeadline(names)}
             detail={status}
-            working={inFlight !== null || working !== null}
+            working={inFlight?.moving ?? working !== null}
             onPressDetail={reachable && inFlight !== null ? showProgress : undefined}
           />
           <View className="-mt-1">
@@ -317,8 +324,9 @@ export function HomeFeedScreen() {
               order={[front, ...order.slice(1)]}
               answering={home.answering}
               actions={actions}
+              progressActions={progressActions}
               canAnswer={(item) => canUpdate(item.environmentId)}
-              onAnswer={(item, response, text) => void home.answer(item, response, text)}
+              onAnswer={(ask, response, text) => void home.answer(ask, response, text)}
               onOpen={openAsk}
               onPass={home.pass}
             />
@@ -362,8 +370,8 @@ export function HomeFeedScreen() {
         <Headline
           date={now}
           title={homeHeadline([])}
-          detail={reachable ? (inFlight ?? working) : trying}
-          working={inFlight !== null || working !== null}
+          detail={reachable ? (inFlight?.label ?? working) : trying}
+          working={inFlight?.moving ?? working !== null}
           onPressDetail={reachable && inFlight !== null ? showProgress : undefined}
         />
         <CrewLine bots={rows} width={width} onPressBot={openBot} />

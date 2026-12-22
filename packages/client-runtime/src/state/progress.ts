@@ -1,5 +1,6 @@
 import {
   type EnvironmentId,
+  type HomeFeedCardContent,
   isProgressOpen,
   type ProgressItem,
   type ProjectId,
@@ -15,7 +16,7 @@ import {
   createEnvironmentRpcSubscriptionAtomFamily,
 } from "./runtime.ts";
 
-/** An environment's work in flight, and hiding an item of it. */
+/** An environment's work in flight, and the ways a person acts on an item of it. */
 export function createProgressEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
 ) {
@@ -29,6 +30,10 @@ export function createProgressEnvironmentAtoms<R, E>(
       label: "environment-data:progress:hide",
       tag: WS_METHODS.progressHide,
     }),
+    answer: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:progress:answer",
+      tag: WS_METHODS.progressAnswer,
+    }),
   };
 }
 
@@ -41,7 +46,7 @@ export interface ProgressEntry {
 
 export const progressEntryKey = (entry: ProgressEntry) => `${entry.environmentId}:${entry.item.id}`;
 
-const FOLDED_OPEN = 4;
+const FOLDED_OPEN = 3;
 const FOLDED_ENDED = 2;
 
 /** Rows to show before "Show more": everything that needs a look, then the start of the rest. */
@@ -56,12 +61,20 @@ export function foldProgress(entries: ReadonlyArray<ProgressEntry>): ReadonlyArr
   return entries.length - shown.length <= 1 ? entries : shown;
 }
 
-/** What is in flight, for the line under Home's title: "3 in progress, 1 failed". */
-export function progressSummary(entries: ReadonlyArray<ProgressEntry>): string | null {
-  const open = entries.filter(({ item }) => isProgressOpen(item.state)).length;
-  const failed = entries.filter(({ item }) => item.state === "failed").length;
+/**
+ * What is in flight, for the line under Home's title: "3 in progress, 1 failed". What needs the
+ * user is in the title already.
+ */
+export function progressSummary(
+  entries: ReadonlyArray<ProgressEntry>,
+): { readonly label: string; readonly moving: boolean } | null {
+  const count = (states: ReadonlyArray<ProgressItem["state"]>) =>
+    entries.filter(({ item }) => states.includes(item.state)).length;
+  const open = count(["working", "waiting"]);
+  const failed = count(["failed"]);
   const parts = [open > 0 ? `${open} in progress` : null, failed > 0 ? `${failed} failed` : null];
-  return parts.filter((part) => part !== null).join(", ") || null;
+  const label = parts.filter((part) => part !== null).join(", ");
+  return label === "" ? null : { label, moving: open > 0 };
 }
 
 /** One bot's work, as its profile lists it. */
@@ -88,6 +101,20 @@ export function progressThreadId({ follows }: ProgressItem): ThreadId | null {
       return null;
   }
 }
+
+/** The conversation to open for an item: the one it was started in, else the bot's main one. */
+export const progressConversationId = (
+  item: ProgressItem,
+  bot: { readonly mainThreadId?: ThreadId | null | undefined },
+): ThreadId | null => item.conversationId ?? bot.mainThreadId ?? null;
+
+/** What work that needs the user asks, as the question card of any bot asks it. */
+export const progressQuestion = (item: ProgressItem): HomeFeedCardContent => ({
+  type: "question",
+  title: item.note ?? "Waiting for you in its conversation",
+  options: item.choices,
+  allowText: true,
+});
 
 /** Where the work can be watched on the web, for a thread on another T3 server. */
 export const progressLink = ({ follows }: ProgressItem): string | null =>

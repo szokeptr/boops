@@ -27,7 +27,7 @@ const FORGOTTEN_AFTER_MS = 3 * 24 * HOUR_MS;
 const NOTE_MAX = 240;
 export const UNNAMED_WORK = "Thread on another machine";
 /** Too early to tell the pace from. */
-const PACE_AFTER_MS = 2 * MINUTE_MS;
+const PACE_AFTER_MS = 45_000;
 const PACE_MIN_PART = 0.05;
 
 const Question = Schema.Struct({
@@ -62,7 +62,12 @@ export type TrackedProgress = typeof TrackedProgress.Type;
 /** One look at the work an item follows. */
 export interface ProgressSighting {
   readonly state: "working" | "done" | "failed" | "stopped";
-  readonly question?: { readonly id: string; readonly since: string; readonly text: string | null };
+  readonly question?: {
+    readonly id: string;
+    readonly since: string;
+    readonly text: string | null;
+    readonly choices?: ReadonlyArray<string>;
+  };
   /** What the work last said. */
   readonly line: string | null;
   readonly activeAt: string;
@@ -77,6 +82,7 @@ export interface ProgressReport {
   readonly title?: string | undefined;
   readonly state?: ProgressState | undefined;
   readonly note?: string | undefined;
+  readonly choices?: ReadonlyArray<string> | undefined;
   readonly steps?: ReadonlyArray<string> | undefined;
   readonly step?: number | undefined;
   readonly done?: number | undefined;
@@ -93,11 +99,18 @@ const seenActive = (last: string, at: string) =>
 export const progressNote = (text: string | null): string | null =>
   text === null ? null : (messagePreview(text)?.slice(0, NOTE_MAX) ?? null);
 
+/** Answers that fit a button; one that does not is better typed. */
+const toChoices = (labels: ReadonlyArray<string> = []) =>
+  labels
+    .map((label) => label.trim())
+    .filter((label) => label !== "" && label.length <= 80)
+    .slice(0, 6);
+
 const end = (
   item: ProgressItem,
   state: "done" | "failed" | "stopped",
   at: string,
-): ProgressItem => ({ ...item, state, endedAt: at, updatedAt: at });
+): ProgressItem => ({ ...item, state, choices: [], endedAt: at, updatedAt: at });
 
 /** Waiting that the bot declared: the work's own chatter does not talk over it. */
 const isHeld = (state: ProgressState) => state === "waiting" || state === "needs-you";
@@ -124,7 +137,16 @@ export function applySighting(
       wake: wakes ? { kind: "ended", ref: now } : null,
     };
   }
-  const asked = sighting.question;
+  // Once the user has answered, the bot gets its time again to pass that on.
+  const before = tracked.question;
+  const asked = sighting.question && {
+    ...sighting.question,
+    since:
+      before?.id === sighting.question.id &&
+      Date.parse(before.since) > Date.parse(sighting.question.since)
+        ? before.since
+        : sighting.question.since,
+  };
   const overdue = asked && Date.parse(now) - Date.parse(asked.since) >= QUESTION_GRACE_MS;
   // An answered question frees the item, whoever marked it as waiting.
   const answered = tracked.question !== null && asked === undefined;
@@ -137,8 +159,15 @@ export function applySighting(
   const changed = state !== item.state || note !== item.note;
   return {
     ...tracked,
-    item: { ...item, state, note, activeAt, updatedAt: changed ? now : item.updatedAt },
-    question: asked ?? null,
+    item: {
+      ...item,
+      state,
+      note,
+      choices: overdue ? toChoices(asked.choices) : state === "needs-you" ? item.choices : [],
+      activeAt,
+      updatedAt: changed ? now : item.updatedAt,
+    },
+    question: asked ? { id: asked.id, since: asked.since, text: asked.text } : null,
     line: line ?? tracked.line,
     wake:
       wakes && asked && asked.id !== tracked.question?.id
@@ -147,11 +176,16 @@ export function applySighting(
   };
 }
 
-/** The user answered in the bot's conversation: it has what it waited for until it says otherwise. */
+/** The user answered, here or in the conversation: it has what it waited for until it says otherwise. */
 export function applyUserReply(tracked: TrackedProgress, now: string): TrackedProgress {
-  return tracked.item.state !== "needs-you" || tracked.question !== null
+  const { item, question } = tracked;
+  return item.state !== "needs-you"
     ? tracked
-    : { ...tracked, item: { ...tracked.item, state: "working", activeAt: now, updatedAt: now } };
+    : {
+        ...tracked,
+        item: { ...item, state: "working", choices: [], activeAt: now, updatedAt: now },
+        question: question && { ...question, since: now },
+      };
 }
 
 /** When the work ends if it keeps the pace so far, or null while that is anyone's guess. */
@@ -197,6 +231,12 @@ export function applyReport(
     ...item,
     title: report.title ?? item.title,
     state,
+    choices:
+      state === "needs-you"
+        ? report.choices === undefined
+          ? item.choices
+          : toChoices(report.choices)
+        : [],
     note: report.note === undefined ? (reopened ? null : item.note) : report.note.trim() || null,
     steps,
     step,

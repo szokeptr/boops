@@ -34,7 +34,14 @@ const decodeRequests = Schema.decodeUnknownOption(
   Schema.Struct({ requestIds: Schema.Array(Schema.String) }),
 );
 const decodeRequest = Schema.decodeUnknownOption(
-  Schema.Struct({ questions: Schema.Array(Schema.Struct({ question: Schema.String })) }),
+  Schema.Struct({
+    questions: Schema.Array(
+      Schema.Struct({
+        question: Schema.String,
+        options: Schema.optional(Schema.Array(Schema.Struct({ label: Schema.String }))),
+      }),
+    ),
+  }),
 );
 
 const ENDED: Readonly<Record<string, "done" | "failed" | "stopped">> = {
@@ -91,6 +98,7 @@ export const readRemoteThread = Effect.fn("progress.readRemoteThread")(function*
         id === undefined
           ? Option.none()
           : decodeRequest(yield* ask("pending_request", { action: "read", requestId: id }));
+      const question = Option.getOrUndefined(questions)?.questions[0];
       const before = input.tracked.question;
       const questionId = id ?? "approval";
       return {
@@ -99,7 +107,8 @@ export const readRemoteThread = Effect.fn("progress.readRemoteThread")(function*
         question: {
           id: questionId,
           since: before?.id === questionId ? before.since : input.now,
-          text: Option.getOrUndefined(questions)?.questions[0]?.question ?? null,
+          text: question?.question ?? null,
+          choices: question?.options?.map((option) => option.label) ?? [],
         },
       } satisfies ProgressSighting;
     }

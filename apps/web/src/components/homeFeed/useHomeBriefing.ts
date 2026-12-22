@@ -7,7 +7,7 @@ import {
   orderHomeLine,
   passHomeTurn,
 } from "@t3tools/client-runtime/state/homeBriefing";
-import type { ProgressEntry } from "@t3tools/client-runtime/state/progress";
+import { type ProgressEntry, progressEntryKey } from "@t3tools/client-runtime/state/progress";
 import type { HomeFeedChange, HomeFeedResponse } from "@t3tools/contracts";
 import { useState } from "react";
 
@@ -30,6 +30,7 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
 // A bot may ask again under the same card, which changes `updatedAt`.
 const askedVersion = (entry: HomeFeedEntry) =>
   `${entry.environmentId}:${entry.card.id}:${entry.card.updatedAt}`;
+const workVersion = (entry: ProgressEntry) => `${progressEntryKey(entry)}:${entry.item.updatedAt}`;
 
 /** Home's cards in the order they ask for the user, and whose turn it is to ask. */
 export function useHomeBriefing(input: {
@@ -38,8 +39,9 @@ export function useHomeBriefing(input: {
   readonly bots: ReadonlyArray<BotRow>;
   readonly nowMs: number;
   readonly update: (entry: HomeFeedEntry, change: HomeFeedChange) => Promise<boolean>;
+  readonly answerProgress: (entry: ProgressEntry, text: string) => Promise<boolean>;
 }) {
-  const { feed, progress, bots, nowMs, update } = input;
+  const { feed, progress, bots, nowMs, update, answerProgress } = input;
   const [turn, setTurn] = useState(FIRST_HOME_TURN);
   const [answering, setAnswering] = useState<Answering | null>(null);
   // Answered cards the feed has yet to drop.
@@ -48,7 +50,7 @@ export function useHomeBriefing(input: {
     entries: feed.entries.filter(
       (entry) => !answered.includes(askedVersion(entry)) && !isAnswered(entry),
     ),
-    progress,
+    progress: progress.filter((entry) => !answered.includes(workVersion(entry))),
     bots,
     now: nowMs,
   });
@@ -61,15 +63,24 @@ export function useHomeBriefing(input: {
   }
   const order = answering?.order ?? liveOrder;
 
-  const answer = async (entry: HomeFeedEntry, response: HomeFeedResponse, text: string) => {
+  const answer = async (
+    ask: Exclude<Ask, { type: "conversation" }>,
+    response: HomeFeedResponse,
+    text: string,
+  ) => {
     if (answering !== null || order[0] === undefined) return;
     const clicked = Date.now();
     setAnswering({ order, text, phase: "sending" });
-    if (await update(entry, { type: "respond", response })) {
+    const applied =
+      ask.type === "card"
+        ? await update(ask.entry, { type: "respond", response })
+        : await answerProgress(ask.entry, text);
+    if (applied) {
       await wait(CLICK_MS - (Date.now() - clicked));
       setAnswering({ order, text, phase: "sent" });
       await wait(SENT_MS);
-      setAnswered((current) => [...current, askedVersion(entry)]);
+      const version = ask.type === "card" ? askedVersion(ask.entry) : workVersion(ask.entry);
+      setAnswered((current) => [...current, version]);
     }
     setAnswering(null);
   };

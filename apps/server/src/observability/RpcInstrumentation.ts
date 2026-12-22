@@ -105,6 +105,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.homeFeedRefresh]: "home-feed",
   [WS_METHODS.progressSubscribe]: "progress",
   [WS_METHODS.progressHide]: "progress",
+  [WS_METHODS.progressAnswer]: "progress",
   [WS_METHODS.botWidgetsSubscribe]: "bot-widgets",
   [WS_METHODS.botWidgetsToggle]: "bot-widgets",
   [WS_METHODS.botWidgetsRemove]: "bot-widgets",

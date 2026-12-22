@@ -82,6 +82,8 @@ const work = (title: string, botId: string, state: ProgressItem["state"]): Progr
   item: {
     id: ProgressItemId.make(title),
     projectId: ProjectId.make(botId),
+    conversationId: null,
+    choices: [],
     key: title,
     title,
     state,
@@ -164,7 +166,8 @@ describe("deriveHomeBriefing", () => {
       ],
     });
     expect(line.map((standing) => standing.asks.map(askId))).toEqual([["card"], ["ferry"]]);
-    expect(progress).toHaveLength(4);
+    // What the card asks is not listed under it again.
+    expect(progress.map(({ item }) => item.title)).toEqual(["cabin", "asked", "film"]);
   });
 
   it("puts overdue tasks first, then important ones, then the next due, and drops ticked lists", () => {
