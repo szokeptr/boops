@@ -24,7 +24,7 @@ import { formatShortTimestamp } from "~/timestampFormat";
 
 import { ArtifactTile } from "../artifacts/ArtifactTile";
 import { compareArtifacts } from "../artifacts/artifactThumbnails";
-import { useOpenBot } from "../bots/BotSidebar";
+import { useOpenBot } from "../bots/useBotRoster";
 import { Button } from "../ui/button";
 import {
   Menu,

@@ -14,7 +14,7 @@ const STANCE = 6;
 const EDGE = 16;
 const GAP = 4;
 
-const feetOf = (bot: Pick<BotRow, "avatar" | "name"> | null) =>
+export const feetOf = (bot: Pick<BotRow, "avatar" | "name"> | null) =>
   furFeetInset(furLookFor(bot?.avatar, bot?.name ?? ""));
 
 /** The bots waiting on the user, standing on the card: the one asking in front, full size. */

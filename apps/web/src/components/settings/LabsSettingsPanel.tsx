@@ -4,7 +4,15 @@ import { managedCapabilityDenial } from "@t3tools/contracts";
 
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
+import {
+  NAV_LAYOUTS,
+  NAV_SWITCH_AVAILABLE,
+  type NavLayout,
+  setNavLayout,
+  useNavLayout,
+} from "../nav/navLayout";
 import { Button } from "../ui/button";
+import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { ScopedSwitch } from "./ScopedSwitch";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { searchableSetting } from "./settingsSearch";
@@ -22,8 +30,38 @@ export function LabsSettingsPanel() {
         {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
         <LinkedEnvironmentsRow />
       </SettingsSection>
+      {NAV_SWITCH_AVAILABLE ? <NavigationSection /> : null}
       <LegacyFeaturesSection />
     </SettingsPageContainer>
+  );
+}
+
+/** Dev builds only: the navigation layouts up for a decision. */
+function NavigationSection() {
+  const layout = useNavLayout();
+  return (
+    <SettingsSection id="navigation" title="Navigation preview">
+      <SettingsRow
+        title="Way around the app"
+        description={`${NAV_LAYOUTS.find(({ id }) => id === layout)?.summary}. ⌃⌥⇧N flips through them from anywhere.`}
+        control={
+          <ToggleGroup
+            aria-label="Way around the app"
+            value={[layout]}
+            onValueChange={(next) => {
+              const [value] = next;
+              if (value !== undefined) setNavLayout(value as NavLayout);
+            }}
+          >
+            {NAV_LAYOUTS.map(({ id, name }) => (
+              <Toggle key={id} value={id}>
+                {name}
+              </Toggle>
+            ))}
+          </ToggleGroup>
+        }
+      />
+    </SettingsSection>
   );
 }
 

@@ -1,3 +1,4 @@
+import { useNavLayout } from "../nav/navLayout";
 import { useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties } from "react";
 import { useStore } from "zustand";
 import { ChatCanvasContext } from "./ChatCanvasContext";
@@ -72,12 +73,14 @@ export function ChatCanvas({
       ? false
       : selectThreadPanelOpen(state.threadPanelVisibilityByThreadKey, threadRef, "inline"),
   );
+  const inRooms = useNavLayout() === "rooms";
   const model = resolveChatCanvasModel({
     measurements,
     detailsCardMeasurement,
     threadRef,
     preview,
     detailsCardInlineOpen,
+    detailsCardStandsInRoom: inRooms,
   });
   const context = {
     container: model.container,

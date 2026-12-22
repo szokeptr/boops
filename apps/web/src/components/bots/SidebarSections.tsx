@@ -57,10 +57,13 @@ type Sections = ReadonlyArray<OrganizedSidebarSection<SidebarEntry>>;
 // Rows, not gaps: a drop between rows lands on neither and is cancelled.
 const collisionDetection: CollisionDetection = (args) => pointerWithin(args);
 
-function dropEdge(event: DragMoveEvent | DragEndEvent): "before" | "after" {
+function dropEdge(event: DragMoveEvent | DragEndEvent, axis: "x" | "y"): "before" | "after" {
   const dragged = event.active.rect.current.translated;
   const over = event.over?.rect;
   if (!dragged || !over) return "after";
+  if (axis === "x") {
+    return dragged.left + dragged.width / 2 < over.left + over.width / 2 ? "before" : "after";
+  }
   return dragged.top + dragged.height / 2 < over.top + over.height / 2 ? "before" : "after";
 }
 
@@ -112,7 +115,12 @@ function applyDrop(
 }
 
 /** Drag and drop across the sidebar: rows between sections, and sections among themselves. */
-export function SidebarDnd(props: { readonly sections: Sections; readonly children: ReactNode }) {
+export function SidebarDnd(props: {
+  readonly sections: Sections;
+  /** Which way a section's bots run. */
+  readonly axis?: "x" | "y";
+  readonly children: ReactNode;
+}) {
   const api = use(SidebarSectionsContext);
   const [dragLabel, setDragLabel] = useState<string | null>(null);
   const [hint, setHint] = useState<SidebarDropHint | null>(null);
@@ -121,11 +129,14 @@ export function SidebarDnd(props: { readonly sections: Sections; readonly childr
     // Long-press on touch, so a swipe still scrolls the list.
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
   );
+  const axisOf = (drag: SidebarDragData | undefined) =>
+    drag?.kind === "item" ? (props.axis ?? "y") : "y";
   const onDragMove = (event: DragMoveEvent) => {
     const drag = event.active.data.current as SidebarDragData | undefined;
     const drop = event.over?.data.current as SidebarDropData | undefined;
     // An item dropped on a header goes first, so the line sits under the header.
-    const edge = drag?.kind === "item" && drop?.kind === "section" ? "after" : dropEdge(event);
+    const edge =
+      drag?.kind === "item" && drop?.kind === "section" ? "after" : dropEdge(event, axisOf(drag));
     const next = event.over ? { id: String(event.over.id), edge } : null;
     if (next?.id !== hint?.id || next?.edge !== hint?.edge) setHint(next);
   };
@@ -136,7 +147,7 @@ export function SidebarDnd(props: { readonly sections: Sections; readonly childr
     const drag = event.active.data.current as SidebarDragData | undefined;
     const drop = event.over?.data.current as SidebarDropData | undefined;
     if (!api || !drag || !drop) return;
-    const next = applyDrop(api.layout, props.sections, drag, drop, dropEdge(event));
+    const next = applyDrop(api.layout, props.sections, drag, drop, dropEdge(event, axisOf(drag)));
     if (next !== null) api.update(() => next);
   };
   return (
@@ -182,6 +193,10 @@ function sectionContextMenu(index: number, count: number): ContextMenuItem[] {
 export function SidebarSectionBlock(props: {
   readonly entry: OrganizedSidebarSection<SidebarEntry>;
   readonly index: number;
+  readonly headerVariant?: "default" | "plain";
+  readonly listClassName?: string;
+  /** Says a section is empty even while nothing is dragged. */
+  readonly emptyHint?: string;
   readonly renderItem: (item: SidebarEntry, sectionId: SidebarSectionId) => ReactNode;
 }) {
   const api = use(SidebarSectionsContext);
@@ -236,6 +251,7 @@ export function SidebarSectionBlock(props: {
           />
         ) : (
           <CollapsibleSectionHeader
+            variant={props.headerVariant ?? "default"}
             expanded={!section.collapsed}
             onClick={() =>
               api.update((layout) =>
@@ -274,11 +290,13 @@ export function SidebarSectionBlock(props: {
         )}
       </div>
       {section.collapsed ? null : items.length === 0 ? (
-        itemDragActive ? (
-          <p className="px-2 pb-1 text-xs text-sidebar-muted-foreground">Drag bots here.</p>
+        itemDragActive || props.emptyHint ? (
+          <p className="px-2 pb-1 text-xs text-sidebar-muted-foreground">
+            {props.emptyHint ?? "Drag bots here."}
+          </p>
         ) : null
       ) : (
-        <ul className="flex flex-col gap-px">
+        <ul className={cn("flex flex-col gap-px", props.listClassName)}>
           {items.map((item) => props.renderItem(item, section.id))}
         </ul>
       )}
@@ -315,11 +333,14 @@ function SectionTitleInput(props: {
 }
 
 /** The header over bots in no section; dropping a row on it takes the row out of its section. */
-export function UnsortedHeader(props: { readonly label: string }) {
+export function UnsortedHeader(props: {
+  readonly label: string;
+  readonly variant?: "default" | "plain";
+}) {
   const { setNodeRef, isOver } = useSidebarUnsortedDrop("unsorted:bots");
   return (
     <div ref={setNodeRef} className={cn("mt-2 rounded-md", isOver && "bg-sidebar-row-hover")}>
-      <SectionHeader>{props.label}</SectionHeader>
+      <SectionHeader variant={props.variant ?? "default"}>{props.label}</SectionHeader>
     </div>
   );
 }

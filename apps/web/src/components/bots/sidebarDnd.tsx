@@ -105,8 +105,19 @@ export function useSidebarUnsortedDrop(id: string) {
 
 export function sidebarEntryDndClassName(
   dnd: Pick<SidebarEntryDnd, "isDragging" | "dropEdge"> | undefined,
+  axis: "x" | "y" = "y",
 ) {
   if (dnd === undefined) return undefined;
+  if (axis === "x") {
+    return cn(
+      "relative",
+      dnd.isDragging && "opacity-40",
+      dnd.dropEdge !== null &&
+        "after:pointer-events-none after:absolute after:inset-y-2 after:w-0.5 after:rounded-full after:bg-primary",
+      dnd.dropEdge === "before" && "after:-left-2",
+      dnd.dropEdge === "after" && "after:-right-2",
+    );
+  }
   return cn(
     "relative",
     dnd.isDragging && "opacity-40",

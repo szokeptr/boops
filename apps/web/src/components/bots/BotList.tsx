@@ -39,7 +39,8 @@ const ROW_CLASS = cn(ENTRY_CLASS, "flex w-full items-center gap-3 px-2 py-2 text
 
 const TILE_CLASS = cn(ENTRY_CLASS, "flex size-full flex-col items-center px-1 pt-1.5 pb-2.5");
 
-const coatStyle = (row: BotRow) =>
+/** The bot's own colour, for whatever is selected or tinted in its name. */
+export const coatStyle = (row: Pick<BotRow, "avatar" | "name">) =>
   ({ "--bot-coat": furLookFor(row.avatar, row.name).coat }) as CSSProperties;
 
 export function BotList(props: BotListProps) {
@@ -86,7 +87,7 @@ export function BotList(props: BotListProps) {
   );
 }
 
-function botRowLabel(row: BotRow): string {
+export function botRowLabel(row: BotRow): string {
   const status =
     row.status === "needs-you" ? "needs you" : row.status === "working" ? "working" : null;
   const madeBy = row.madeBy === null ? null : `made by ${row.madeBy}`;

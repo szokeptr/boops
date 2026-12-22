@@ -165,6 +165,80 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   );
 }
 
+/* The navigation layouts being compared (components/nav). Each places the window controls (hide,
+   back, forward) once; `!important` outranks the inset the sidebar provider sets inline. */
+[data-nav-layout]:not([data-nav-layout="classic"]) {
+  /* A step off the page, so the navigation reads as its own material in any theme. */
+  --nav-surface: color-mix(in srgb, var(--sidebar), var(--contrast-foreground) 3%);
+  --nav-room-surface: color-mix(in srgb, var(--sidebar), var(--contrast-foreground) 1%);
+
+  @variant dark {
+    --nav-surface: color-mix(in srgb, var(--sidebar), var(--contrast-foreground) 7%);
+    --nav-room-surface: color-mix(in srgb, var(--sidebar), var(--contrast-foreground) 3.5%);
+  }
+
+  & [data-app-sidebar] {
+    --sidebar-row-hover: color-mix(in srgb, var(--contrast-foreground) 5%, transparent);
+    --sidebar-row-active: color-mix(in srgb, var(--contrast-foreground) 10%, transparent);
+  }
+
+  & [data-slot="sidebar-inner"] {
+    background-color: var(--nav-surface);
+  }
+}
+
+[data-nav-layout="outline"] {
+  /* Deep enough that a row cut off by the footer reads as more to come. */
+  & [data-app-sidebar] [data-slot="scroll-area-viewport"] {
+    --fade-size: 1.75rem !important;
+  }
+
+  --nav-controls-left: var(--workspace-controls-left);
+  --workspace-titlebar-content-left: calc(var(--workspace-controls-left) + 6.25rem) !important;
+}
+
+[data-nav-layout="rooms"] {
+  /* Wide enough to centre the Mac window's buttons over the faces below them. */
+  --nav-rail-width: 84px;
+  --sidebar-width-icon: var(--nav-rail-width) !important;
+  --nav-controls-left: calc(var(--nav-rail-width) + 0.625rem);
+  --workspace-titlebar-content-left: 7rem !important;
+
+  @media (max-width: 767px) {
+    --nav-controls-left: var(--workspace-controls-left);
+  }
+}
+
+[data-nav-layout="shelf"] {
+  --nav-shelf-height: 0px;
+  --nav-shelf-start: calc(var(--workspace-controls-left) + 6.25rem);
+  --nav-controls-left: var(--workspace-controls-left);
+  --workspace-titlebar-content-left: calc(var(--nav-controls-left) + 6.25rem) !important;
+
+  &:has([data-shelf="shown"]) {
+    --nav-shelf-height: 58px;
+    --workspace-titlebar-content-left: var(--workspace-gutter-start) !important;
+    --workspace-topbar-height: 44px;
+    --workspace-controls-top: var(--nav-shelf-height);
+
+    /* The shelf already has the window's controls, so a page with no toolbar needs no row. */
+    & [data-page-header="bare"] {
+      height: 1.5rem !important;
+      min-height: 0 !important;
+    }
+  }
+
+  /* Placed inside the header, which already starts below the shelf. */
+  & [data-chat-header] > .absolute[data-workspace-titlebar-controls] {
+    top: 0;
+  }
+
+  & [data-slot="sidebar-inset"] {
+    height: calc(100dvh - var(--nav-shelf-height));
+    margin-top: var(--nav-shelf-height);
+  }
+}
+
 /* The font tokens are declared outside the inline theme so utilities reference
    the variables and Settings -> Appearance can override them at runtime. The
    default stacks are mirrored in `appearanceFonts.ts`. */

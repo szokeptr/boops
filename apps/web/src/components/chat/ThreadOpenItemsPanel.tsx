@@ -7,11 +7,12 @@ import { useNowMinute } from "../../hooks/useNowMinute";
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { type HomeFeedEntry, useHomeFeed, useHomeFeedCommands } from "../../state/homeFeed";
 import { formatShortTimestamp } from "../../timestampFormat";
-import { useOpenBot } from "../bots/BotSidebar";
+import { useOpenBot } from "../bots/useBotRoster";
 import { AskChoices, BotTint } from "../homeFeed/HomeAskCard";
 import type { HomeCardActions } from "../homeFeed/homeFeedActions";
 import { HomeTaskRow } from "../homeFeed/HomeTaskRow";
 import { homeFeedCardAnchor } from "../homeFeed/useChecklistTicks";
+import { useNavLayout } from "../nav/navLayout";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 
 const isAsk = ({ card }: HomeFeedEntry) =>
@@ -34,12 +35,14 @@ export function ThreadOpenItemsPanel(props: { readonly project: EnvironmentProje
   const asks = items.filter((item) => isAsk(item.entry) && item.entry.card.response === null);
   const tasks = items.filter((item) => !isAsk(item.entry));
 
+  // The navigation options mark a waiting bot in amber, and tasks alone never do.
+  const classic = useNavLayout() === "classic";
   if (asks.length + tasks.length === 0) return null;
 
   return (
     <ThreadDetailsSection
       headingId="thread-details-open-items-heading"
-      title="Waiting for you"
+      title={!classic && asks.length === 0 ? "To do" : "Waiting for you"}
       data-thread-open-items-panel
     >
       <ul className="m-0 flex list-none flex-col gap-1.5 p-0">

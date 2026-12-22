@@ -40,6 +40,19 @@ import {
 import { BackgroundThreadAnnouncer } from "./BackgroundThreadAnnouncer";
 import { HistorySwipeNavigation } from "./HistorySwipeNavigation";
 import BotSidebar from "./bots/BotSidebar";
+import { NavControls } from "./nav/NavControls";
+import {
+  NAV_PREVIEW_WINDOW_BUTTONS,
+  NAV_SWITCH_AVAILABLE,
+  type NavLayout,
+  useNavLayout,
+} from "./nav/navLayout";
+import { NavLayoutSwitch } from "./nav/NavLayoutSwitch";
+import { useNavPlace } from "./nav/navPlace";
+import { OutlinePeek } from "./nav/OutlinePeek";
+import { OutlineSidebar } from "./nav/OutlineSidebar";
+import { RoomsSidebar } from "./nav/RoomsSidebar";
+import { Shelf } from "./nav/Shelf";
 import { SidebarBrandWidthProbe } from "./sidebar/SidebarChrome";
 import { isAppModalPage } from "./sidebar/mainAppLocation";
 import {
@@ -112,15 +125,15 @@ function readWindowFullscreen(): boolean {
   return windowFullscreenSnapshot;
 }
 
-function readInitialThreadSidebarWidth(): number {
+function readInitialSidebarWidth(storageKey: string, initial: number | null): number {
   try {
     return resolveInitialThreadSidebarWidth(
-      getLocalStorageItem(THREAD_SIDEBAR_WIDTH_STORAGE_KEY, Schema.Finite),
+      getLocalStorageItem(storageKey, Schema.Finite) ?? initial,
       window.innerWidth,
     );
   } catch (error) {
     console.error("Could not read persisted thread sidebar width.", error);
-    return resolveInitialThreadSidebarWidth(null, window.innerWidth);
+    return resolveInitialThreadSidebarWidth(initial, window.innerWidth);
   }
 }
 
@@ -288,7 +301,7 @@ function registerAppShellCommands(router: AnyRouter, shellElement: Element): () 
   };
 }
 
-function SidebarControl() {
+function SidebarControl(props: { readonly layout: NavLayout; readonly roomless: boolean }) {
   const router = useRouter();
   const usagePageOpen = useLocation({ select: (location) => location.pathname === "/usage" });
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
@@ -345,6 +358,18 @@ function SidebarControl() {
       node === null ? undefined : registerAppShellCommands(router, node),
   );
 
+  if (props.layout !== "classic") {
+    return (
+      <div
+        ref={appShellCommandsRef}
+        className="pointer-events-none fixed top-0 left-[var(--nav-controls-left)] z-50 flex h-13 items-center wco:top-[env(titlebar-area-y,0px)]"
+        data-sidebar-control=""
+      >
+        {isMobile && mobileSheetMounted ? null : <NavControls roomless={props.roomless} />}
+      </div>
+    );
+  }
+
   return (
     <div
       ref={appShellCommandsRef}
@@ -386,7 +411,32 @@ function SidebarControl() {
   );
 }
 
+/** Each layout keeps the width its own sidebar was dragged to. */
+const SIDEBAR_WIDTH_BY_LAYOUT: Record<
+  NavLayout,
+  { readonly storageKey: string; readonly initial: number | null; readonly minimum: number }
+> = {
+  classic: { storageKey: THREAD_SIDEBAR_WIDTH_STORAGE_KEY, initial: null, minimum: 0 },
+  outline: { storageKey: "boops:nav-outline-width", initial: 264, minimum: 220 },
+  rooms: { storageKey: "boops:nav-rooms-width", initial: 368, minimum: 324 },
+  shelf: { storageKey: THREAD_SIDEBAR_WIDTH_STORAGE_KEY, initial: null, minimum: 0 },
+};
+
 export function AppSidebarLayout({ children }: { children: ReactNode }) {
+  const layout = useNavLayout();
+  // Remounts on a switch, so no layout starts from another one's measurements.
+  return (
+    <AppShell key={layout} layout={layout}>
+      {children}
+    </AppShell>
+  );
+}
+
+function AppShell({ layout, children }: { layout: NavLayout; children: ReactNode }) {
+  const widths = SIDEBAR_WIDTH_BY_LAYOUT[layout];
+  const { page, botKey: roomBotKey } = useNavPlace();
+  // Rooms are for bots. Home and Artifacts are pages, which get the width instead.
+  const roomless = layout === "rooms" && roomBotKey === null && page !== "other";
   const sidebarArea = workspaceAreaProps("sidebar", 0, "Bots");
   const { active: panelAnimationsActive, durationMs: panelAnimationDurationMs } =
     usePanelAnimationSettings();
@@ -394,31 +444,38 @@ export function AppSidebarLayout({ children }: { children: ReactNode }) {
   const panelAnimationsSuppressed = usePanelNavigationSuppression(pathname);
   const routePanelAnimationsActive = panelAnimationsActive && !panelAnimationsSuppressed;
   const isMacosDesktop = isElectron && isMacPlatform(navigator.platform);
-  const [sidebarWidth, setSidebarWidth] = useState(readInitialThreadSidebarWidth);
+  const [sidebarWidth, setSidebarWidth] = useState(() =>
+    readInitialSidebarWidth(widths.storageKey, widths.initial),
+  );
   // A clamped drag may not change width, so viewport changes need a separate subscription.
   const viewportWidth = useSyncExternalStore(subscribeToViewportWidth, readViewportWidth);
   const [brandWidth, setBrandWidth] = useState(0);
-  const sidebarMinimumWidth = resolveThreadSidebarMinimumWidth(brandWidth);
+  const sidebarMinimumWidth = Math.max(
+    widths.minimum,
+    resolveThreadSidebarMinimumWidth(brandWidth),
+  );
   const sidebarMaximumWidth = resolveThreadSidebarMaximumWidth(viewportWidth, sidebarMinimumWidth);
   const resetSidebarWidth = () => {
     try {
-      removeLocalStorageItem(THREAD_SIDEBAR_WIDTH_STORAGE_KEY);
+      removeLocalStorageItem(widths.storageKey);
     } catch (error) {
       console.error("Could not clear persisted thread sidebar width.", error);
     }
-    setSidebarWidth(resolveInitialThreadSidebarWidth(null, viewportWidth));
+    setSidebarWidth(resolveInitialThreadSidebarWidth(widths.initial, viewportWidth));
   };
   const isWindowFullscreen = useSyncExternalStore(
     subscribeToWindowFullscreen,
     readWindowFullscreen,
   );
   const windowControlsInsetStyle = (
-    isMacosDesktop && !isWindowFullscreen
+    (isMacosDesktop && !isWindowFullscreen) || NAV_PREVIEW_WINDOW_BUTTONS
       ? { "--workspace-controls-left": MACOS_TRAFFIC_LIGHTS_LEFT_INSET }
       : {}
   ) as CSSProperties;
   const sidebarProviderStyle = {
-    "--sidebar-width": `${clampThreadSidebarWidth(sidebarWidth, sidebarMinimumWidth, sidebarMaximumWidth)}px`,
+    "--sidebar-width": roomless
+      ? "var(--nav-rail-width)"
+      : `${clampThreadSidebarWidth(sidebarWidth, sidebarMinimumWidth, sidebarMaximumWidth)}px`,
     "--panel-animation-duration": `${panelAnimationDurationMs}ms`,
     ...windowControlsInsetStyle,
   } as CSSProperties;
@@ -428,35 +485,52 @@ export function AppSidebarLayout({ children }: { children: ReactNode }) {
       <SidebarProvider
         className="h-dvh! min-h-0!"
         data-panel-animations={routePanelAnimationsActive ? "true" : "false"}
+        data-nav-layout={layout}
+        data-nav-room={roomless ? "none" : undefined}
         defaultOpen
         style={sidebarProviderStyle}
       >
         <SidebarBrandWidthProbe onWidthChange={setBrandWidth} />
-        <Sidebar
-          side="left"
-          collapsible="offcanvas"
-          data-app-sidebar=""
-          {...sidebarArea}
-          role="navigation"
-          aria-label="Bots"
-          resizable={{
-            maxWidth: sidebarMaximumWidth,
-            minWidth: sidebarMinimumWidth,
-            shouldAcceptWidth: ({ currentWidth, nextWidth, wrapper }) =>
-              nextWidth <= currentWidth ||
-              wrapper.clientWidth - nextWidth >= THREAD_MAIN_CONTENT_MIN_WIDTH,
-            storageKey: THREAD_SIDEBAR_WIDTH_STORAGE_KEY,
-            onResize: setSidebarWidth,
-          }}
-          style={windowControlsInsetStyle}
-        >
-          <BotSidebar />
-          <SidebarRail onDoubleClick={resetSidebarWidth} />
-        </Sidebar>
+        {layout === "shelf" ? (
+          <Shelf />
+        ) : (
+          <Sidebar
+            side="left"
+            // Rooms keeps its rail when the room beside it is hidden.
+            collapsible={layout === "rooms" ? "icon" : "offcanvas"}
+            data-app-sidebar=""
+            {...sidebarArea}
+            role="navigation"
+            aria-label="Bots"
+            resizable={
+              !roomless && {
+                maxWidth: sidebarMaximumWidth,
+                minWidth: sidebarMinimumWidth,
+                shouldAcceptWidth: ({ currentWidth, nextWidth, wrapper }) =>
+                  nextWidth <= currentWidth ||
+                  wrapper.clientWidth - nextWidth >= THREAD_MAIN_CONTENT_MIN_WIDTH,
+                storageKey: widths.storageKey,
+                onResize: setSidebarWidth,
+              }
+            }
+            style={windowControlsInsetStyle}
+          >
+            {layout === "outline" ? (
+              <OutlineSidebar />
+            ) : layout === "rooms" ? (
+              <RoomsSidebar />
+            ) : (
+              <BotSidebar />
+            )}
+            {roomless ? null : <SidebarRail onDoubleClick={resetSidebarWidth} />}
+          </Sidebar>
+        )}
+        {layout === "outline" ? <OutlinePeek /> : null}
         {children}
         <BackgroundThreadAnnouncer />
-        <SidebarControl />
+        <SidebarControl layout={layout} roomless={roomless} />
         {isElectron ? <HistorySwipeNavigation /> : null}
+        {NAV_SWITCH_AVAILABLE ? <NavLayoutSwitch /> : null}
       </SidebarProvider>
     </PanelAnimationSuppressionProvider>
   );

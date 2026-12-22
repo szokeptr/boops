@@ -71,6 +71,9 @@ import {
   RotateCcwIcon,
   SettingsIcon,
   MonitorIcon,
+  HistoryIcon,
+  PanelLeftIcon,
+  UsersRoundIcon,
   PinIcon,
   PinOffIcon,
   SquarePenIcon,
@@ -92,6 +95,8 @@ import {
   type ReactNode,
 } from "react";
 import type { LegendListRef } from "@legendapp/list/react";
+import { setEveryoneOpen } from "./nav/everyoneStore";
+import { NAV_LAYOUTS, NAV_SWITCH_AVAILABLE, setNavLayout, useNavLayout } from "./nav/navLayout";
 import { useAtomValue } from "@effect/atom-react";
 
 import { isDesktopLocalConnectionTarget } from "../connection/desktopLocal";
@@ -1153,6 +1158,7 @@ function OpenCommandPaletteDialog(props: {
     }
   };
 
+  const navLayout = useNavLayout();
   const newBotAction: CommandPaletteActionItem = {
     kind: "action",
     value: "action:new-bot",
@@ -1482,6 +1488,79 @@ function OpenCommandPaletteDialog(props: {
       await navigate({ to: "/settings" });
     },
   });
+
+  if (navLayout !== "classic") {
+    actionItems.push({
+      kind: "submenu",
+      value: "action:bot-places",
+      searchTerms: ["go to", "bot", "activity", "settings", "runs", "routines"],
+      // Its items answer a search as "Go to Ledger activity".
+      title: "Go to...",
+      icon: <BotIcon className={ITEM_ICON_CLASS} />,
+      addonIcon: <BotIcon className={ADDON_ICON_CLASS} />,
+      groups: [
+        {
+          value: "bot-places",
+          label: "Bots",
+          items: projectPickerEntries.flatMap(({ group, targetProject }) => [
+            {
+              kind: "action" as const,
+              value: `action:bot-activity:${targetProject.environmentId}:${targetProject.id}`,
+              searchTerms: [group.displayName, "activity"],
+              title: `${group.displayName} activity`,
+              icon: <HistoryIcon className={ITEM_ICON_CLASS} />,
+              run: async () => {
+                await navigate({
+                  to: "/bots/$environmentId/$projectId/activity",
+                  params: {
+                    environmentId: targetProject.environmentId,
+                    projectId: targetProject.id,
+                  },
+                });
+              },
+            },
+            {
+              kind: "action" as const,
+              value: `action:bot-settings:${targetProject.environmentId}:${targetProject.id}`,
+              searchTerms: [group.displayName, "settings"],
+              title: `${group.displayName} settings`,
+              icon: <SettingsIcon className={ITEM_ICON_CLASS} />,
+              run: async () => {
+                await navigate({
+                  to: "/projects/$projectKey",
+                  params: { projectKey: group.projectKey },
+                });
+              },
+            },
+          ]),
+        },
+      ],
+    });
+    if (navLayout !== "outline") {
+      actionItems.push({
+        kind: "action",
+        value: "action:everyone",
+        searchTerms: ["everyone", "all bots", "overview", "sections", "arrange", "archived"],
+        title: "Show everyone",
+        icon: <UsersRoundIcon className={ITEM_ICON_CLASS} />,
+        run: async () => setEveryoneOpen(true),
+      });
+    }
+  }
+
+  if (NAV_SWITCH_AVAILABLE) {
+    for (const { id, name, summary } of NAV_LAYOUTS) {
+      actionItems.push({
+        kind: "action",
+        value: `action:nav-layout:${id}`,
+        searchTerms: ["navigation", "sidebar", "layout", "option", name],
+        title: `Navigation: ${name}`,
+        description: summary,
+        icon: <PanelLeftIcon className={ITEM_ICON_CLASS} />,
+        run: async () => setNavLayout(id),
+      });
+    }
+  }
 
   // Every group, so an archived project's thread still opens its own settings.
   const currentProjectGroup =

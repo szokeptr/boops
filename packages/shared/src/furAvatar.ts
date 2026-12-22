@@ -165,7 +165,9 @@ export function furLookFor(avatar: ProjectAvatar | null | undefined, name: strin
 
 /** How far above the bottom of its square canvas a bot's feet are drawn, as a share of it. */
 export function furFeetInset(look: FurLook): number {
-  return 0.1 + (look.shape === "flame" ? 0.03 : 0) + (look.extra === "wings" ? 0.035 : 0);
+  // Wings lift a wide body more, since they make the whole figure shrink to fit.
+  const wings = look.extra !== "wings" ? 0 : look.shape === "pillow" ? 0.09 : 0.035;
+  return 0.1 + (look.shape === "flame" ? 0.03 : look.shape === "wild" ? 0.015 : 0) + wings;
 }
 
 /** A random look, for rerolls. */

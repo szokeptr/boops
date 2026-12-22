@@ -15,6 +15,7 @@ import { useQuietThreadShells } from "../../state/entities";
 import { useUiStateStore } from "../../uiStateStore";
 import { WorkspaceBreadcrumbText } from "../WorkspaceBreadcrumb";
 import { BOT_ATTENTION_DOT } from "./BotStatusLabel";
+import { useNavLayout } from "../nav/navLayout";
 import { ScrollArea } from "../ui/scroll-area";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
@@ -69,6 +70,7 @@ export function BotConversationTabs(props: {
       <TooltipPopup side="bottom">New conversation</TooltipPopup>
     </Tooltip>
   );
+  const classic = useNavLayout() === "classic";
   // A lone "Chat" tab says nothing the bot's name does not.
   if (lone) return newConversationButton;
   const activeIsMain = tabs.some((tab) => tab.threadId === props.activeThreadId && tab.main);
@@ -78,7 +80,12 @@ export function BotConversationTabs(props: {
   return (
     <>
       <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border" />
-      <ScrollArea radius="none" hideScrollbars scrollFade className="min-w-0 flex-1">
+      <ScrollArea
+        radius="none"
+        hideScrollbars
+        scrollFade
+        className={cn("min-w-0", classic ? "flex-1" : "h-full w-fit flex-initial")}
+      >
         <nav
           aria-label={`${props.project.title} conversations`}
           className="flex h-full w-max min-w-full items-center gap-1"
@@ -95,9 +102,10 @@ export function BotConversationTabs(props: {
             ),
           )}
           {props.drafting ? <ActiveTab>{activeTab}</ActiveTab> : null}
-          {newConversationButton}
+          {classic ? newConversationButton : null}
         </nav>
       </ScrollArea>
+      {classic ? null : newConversationButton}
     </>
   );
 }

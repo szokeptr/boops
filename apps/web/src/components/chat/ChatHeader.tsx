@@ -10,8 +10,9 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { ChevronDownIcon, EllipsisIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, EllipsisIcon } from "lucide-react";
 import {
+  type ComponentProps,
   memo,
   useEffect,
   useRef,
@@ -45,6 +46,8 @@ import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
 import { BotAvatar } from "../bots/BotAvatar";
+import { useNavLayout } from "../nav/navLayout";
+import { useSidebar, useSidebarVisibility } from "../ui/sidebar";
 import { BotCallButton } from "../bots/BotCallButton";
 import { BotConversationTabs } from "../bots/BotConversationTabs";
 import { BotMenu } from "../bots/BotMenu";
@@ -110,6 +113,101 @@ function BotHeading(props: {
         </span>
       </span>
     </BotMenu>
+  );
+}
+
+type HeadingProps = ComponentProps<typeof BotConversationTabs>;
+
+/** The header only says what the navigation beside it does not. */
+function NavChatHeading(props: HeadingProps) {
+  const layout = useNavLayout();
+  const bot = <BotHeading project={props.project} onNewConversation={props.onNewConversation} />;
+  switch (layout) {
+    case "classic":
+      return (
+        <>
+          {bot}
+          <BotConversationTabs {...props} />
+        </>
+      );
+    case "shelf":
+      return (
+        <>
+          <BotMenu
+            project={props.project}
+            onNewConversation={props.onNewConversation}
+            className="-ms-2 min-w-0 rounded-lg px-2 py-1 transition-colors hover:bg-foreground/5"
+          >
+            <span className="block truncate font-semibold text-base text-foreground tracking-tight">
+              {props.project.title}
+            </span>
+          </BotMenu>
+          <BotConversationTabs {...props} />
+        </>
+      );
+    case "outline":
+      return <OutlineChatHeading {...props} />;
+    case "rooms":
+      return <RoomsChatHeading {...props} />;
+  }
+}
+
+function useIsMainConversation(props: HeadingProps) {
+  const row = useBotRow(props.project);
+  return !props.drafting && (row?.mainThreadId ?? null) === props.activeThreadId;
+}
+
+/** The outline shows the face and every conversation, so this is a plain title. */
+function OutlineChatHeading(props: HeadingProps) {
+  const listed = useSidebarVisibility();
+  const { isMobile } = useSidebar();
+  const main = useIsMainConversation(props);
+  return (
+    <>
+      {listed && !isMobile ? (
+        <BotMenu
+          project={props.project}
+          onNewConversation={props.onNewConversation}
+          className="-ms-2 min-w-0 rounded-lg px-2 py-1 transition-colors hover:bg-accent/60"
+        >
+          <span className="block truncate font-semibold text-base text-foreground tracking-tight">
+            {props.project.title}
+          </span>
+        </BotMenu>
+      ) : (
+        <BotHeading project={props.project} onNewConversation={props.onNewConversation} />
+      )}
+      {main ? null : (
+        <>
+          <ChevronRightIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground/70" />
+          <span className="flex min-w-0 items-center px-1.5 text-muted-foreground">
+            {props.renderActiveTab()}
+          </span>
+        </>
+      )}
+    </>
+  );
+}
+
+/** Beside its room only the conversation needs a name; without it, the bot and its tabs return. */
+function RoomsChatHeading(props: HeadingProps) {
+  const listed = useSidebarVisibility();
+  const { isMobile } = useSidebar();
+  const main = useIsMainConversation(props);
+  if (!listed || isMobile) {
+    return (
+      <>
+        <BotHeading project={props.project} onNewConversation={props.onNewConversation} />
+        <BotConversationTabs {...props} />
+      </>
+    );
+  }
+  return (
+    <span className="flex min-w-0 items-center font-semibold text-base tracking-tight">
+      {props.renderActiveTab(
+        main ? <WorkspaceBreadcrumbText>Chat</WorkspaceBreadcrumbText> : undefined,
+      )}
+    </span>
   );
 }
 
@@ -469,10 +567,7 @@ export const ChatHeader = memo(function ChatHeader({
         ) : null}
         <WorkspaceBreadcrumbItem current className="min-w-10 flex-1">
           {botProject ? (
-            <BotHeading project={botProject} onNewConversation={onNewThreadInProject} />
-          ) : null}
-          {botProject ? (
-            <BotConversationTabs
+            <NavChatHeading
               project={botProject}
               activeThreadId={activeThreadId}
               drafting={!isServerThread}

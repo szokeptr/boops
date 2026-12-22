@@ -6,7 +6,7 @@ import { useBotRows } from "../../hooks/useBotRows";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useAllEnvironmentArtifacts } from "../../state/artifacts";
 import { useHomeFeed } from "../../state/homeFeed";
-import { homeWaitingCount } from "../homeFeed/useHomeBriefing";
+import { homeWaitingBots } from "../homeFeed/useHomeBriefing";
 
 const DESTINATION_CLASS_NAME =
   "flex h-9 w-full items-center gap-3 rounded-xl px-2 text-sm font-medium text-sidebar-foreground/85 outline-hidden transition-colors duration-150 hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[active=true]:bg-sidebar-row-active data-[active=true]:text-sidebar-foreground data-[active=true]:shadow-xs";
@@ -17,7 +17,7 @@ export function SidebarDestinations(props: { readonly onNavigate: (() => void) |
   const feed = useHomeFeed();
   const bots = useBotRows();
   const nowMinute = useNowMinute();
-  const waiting = homeWaitingCount(feed.entries, bots, Date.parse(`${nowMinute}:00.000Z`));
+  const waiting = homeWaitingBots(feed.entries, bots, Date.parse(`${nowMinute}:00.000Z`)).size;
   const artifacts = useAllEnvironmentArtifacts();
   const artifactCount = artifacts.reduce((sum, { artifacts: list }) => sum + list.length, 0);
   const showArtifacts = artifacts.some((environment) => environment.allowed);

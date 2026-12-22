@@ -44,7 +44,7 @@ function BotHome() {
       role="main"
       className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
     >
-      <WorkspacePageHeader electron={isElectron}>
+      <WorkspacePageHeader electron={isElectron} bare={!isMobile}>
         {isMobile ? (
           <>
             {hasBots ? (

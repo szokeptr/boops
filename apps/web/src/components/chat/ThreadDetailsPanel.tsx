@@ -28,6 +28,7 @@ import {
   THREAD_DETAILS_PANEL_ICON_CLASS,
   THREAD_DETAILS_PANEL_LABEL_CLASS,
 } from "./threadDetailsPanelStyles";
+import { useNavLayout } from "../nav/navLayout";
 import { Menu, MenuPopup } from "../ui/menu";
 
 interface ThreadDetailsPanelProps extends Pick<
@@ -52,6 +53,8 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
     thread ? { environmentId: thread.environmentId, projectId: thread.projectId } : null,
   );
   const project = threadProject ?? props.draftProject ?? null;
+  // The outline lists the bot's artifacts beside the chat already.
+  const outlined = useNavLayout() === "outline";
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
 
   return (
@@ -93,7 +96,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 <ThreadOpenItemsPanel project={project} />
               ) : null}
 
-              {density === "full" && project && visible.artifacts ? (
+              {density === "full" && project && visible.artifacts && !outlined ? (
                 <ThreadArtifactsPanel
                   project={project}
                   threadRef={{ environmentId: props.environmentId, threadId: props.threadId }}

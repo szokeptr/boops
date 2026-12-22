@@ -9,11 +9,13 @@ import { useAllEnvironmentArtifacts, useArtifact } from "~/state/artifacts";
 
 import { isElectron } from "../../env";
 import { BotAvatar } from "../bots/BotAvatar";
-import { useOpenBot } from "../bots/BotSidebar";
+import { useOpenBot } from "../bots/useBotRoster";
 import { Button } from "../ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
 import { ScrollArea } from "../ui/scroll-area";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { useArtifactFilterStore } from "../nav/artifactFilter";
+import { useNavLayout } from "../nav/navLayout";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { ArtifactsEmpty, ArtifactsUnavailable, ArtifactViewerPanel } from "./ArtifactPanels";
 import { compareArtifacts } from "./artifactThumbnails";
@@ -23,7 +25,11 @@ import { ArtifactTile } from "./ArtifactTile";
 export function ArtifactsPage() {
   const environments = useAllEnvironmentArtifacts();
   const bots = new Map(useBotRows().map((row) => [row.key, row]));
-  const [botKey, setBotKey] = useState<string | null>(null);
+  // The navigation options link here with a bot already picked.
+  const classic = useNavLayout() === "classic";
+  const linked = useArtifactFilterStore();
+  const [own, setOwn] = useState<string | null>(null);
+  const [botKey, setBotKey] = classic ? [own, setOwn] : [linked.botKey, linked.setBotKey];
   const [query, setQuery] = useState("");
   const allowed = environments.filter((environment) => environment.allowed);
   const entries = allowed
@@ -54,7 +60,7 @@ export function ArtifactsPage() {
 
   return (
     <>
-      <WorkspacePageHeader electron={isElectron} />
+      <WorkspacePageHeader electron={isElectron} bare />
       <ScrollArea className="min-h-0 flex-1">
         <div className="mx-auto flex w-full max-w-6xl flex-col px-5 pt-3 pb-20 sm:px-8">
           <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
@@ -175,6 +181,7 @@ export function ArtifactDetailPage(props: {
 }) {
   const navigate = useNavigate();
   const backToGallery = () => void navigate({ to: "/artifacts" });
+  const layout = useNavLayout();
   const { artifact } = useArtifact(props.environmentId, props.artifactId);
   const openBot = useOpenBot();
   const bot =
@@ -187,25 +194,28 @@ export function ArtifactDetailPage(props: {
       environmentId={props.environmentId}
       artifactId={props.artifactId}
       onClose={backToGallery}
+      // The navigation options have a back button, and list the maker beside the page.
       leading={
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="All artifacts"
-                onClick={backToGallery}
-              />
-            }
-          >
-            <ArrowLeftIcon />
-          </TooltipTrigger>
-          <TooltipPopup side="bottom">All artifacts</TooltipPopup>
-        </Tooltip>
+        layout !== "classic" ? undefined : (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="All artifacts"
+                  onClick={backToGallery}
+                />
+              }
+            >
+              <ArrowLeftIcon />
+            </TooltipTrigger>
+            <TooltipPopup side="bottom">All artifacts</TooltipPopup>
+          </Tooltip>
+        )
       }
       maker={
-        bot === null ? undefined : (
+        bot === null || layout !== "classic" ? undefined : (
           <Tooltip>
             <TooltipTrigger
               render={

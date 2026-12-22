@@ -132,6 +132,22 @@ function DialogPopup({
   );
 }
 
+/** A dialog as large as the window, for a place you go to rather than a question you answer. */
+function DialogFullscreenPopup({ className, ...props }: DialogPrimitive.Popup.Props) {
+  return (
+    <DialogPortal>
+      <DialogPrimitive.Popup
+        className={cn(
+          "fixed inset-0 z-50 flex flex-col bg-background/94 text-foreground outline-none backdrop-blur-2xl transition-[scale,opacity] duration-200 ease-out data-ending-style:scale-102 data-ending-style:opacity-0 data-starting-style:scale-102 data-starting-style:opacity-0 motion-reduce:transition-none [-webkit-app-region:no-drag]",
+          className,
+        )}
+        data-slot="dialog-popup"
+        {...props}
+      />
+    </DialogPortal>
+  );
+}
+
 function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -166,10 +182,23 @@ function DialogFooter({
   );
 }
 
-function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
+function DialogTitle({
+  className,
+  size = "default",
+  ...props
+}: DialogPrimitive.Title.Props & {
+  /** page: heads a fullscreen dialog as a page's own title does. */
+  size?: "default" | "page";
+}) {
   return (
     <DialogPrimitive.Title
-      className={cn("wrap-anywhere font-semibold text-xl leading-snug", className)}
+      className={cn(
+        "wrap-anywhere",
+        size === "page"
+          ? "font-bold text-4xl tracking-tight"
+          : "font-semibold text-xl leading-snug",
+        className,
+      )}
       data-slot="dialog-title"
       {...props}
     />
@@ -214,6 +243,7 @@ export {
   DialogClose,
   DialogBackdrop,
   DialogBackdrop as DialogOverlay,
+  DialogFullscreenPopup,
   DialogPopup,
   DialogPopup as DialogContent,
   DialogHeader,

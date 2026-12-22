@@ -21,6 +21,7 @@ import { useProject, useQuietThreadShells } from "../../state/entities";
 import { useUiStateStore } from "../../uiStateStore";
 import { RelativeTime } from "../RelativeTime";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
+import { useNavLayout } from "../nav/navLayout";
 import { ScrollArea } from "../ui/scroll-area";
 import { SidebarInset } from "../ui/sidebar";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
@@ -70,6 +71,8 @@ export function BotActivityView(props: {
   readonly localLastVisitedAt?: Readonly<Record<string, string>>;
 }) {
   const { project } = props;
+  // The navigation options keep the bot in reach, and have a back button of their own.
+  const classic = useNavLayout() === "classic";
   const mainThreadId = resolveBotMainThreadId(project, props.threads);
   const chatThreadIds = useChatThreadIds(project.environmentId);
   const rows = deriveBotActivity({
@@ -81,8 +84,8 @@ export function BotActivityView(props: {
   const { coat } = furLookFor(project.avatar, project.title);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <WorkspacePageHeader electron={isElectron}>
-        {mainThreadId === null ? null : (
+      <WorkspacePageHeader electron={isElectron} bare={!classic}>
+        {mainThreadId === null || !classic ? null : (
           <Link
             to="/$environmentId/$threadId"
             params={{ environmentId: project.environmentId, threadId: mainThreadId }}
