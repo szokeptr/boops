@@ -35,6 +35,7 @@ import "~/index.css";
 import { environmentThreadDetails } from "../../state/threads";
 import { act, fakeTimers, render, stubGlobal } from "../../../test/render";
 import { ChangedFilesCard } from "./ChangedFilesTree";
+import { dismissContextMenu } from "../../contextMenuFallback";
 import { MessagesTimeline } from "./MessagesTimeline";
 import { makeStreamingTimelineFixture } from "../../test-fixtures";
 import {
@@ -797,17 +798,25 @@ describe("MessagesTimeline reactions", () => {
       .toBeInTheDocument();
   });
 
-  it("leaves right-click on a bot's bubble to the browser's own menu", async () => {
+  it("right-click on a bubble opens its menu, and leaves selected text to the browser", async () => {
     setup();
     await using screen = await renderTimeline(
       [message("Morning! Coffee first?", { role: "assistant" })],
       { directMessage: true, canOperateThread: true, onReactToMessage: vi.fn(async () => true) },
     );
-    const text = screen.getByText("Morning! Coffee first?").element();
-    const contextMenu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
-    text.dispatchEvent(contextMenu);
-    expect(contextMenu.defaultPrevented).toBe(false);
-    expect(document.querySelector("[data-slot=popover-popup]")).toBeNull();
+    const rightClick = (target: Element) => {
+      target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 2 }));
+      const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const paragraph = screen.getByText(/first\?/).element();
+    window.getSelection()?.selectAllChildren(paragraph);
+    expect(rightClick(paragraph)).toBe(false);
+    window.getSelection()?.removeAllRanges();
+    expect(rightClick(paragraph)).toBe(true);
+    await expect.element(page.getByRole("menuitem", { name: "Copy" })).toBeInTheDocument();
+    dismissContextMenu();
   });
 
   it("shows reactions without a bar where you cannot react", async () => {

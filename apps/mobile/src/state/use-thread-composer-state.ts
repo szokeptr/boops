@@ -70,7 +70,7 @@ import {
 } from "../features/threads/pending-thread-feed";
 import { threadAllowsProviderSwitch } from "./thread-provider-switching";
 import { getComposerReply, setComposerReply } from "./composer-reply";
-import { withReplyCitation } from "../lib/composerCitation";
+import { withReplyCitation } from "@t3tools/shared/assistantCitations";
 import { appAtomRegistry } from "../state/atom-registry";
 import { pendingThreadCreationMessage } from "./pending-thread-creation";
 import {

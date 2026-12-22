@@ -4,6 +4,7 @@ import {
   type ComposerDispatchMode,
   resolveComposerDispatchMode,
 } from "@t3tools/client-runtime/state/composer-dispatch";
+import { isMacPlatform } from "@t3tools/shared/keybindings";
 import { type ComposerPromptEditorHandle } from "../ComposerPromptEditorTiptap";
 import {
   type ComposerPromptHistoryPosition,
@@ -80,6 +81,9 @@ export function composerCommandKeyHandler(input: {
     replacement: string,
     options?: { expandedCursorAfterReplace?: number },
   ) => boolean;
+  /** Moves the reply to an older or newer message; false when this composer cannot. */
+  readonly stepReply: (direction: "older" | "newer") => boolean;
+  readonly cancelReply: () => boolean;
   readonly submitComposer: (
     event: undefined,
     dispatchMode: ComposerDispatchMode,
@@ -122,6 +126,8 @@ export function composerCommandKeyHandler(input: {
     resolveActiveComposerTrigger,
     readComposerSnapshot,
     applyPromptReplacement,
+    stepReply,
+    cancelReply,
     submitComposer,
   } = input;
 
@@ -221,7 +227,8 @@ export function composerCommandKeyHandler(input: {
     const menuIsActive =
       !isLiteralPendingAnswer && (composerMenuOpenRef.current || trigger !== null);
     if (key === "Escape") {
-      if (!menuIsActive || event.isComposing || event.keyCode === 229) return false;
+      if (event.isComposing || event.keyCode === 229) return false;
+      if (!menuIsActive) return cancelReply();
       dismissComposerTrigger(trigger);
       composerMenuOpenRef.current = false;
       return true;
@@ -243,6 +250,11 @@ export function composerCommandKeyHandler(input: {
       }
     }
     if ((key === "ArrowUp" || key === "ArrowDown") && submissionIntent === null) {
+      const primaryModifier = isMacPlatform(navigator.platform) ? event.metaKey : event.ctrlKey;
+      // Written text keeps the caret's own jump to its start and end.
+      if (primaryModifier && !event.shiftKey && !event.altKey && promptRef.current === "") {
+        return stepReply(key === "ArrowUp" ? "older" : "newer");
+      }
       return navigatePromptHistory(key === "ArrowUp" ? "backward" : "forward", event);
     }
     if (submissionIntent) {

@@ -60,7 +60,16 @@ import {
   SnapShotAttachmentDetails,
 } from "./SnapShotAttachmentDetails";
 import { GuestMessageName, guestBubbleClassName } from "./guestMessageStyle";
+import { MessageQuote } from "./AssistantCitationChip";
+import { AssistantCitationSource } from "./AssistantCitationSource";
+import {
+  MESSAGE_BUBBLE_ACTIONS_CLASS_NAME,
+  MESSAGE_REPLY_TARGET_CLASS_NAME,
+  MessageReplyButton,
+  useMessageBubbleMenu,
+} from "./MessageBubbleActions";
 import { MessageCopyButton } from "./MessageCopyButton";
+import { canReplyToMessage, splitLeadingQuotes } from "./messageReply";
 import {
   MESSAGE_REACTION_BUBBLE_CLEARANCE,
   MessageReactionBadges,
@@ -644,7 +653,10 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
   const senderBotName = userMessage.bot?.background
     ? userMessage.bot.name
     : (senderBot?.title ?? userMessage.bot?.name);
-  const resolvedContext = resolveUserMessageContext({ ...row.message, text: userMessage.text });
+  const messageContext = resolveUserMessageContext({ ...row.message, text: userMessage.text });
+  // The quotes a reply opens with are drawn as blocks, so the text below is only what was typed.
+  const { quotes, text: typedText } = splitLeadingQuotes(messageContext.text);
+  const resolvedContext = { ...messageContext, text: typedText };
   const onEditMessage = ctx.onEditMessage;
   const editable =
     onEditMessage !== undefined &&
@@ -683,6 +695,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
   // Images or videos sent without words show as media, not as a bubble around them.
   const mediaOnly =
     !folded &&
+    quotes.length === 0 &&
     userMessage.attribution !== "guest" &&
     resolvedContext.text.trim() === "" &&
     userAudio.length === 0 &&
@@ -712,6 +725,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
   // Files sent without words show as cards, not as a bubble around a name chip.
   const fileCardsOnly =
     !folded &&
+    quotes.length === 0 &&
     userMessage.attribution !== "guest" &&
     otherUserFiles.length > 0 &&
     regularImages.length + userVideos.length + userAudio.length + unknownAttachments.length === 0 &&
@@ -726,6 +740,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
     ).trim() === "";
   const audioOnly =
     !folded &&
+    quotes.length === 0 &&
     userMessage.attribution !== "guest" &&
     userAudio.length > 0 &&
     regularImages.length + userVideos.length + otherUserFiles.length + unknownAttachments.length ===
@@ -969,9 +984,23 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
       </div>
     ) : null;
 
+  const replyTarget = { message: row.message, itemId: row.projectedItem?.sourceItemId };
+  const replyToMessage = ctx.onReplyToMessage;
+  const onReply =
+    replyToMessage && !folded && canReplyToMessage(replyTarget)
+      ? () => replyToMessage(replyTarget)
+      : undefined;
+  const bubbleMenu = useMessageBubbleMenu({
+    onReply,
+    onEdit: editable ? () => setEditing(true) : undefined,
+    copyText: contextClipboardFragment ? copyText : plainText,
+    reaction,
+  });
+  // In a DM the actions float over the bubble's edge, so hidden ones leave no gap below it.
+  const overlayActions = ctx.directMessage && !folded && !coarsePointer;
   // Touch shows actions all the time, and narrow lanes have no room beside the
   // bubble, so both keep the actions on their own line.
-  const floatActions = row.groupedWithNext === true && !coarsePointer;
+  const floatActions = !overlayActions && row.groupedWithNext === true && !coarsePointer;
   const messageActions = (
     <div
       className={cn(
@@ -985,7 +1014,16 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
         </InlineButton>
       ) : null}
       <Tooltip>
-        <TooltipTrigger render={<p className="text-muted-foreground text-xs tabular-nums" />}>
+        <TooltipTrigger
+          render={
+            <p
+              className={cn(
+                "text-muted-foreground text-xs whitespace-nowrap tabular-nums",
+                overlayActions && "ps-1.5",
+              )}
+            />
+          }
+        >
           {formatDayAwareTimestamp(row.message.createdAt, ctx.timestampFormat)}
         </TooltipTrigger>
         <TooltipPopup>
@@ -996,6 +1034,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
         {typeof revertTurnCount === "number" && (
           <RevertUserMessageButton turnCount={revertTurnCount} messageId={row.message.id} />
         )}
+        {onReply ? <MessageReplyButton onReply={onReply} /> : null}
         <MessageReactionTrigger controller={reaction} />
         {editable ? <EditUserMessageButton onEdit={() => setEditing(true)} /> : null}
         {copyText && (
@@ -1076,8 +1115,12 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
       ) : null}
       <div
         ref={setReactionAnchor}
+        {...(ctx.directMessage && !folded && !editing ? bubbleMenu : {})}
+        data-message-bubble=""
+        data-replyable={onReply ? "" : undefined}
         className={cn(
           "relative min-w-0 max-w-[80%] rounded-2xl text-message-foreground",
+          ctx.replyTargetId === row.message.id && MESSAGE_REPLY_TARGET_CLASS_NAME,
           reaction.groups.length > 0 && MESSAGE_REACTION_BUBBLE_CLEARANCE,
           (mediaAboveText || row.groupedWithPrevious) && "rounded-tr-md",
           row.groupedWithNext && "rounded-br-md",
@@ -1140,6 +1183,13 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
               folded && !ctx.findActive && "max-h-96 overflow-auto",
             )}
           >
+            {quotes.length > 0 ? (
+              <div className="mb-1.5 flex flex-col gap-1.5" onCopyCapture={onBodyCopyCapture}>
+                {quotes.map(({ citation, source }) => (
+                  <MessageQuote key={source} citation={citation} copyMarkdown={source} />
+                ))}
+              </div>
+            ) : null}
             {!mediaAboveText && mediaBlock}
             {userAudio.length > 0 ? (
               <div className={cn("flex max-w-full flex-col gap-1", !audioOnly && "mb-2")}>
@@ -1250,19 +1300,42 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
               <UserMessageEditor
                 initialText={resolvedContext.text}
                 onCancel={() => setEditing(false)}
-                onSend={(text) => onEditMessage(row.message.id, text)}
+                onSend={(text) =>
+                  onEditMessage(
+                    row.message.id,
+                    [...quotes.map((quote) => quote.source), text].join("\n"),
+                  )
+                }
               />
             ) : fileCardsOnly || audioOnly ? null : (
               <div onCopyCapture={onBodyCopyCapture}>
-                <CollapsibleUserMessageBody
-                  text={resolvedContext.text}
-                  renderContextReference={renderContextReference}
-                  skills={ctx.skills}
-                  markdownCwd={ctx.markdownCwd}
-                  collapsible={!folded}
-                />
+                <AssistantCitationSource
+                  own
+                  messageId={row.message.id}
+                  itemKey={row.id}
+                  request={ctx.citationRequest}
+                  listRef={ctx.listRef}
+                >
+                  <CollapsibleUserMessageBody
+                    text={resolvedContext.text}
+                    renderContextReference={renderContextReference}
+                    skills={ctx.skills}
+                    markdownCwd={ctx.markdownCwd}
+                    collapsible={!folded}
+                  />
+                </AssistantCitationSource>
               </div>
             )}
+          </div>
+        ) : null}
+        {overlayActions && !editing ? (
+          <div
+            className={cn(
+              MESSAGE_BUBBLE_ACTIONS_CLASS_NAME,
+              "group-hover:opacity-100 pointer-fine:end-3 pointer-fine:group-hover:pointer-events-auto",
+            )}
+          >
+            {messageActions}
           </div>
         ) : null}
         {floatActions && !editing ? (
@@ -1283,7 +1356,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
         copyText={contextClipboardFragment ? copyText : plainText}
         onEdit={editable ? () => setEditing(true) : undefined}
       />
-      {(!folded || expanded) && !editing ? (
+      {(!folded || expanded) && !editing && !overlayActions ? (
         <div
           className={cn(
             "flex w-full max-w-[80%] justify-end pe-1",

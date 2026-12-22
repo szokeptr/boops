@@ -14,6 +14,7 @@ import {
   withMessageContext,
   makeThreadErrorSetter,
 } from "../ChatView.logic";
+import { withReplyCitation } from "@t3tools/shared/assistantCitations";
 import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
 import {
   AuthOrchestrationOperateScope,
@@ -171,6 +172,8 @@ type UsageLimitsPanel = ReturnType<typeof useUsageLimitsPanel>;
 type TimelineFollow = ReturnType<typeof useTimelineFollow>;
 
 interface ComposerSendInput {
+  /** A reply travels as a quote in the message text instead of a context record. */
+  readonly repliesAsQuotes: boolean;
   readonly environmentId: EnvironmentId;
   readonly routeThreadKey: string;
   readonly currentRouteThreadKeyRef: { readonly current: string | null };
@@ -340,6 +343,7 @@ export function useComposerSend(input: ComposerSendInput) {
     sideChatDisabledReason,
     handleNewThreadInActiveProject,
     persistThreadSettingsForNextTurn,
+    repliesAsQuotes,
   } = input;
   const linkedEnvironments = useLinkedEnvironments(environmentId);
   const handleNewThread = useNewThreadHandler();
@@ -628,10 +632,16 @@ export function useComposerSend(input: ComposerSendInput) {
       : promptRef.current;
     const replyTo =
       useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.replyTo ?? null;
+    // A bot's conversation quotes the message in the text, the format every client reads.
+    const replyRecord = repliesAsQuotes ? null : replyTo;
+    // A quote alone says nothing, so it does not make an empty draft worth sending.
+    const answersQuote =
+      draftPrompt.trim() !== "" || composerImages.length > 0 || composerFiles.length > 0;
     // The reply leads the message, so its card sits above the text it is about. Text that
     // already points at that response, from a pasted card, keeps its one reference.
-    const promptForSend =
-      replyTo && !collectInlineContextIds(draftPrompt).includes(replyTo.contextId)
+    const promptForSend = repliesAsQuotes
+      ? withReplyCitation(draftPrompt, answersQuote ? (replyTo?.citation ?? null) : null)
+      : replyTo && !collectInlineContextIds(draftPrompt).includes(replyTo.contextId)
         ? `${formatInlineContextReference(responseContextReference(replyTo))} ${draftPrompt}`
         : draftPrompt;
     const strandedThread = threadContextsOutsideEnvironment({
@@ -666,7 +676,7 @@ export function useComposerSend(input: ComposerSendInput) {
           previewAnnotations: composerPreviewAnnotations,
           threadContexts: composerThreadContexts,
           environmentContexts: composerEnvironmentContexts,
-          replyTo,
+          replyTo: replyRecord,
         },
         setThreadError,
         { dispatchMode, submissionIntent },
@@ -927,7 +937,7 @@ export function useComposerSend(input: ComposerSendInput) {
         previewAnnotations: composerPreviewAnnotationsSnapshot,
         threadContexts: composerThreadContextsSnapshot,
         environmentContexts: composerEnvironmentContextsSnapshot,
-        replyTo,
+        replyTo: replyRecord,
         attachments: composerAttachmentsSnapshot.map((attachment, index) => ({
           attachment,
           attachmentId: attachmentIds[index] ?? attachment.id,

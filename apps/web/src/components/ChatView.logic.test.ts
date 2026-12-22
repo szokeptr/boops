@@ -43,6 +43,7 @@ import {
   type OrchestrationV2ProjectedTurnItem,
   type WorktreeSetupSnapshot,
 } from "@t3tools/contracts";
+import { withReplyCitation } from "@t3tools/shared/assistantCitations";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -1264,6 +1265,15 @@ describe("snapshotComposerSend", () => {
     expect(snapshot.messageText).toContain(`t3-context://v1/response/${replyTo.contextId}`);
     expect(snapshot.draftText).toBe("why there?");
     expect(snapshot.replyTo).toBe(replyTo);
+
+    // A bot's conversation carries the reply as a quote in the text instead.
+    const quoted = snapshotComposerSend({
+      ...snapshot,
+      sendableTerminalContexts: [],
+      prompt: withReplyCitation("why there?", replyTo.citation),
+    });
+    expect(quoted.messageText).toContain("t3-citation://");
+    expect(quoted.draftText).toBe("why there?");
   });
 });
 
