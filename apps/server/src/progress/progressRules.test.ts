@@ -132,6 +132,10 @@ describe("applyReport", () => {
     expect(from.item.eta).toBeNull();
     const paced = applyReport(from, { done: 10 }, at(10));
     expect([paced.item.eta, paced.item.firstEta]).toEqual([at(40), null]);
+    // Counting from the start again starts the pace again.
+    const restarted = applyReport(paced, { done: 1 }, at(20));
+    expect(restarted.item.eta).toBeNull();
+    expect(applyReport(restarted, { done: 11 }, at(30)).item.eta).toBe(at(59));
     const promised = applyReport(paced, { done: 11, eta: at(90) }, at(11));
     expect([promised.item.eta, promised.item.firstEta]).toEqual([at(90), at(90)]);
     expect(applyReport(promised, { done: 30 }, at(20)).item.eta).toBe(at(90));
