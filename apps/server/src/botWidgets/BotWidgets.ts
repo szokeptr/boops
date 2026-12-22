@@ -26,6 +26,7 @@ import {
   pruneData,
   readPath,
   specProblems,
+  withoutNulls,
 } from "@t3tools/shared/botWidgets";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
@@ -150,11 +151,12 @@ const make = Effect.gen(function* () {
     const spec = decodeStoredSpec(row.spec_json);
     if (Option.isNone(spec)) return null;
     const data = fullData(row, spec.value);
-    const pruned =
-      data === null ? null : JSON.stringify(pruneData(data, placeholderPaths(spec.value)));
-    // The widget can still render its layout when its data is too large to send.
-    const dataJson =
-      pruned !== null && pruned.length <= BOT_WIDGET_MAX_SENT_DATA_CHARS ? pruned : null;
+    const pruned = JSON.stringify(
+      withoutNulls(pruneData(data ?? {}, placeholderPaths(spec.value))),
+    );
+    // The widget can still render its layout when its data is too large to send. Empty, not null:
+    // apps up to 0.1.9 save it as it comes, and a null fails every widget at once.
+    const dataJson = pruned.length <= BOT_WIDGET_MAX_SENT_DATA_CHARS ? pruned : "{}";
     const { data: _, ...specWithoutData } = spec.value;
     return {
       id: row.widget_id as BotWidgetId,

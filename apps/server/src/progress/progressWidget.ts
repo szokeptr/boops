@@ -3,16 +3,14 @@ import {
   BOT_WIDGET_SPEC_VERSION,
   type BotWidget,
   type BotWidgetBlock,
-  BotWidgetId,
   BotWidgetKey,
   type BotWidgetTone,
   isProgressOpen,
+  PROGRESS_WIDGET_ID,
   type ProgressItem,
   type ProjectId,
 } from "@t3tools/contracts";
 import { orderProgress, progressStillStatus, progressView } from "@t3tools/shared/progress";
-
-const PROGRESS_WIDGET_ID = BotWidgetId.make("in-progress");
 
 // Phones list widgets newest first and show the newest where the user picked none; this one must
 // never take that place from a widget a bot made.
@@ -108,7 +106,7 @@ export function progressWidget(
         },
       },
     },
-    dataJson: null,
+    dataJson: "{}",
     dataRevision: null,
     createdAt: LISTED_LAST,
     updatedAt: LISTED_LAST,

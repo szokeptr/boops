@@ -230,6 +230,9 @@ export const BotWidgetSpec = Schema.Struct({
 });
 export type BotWidgetSpec = typeof BotWidgetSpec.Type;
 
+/** The widget Boops makes itself, of every bot's work in progress. */
+export const PROGRESS_WIDGET_ID = BotWidgetId.make("in-progress");
+
 /** A bot's widget as clients receive it, with the data its placeholders read. */
 export const BotWidget = Schema.Struct({
   id: BotWidgetId,

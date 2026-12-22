@@ -1,6 +1,6 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { BotWidgetId, type EnvironmentId } from "@t3tools/contracts";
+import { BotWidgetId, type EnvironmentId, PROGRESS_WIDGET_ID } from "@t3tools/contracts";
 import * as Linking from "expo-linking";
 
 import { appAtomRegistry } from "../state/atom-registry";
@@ -32,7 +32,7 @@ export function botWidgetUrl(
       candidate.environmentId === item.environmentId && candidate.id === item.widget.projectId,
   );
   return {
-    botName: project?.title ?? null,
+    botName: item.widget.id === PROGRESS_WIDGET_ID ? "Every bot" : (project?.title ?? null),
     url:
       project?.mainThreadId != null
         ? Linking.createURL(`threads/${item.environmentId}/${project.mainThreadId}`)
@@ -103,10 +103,12 @@ async function publish(input: BotWidgetPublishInput) {
     }),
     pending,
   );
-  // What Edit Widget lists: the newest, then each widget with its bot.
+  // What Edit Widget lists: the newest, Boops' own, then each bot's.
+  const isBuiltIn = (ref: string) => parseBotWidgetRef(ref)?.widgetId === PROGRESS_WIDGET_ID;
+  const refs = [...props.order.filter(isBuiltIn), ...props.order.filter((ref) => !isBuiltIn(ref))];
   const options = [
     { name: "Newest", value: "Newest" },
-    ...props.order.map((ref) => ({
+    ...refs.map((ref) => ({
       name: props.widgets[ref]!.title,
       value: ref,
       subtitle: props.widgets[ref]!.bot,

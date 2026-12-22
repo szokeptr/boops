@@ -122,6 +122,20 @@ const capArrays = (value: unknown): unknown =>
   Array.isArray(value) ? value.slice(0, BOT_WIDGET_MAX_ARRAY_ITEMS) : value;
 
 /**
+ * The value without a JSON null in it. iOS keeps widget props as a property list, where one null
+ * makes the app fail to save any widget. A null in a list becomes blank, so indices still match.
+ */
+export function withoutNulls(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map((item) => (item === null ? "" : withoutNulls(item)));
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([key, item]) =>
+      item === null ? [] : [[key, withoutNulls(item)]],
+    ),
+  );
+}
+
+/**
  * Only the values the spec reads, with arrays cut short, so a large artifact does not fill the
  * widget extension's memory. Array indices are kept, so a checklist tap names the right item.
  * Numeric segments are written as object keys, which `readPath` reads back the same way.

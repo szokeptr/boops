@@ -1,4 +1,5 @@
 import type { BotWidget, BotWidgetLayouts, EnvironmentId } from "@t3tools/contracts";
+import { withoutNulls } from "@t3tools/shared/botWidgets";
 
 /** One bot widget as the Home Screen widget reads it. */
 export interface BotWidgetEntry {
@@ -73,7 +74,7 @@ export function botWidgetEntry(
     title: spec.title,
     bot: context.botName ?? "Your bot",
     layouts: spec.layouts,
-    data: parseData(item.widget.dataJson),
+    data: withoutNulls(parseData(item.widget.dataJson)) ?? {},
     ...(spec.accent === undefined ? {} : { accent: spec.accent }),
     ...(spec.staleAfterMinutes === undefined ? {} : { staleAfterMinutes: spec.staleAfterMinutes }),
     updatedAt: Date.parse(item.widget.updatedAt),
