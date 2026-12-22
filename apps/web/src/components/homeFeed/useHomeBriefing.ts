@@ -84,6 +84,19 @@ export function useHomeBriefing(input: {
   };
 }
 
+/** How many bots wait on the user, as Home's headline counts them. */
+export function homeWaitingCount(
+  entries: ReadonlyArray<HomeFeedEntry>,
+  bots: ReadonlyArray<BotRow>,
+  nowMs: number,
+): number {
+  return deriveHomeBriefing({
+    entries: entries.filter((entry) => !isAnswered(entry)),
+    bots,
+    now: nowMs,
+  }).line.length;
+}
+
 /** The feed keeps an answered question for a while; Home only asks what is still open. */
 function isAnswered({ card }: HomeFeedEntry): boolean {
   return (

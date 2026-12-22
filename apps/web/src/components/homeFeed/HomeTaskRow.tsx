@@ -10,8 +10,7 @@ import type { HomeFeedEntry } from "~/state/homeFeed";
 
 import { BotAvatar } from "../bots/BotAvatar";
 import { HomeRowActions } from "./HomeCardMenu";
-import type { HomeCardActions } from "./homeCards";
-import { markDone } from "./homeFeedActions";
+import { type HomeCardActions, markDone } from "./homeFeedActions";
 import { homeFeedCardAnchor, useChecklistTicks } from "./useChecklistTicks";
 
 const TICK_CLASS_NAME =
@@ -39,7 +38,7 @@ export function HomeTaskRow(props: {
   readonly bot: BotRow | null;
   readonly actions: HomeCardActions;
   readonly nowMs: number;
-  readonly formatClock: (time: Date) => string;
+  readonly formatClock: (epochMs: number) => string;
 }) {
   const { bot, actions, nowMs, formatClock } = props;
   const { entry } = props.task;
@@ -162,7 +161,7 @@ export function HomeTaskRow(props: {
 function dueLabel(
   content: HomeFeedCardContent,
   nowMs: number,
-  formatClock: (time: Date) => string,
+  formatClock: (epochMs: number) => string,
 ): string | null {
   if (content.type === "event") return taskTimeLabel(content, nowMs, formatClock);
   if (content.type === "reminder" && content.at !== undefined) {

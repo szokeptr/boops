@@ -32,7 +32,7 @@ import { isTerminalFocused } from "../../lib/terminalFocus";
 import { isModelPickerOpen } from "../../modelPickerVisibility";
 import { useShortcutModifierState } from "../../shortcutModifierState";
 import { useQuietThreadShell } from "../../state/entities";
-import { useEnvironmentMachines } from "../../state/environments";
+import { useEnvironmentMachines, usePrimaryEnvironmentId } from "../../state/environments";
 import { useSidebarLayout } from "../../state/sidebarLayout";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { buildThreadRouteParams } from "../../threadRoutes";
@@ -44,6 +44,7 @@ import { SidebarContent, SidebarGroup, useSidebar } from "../ui/sidebar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ArchivedBotList } from "./ArchivedBotList";
 import { BotList, BotListRow } from "./BotList";
+import { SidebarDestinations } from "./SidebarDestinations";
 import { useSidebarEntryDnd } from "./sidebarDnd";
 import {
   moveToSectionMenu,
@@ -226,7 +227,9 @@ export function BotListPanel({ onNavigate }: { readonly onNavigate?: () => void 
   }, [activeKey, keybindings, onNavigate, openBot, rows]);
 
   const showMachineBadges = new Set(botRows.map((row) => row.environmentId)).size > 1;
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
   const rowProps = {
+    homeEnvironmentId: primaryEnvironmentId,
     showMachineBadges,
     machineKindById,
     jumpLabelByKey,
@@ -256,6 +259,7 @@ export function BotListPanel({ onNavigate }: { readonly onNavigate?: () => void 
               pinnedRows={pinned}
               rows={[]}
               activeKey={activeKey}
+              homeEnvironmentId={primaryEnvironmentId}
               showMachineBadges={showMachineBadges}
               machineKindById={machineKindById}
               jumpLabelByKey={jumpLabelByKey}
@@ -294,6 +298,7 @@ function DraggableBotRow(
   > & {
     readonly sectionId: SidebarSectionId | null;
     readonly activeKey: string | null;
+    readonly homeEnvironmentId: EnvironmentId | null;
     readonly showMachineBadges: boolean;
     readonly machineKindById: ReadonlyMap<EnvironmentId, EnvironmentMachineKind>;
     readonly jumpLabelByKey: ReadonlyMap<string, string>;
@@ -309,7 +314,7 @@ function DraggableBotRow(
     <BotListRow
       row={row}
       isActive={props.activeKey === row.key}
-      showMachineBadge={props.showMachineBadges}
+      showMachineBadge={props.showMachineBadges && row.environmentId !== props.homeEnvironmentId}
       machineKind={props.machineKindById.get(row.environmentId) ?? "server"}
       jumpLabel={props.jumpLabelByKey.get(row.key) ?? null}
       onNavigate={props.onNavigate}
@@ -348,6 +353,7 @@ export default function BotSidebar() {
       />
       <SidebarContent className="min-h-full">
         <SidebarGroup className="flex-1" role="presentation">
+          <SidebarDestinations onNavigate={isMobile ? () => setOpenMobile(false) : undefined} />
           <BotListPanel {...(isMobile ? { onNavigate: () => setOpenMobile(false) } : {})} />
           <div className="mt-auto pt-2">
             <ArchivedBotList />

@@ -37,7 +37,7 @@ import {
 import { ScrollArea } from "../ui/scroll-area";
 import { toastManager } from "../ui/toast";
 import { askTitle, HomeAskCard } from "./HomeAskCard";
-import type { HomeCardActions } from "./homeCards";
+import type { HomeCardActions } from "./homeFeedActions";
 import { CHECK_IN_SCHEDULES, checkInScheduleOf } from "./homeFeed.logic";
 import { CrewLine, WaitingLine } from "./HomeLine";
 import { HomeNoteRow, HomeTile } from "./HomeNews";
@@ -59,7 +59,8 @@ export function HomeFeed() {
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const nowMinute = useNowMinute();
   const nowMs = Date.parse(`${nowMinute}:00.000Z`);
-  const formatClock = (time: Date) => formatShortTimestamp(time.toISOString(), timestampFormat);
+  const formatClock = (epochMs: number) =>
+    formatShortTimestamp(new Date(epochMs).toISOString(), timestampFormat);
   const home = useHomeBriefing({ feed, bots: rows, nowMs, update: commands.update });
   const { briefing, order } = home;
   const [front] = order;

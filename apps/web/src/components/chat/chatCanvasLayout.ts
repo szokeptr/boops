@@ -45,8 +45,9 @@ export function resolveChatCanvasLayout({
     ? detailsCard.left - DETAILS_CARD_CLEARANCE
     : container.width - padding;
   const normalWidth = Math.max(0, Math.min(centeredWidth, laneRight - padding));
-  const canvasCenterLeft = (container.width - normalWidth) / 2;
-  const normalLeft = Math.max(padding, Math.min(canvasCenterLeft, laneRight - normalWidth));
+  // Centred in the room beside the card, so the space either side of the column matches.
+  const laneCenterLeft = ((detailsCard ? laneRight : container.width) - normalWidth) / 2;
+  const normalLeft = Math.max(padding, Math.min(laneCenterLeft, laneRight - normalWidth));
   let chat = {
     left: normalLeft,
     width: normalWidth,

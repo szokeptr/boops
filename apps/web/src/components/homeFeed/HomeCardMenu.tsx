@@ -15,8 +15,7 @@ import {
   MenuTrigger,
 } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import type { HomeCardActions } from "./homeCards";
-import { SnoozeItems } from "./homeFeedActions";
+import { type HomeCardActions, SnoozeItems } from "./homeFeedActions";
 
 /** Snooze, dismiss, or open the bot's conversation. */
 export function HomeCardMenu(props: {

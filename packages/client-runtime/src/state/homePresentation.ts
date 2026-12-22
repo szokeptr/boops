@@ -1,23 +1,32 @@
+import * as DateTime from "effect/DateTime";
+
 // How Home says things, the same on the phone and the desktop.
 
-type FormatClock = (time: Date) => string;
+type FormatClock = (epochMs: number) => string;
 
-const localeClock: FormatClock = (time) =>
-  time.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const localeClock: FormatClock = (epochMs) =>
+  new Intl.DateTimeFormat([], { hour: "numeric", minute: "2-digit" }).format(epochMs);
 
 const DAY_MS = 24 * 60 * 60_000;
 
+const midnight = (epochMs: number) =>
+  DateTime.toEpochMillis(
+    DateTime.startOf(
+      DateTime.makeZonedUnsafe(epochMs, { timeZone: DateTime.zoneMakeLocal() }),
+      "day",
+    ),
+  );
+
 /** A day as said from today: "Today", "Tomorrow", a weekday this week, else the date. */
-function dayLabel(time: Date, nowMs: number): string {
-  const midnight = (value: Date) =>
-    new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
+function dayLabel(epochMs: number, nowMs: number): string {
   // Rounded, because a day that changes the clocks is not 24 hours long.
-  const days = Math.round((midnight(time) - midnight(new Date(nowMs))) / DAY_MS);
+  const days = Math.round((midnight(epochMs) - midnight(nowMs)) / DAY_MS);
   if (days === 0) return "Today";
   if (days === 1) return "Tomorrow";
-  return days > 1 && days < 7
-    ? time.toLocaleDateString([], { weekday: "long" })
-    : time.toLocaleDateString([], { month: "short", day: "numeric" });
+  return new Intl.DateTimeFormat(
+    [],
+    days > 1 && days < 7 ? { weekday: "long" } : { month: "short", day: "numeric" },
+  ).format(epochMs);
 }
 
 /** When a task is due: "Overdue", or its day and time. An event that has begun is on "Now". */
@@ -26,9 +35,9 @@ export function taskTimeLabel(
   nowMs: number,
   clockTime: FormatClock = localeClock,
 ): string {
-  const at = new Date(task.at);
-  if (at.getTime() <= nowMs) return task.type === "event" ? "Now" : "Overdue";
-  const ends = task.endsAt === undefined ? "" : ` – ${clockTime(new Date(task.endsAt))}`;
+  const at = Date.parse(task.at);
+  if (at <= nowMs) return task.type === "event" ? "Now" : "Overdue";
+  const ends = task.endsAt === undefined ? "" : ` – ${clockTime(Date.parse(task.endsAt))}`;
   return `${dayLabel(at, nowMs)} ${clockTime(at)}${ends}`;
 }
 
@@ -38,7 +47,7 @@ export function nextCheckInLabel(
   nowMs: number,
   clockTime: FormatClock = localeClock,
 ): string {
-  const time = new Date(at);
+  const time = Date.parse(at);
   const day = dayLabel(time, nowMs);
   return day === "Today" ? `at ${clockTime(time)}` : `${day.toLowerCase()} at ${clockTime(time)}`;
 }

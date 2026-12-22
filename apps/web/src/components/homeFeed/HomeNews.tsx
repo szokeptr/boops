@@ -18,8 +18,9 @@ import type { HomeFeedEntry } from "~/state/homeFeed";
 import { ArtifactThumbnail, useArtifactThumbnailUrls } from "../artifacts/ArtifactThumbnail";
 import { artifactThumbnailId } from "../artifacts/artifactThumbnails";
 import { BotAvatar } from "../bots/BotAvatar";
+import { RelativeTime } from "../RelativeTime";
 import { HomeRowActions } from "./HomeCardMenu";
-import { CardAge, type HomeCardActions } from "./homeCards";
+import type { HomeCardActions } from "./homeFeedActions";
 import { linkDomain, sparkline } from "./homeFeed.logic";
 import { homeFeedCardAnchor } from "./useChecklistTicks";
 
@@ -70,7 +71,7 @@ export function HomeNoteRow(props: NewsProps) {
         </span>
       ) : null}
       <span className="mt-1.5 block truncate text-muted-foreground text-xs">
-        {bot?.name ?? "A bot"} · <CardAge timestamp={entry.card.updatedAt} />
+        {bot?.name ?? "A bot"} · <RelativeTime compact timestamp={entry.card.updatedAt} />
         {url === null ? null : ` · ${linkDomain(url)}`}
       </span>
     </>

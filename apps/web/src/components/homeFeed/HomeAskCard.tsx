@@ -9,9 +9,10 @@ import { useStableCallback } from "~/hooks/useStableCallback";
 import { cn } from "~/lib/utils";
 import type { HomeFeedEntry } from "~/state/homeFeed";
 
+import { RelativeTime } from "../RelativeTime";
 import { Button } from "../ui/button";
 import { HomeCardMenu } from "./HomeCardMenu";
-import { CardAge, type HomeCardActions } from "./homeCards";
+import type { HomeCardActions } from "./homeFeedActions";
 import { questionChoices, suggestionLabels } from "./homeFeed.logic";
 import { homeFeedCardAnchor } from "./useChecklistTicks";
 import type { Answering, Ask, LineBot } from "./useHomeBriefing";
@@ -71,7 +72,8 @@ export function HomeAskCard(props: {
             <div className="flex min-h-7 items-center gap-2 text-sm">
               <span className="truncate font-semibold">{name}</span>
               <span className="shrink-0 text-foreground/70">
-                <CardAge
+                <RelativeTime
+                  compact
                   timestamp={ask.type === "card" ? ask.entry.card.updatedAt : ask.waiting.since}
                 />
               </span>

@@ -1,10 +1,17 @@
+import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import { taskTimeLabel, workingLabel } from "./homePresentation.ts";
 
 describe("taskTimeLabel", () => {
   // Local wall-clock times, so the day words hold in any time zone.
-  const local = (day: number, hour: number) => new Date(2026, 11, day, hour).toISOString();
+  const local = (day: number, hour: number) =>
+    DateTime.formatIso(
+      DateTime.makeZonedUnsafe(
+        { year: 2026, month: 12, day, hour },
+        { timeZone: DateTime.zoneMakeLocal(), adjustForTimeZone: true },
+      ),
+    );
   const now = Date.parse(local(13, 10));
   it.each([
     ["reminder", local(13, 9), /^Overdue$/],
