@@ -287,9 +287,11 @@ export function scheduleLabel(schedule: ScheduledTaskSchedule): string {
   if (schedule.type === "once") return `Once, ${ONCE_FORMATTER.format(new Date(schedule.runAt))}`;
   if (schedule.type === "interval") {
     const minutes = schedule.everyMs / 60_000;
-    return Number.isInteger(minutes)
-      ? `Every ${minutes} min`
-      : `Every ${Math.round(schedule.everyMs / 1000)} sec`;
+    if (!Number.isInteger(minutes)) return `Every ${Math.round(schedule.everyMs / 1000)} sec`;
+    const hours = minutes / 60;
+    if (!Number.isInteger(hours)) return `Every ${minutes} min`;
+    if (hours === 24) return "Every day";
+    return hours === 1 ? "Every hour" : `Every ${hours} hours`;
   }
   const weekdays = schedule.weekdays ?? [];
   const days =

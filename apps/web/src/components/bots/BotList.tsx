@@ -232,7 +232,13 @@ export function BotListRow(
             )}
           >
             <BotStatusLabel status={row.status} />
-            <span className={cn("min-w-0 truncate", row.status === "working" && "sr-only")}>
+            {/* A bot at work or waiting says so; beside that, a scrap of its last message is noise. */}
+            <span
+              className={cn(
+                "min-w-0 truncate",
+                (row.status === "working" || row.status === "needs-you") && "sr-only",
+              )}
+            >
               {row.lastMessagePreview === null
                 ? "No messages yet"
                 : row.lastMessageFromUser

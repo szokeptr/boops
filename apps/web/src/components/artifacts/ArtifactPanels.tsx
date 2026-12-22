@@ -148,6 +148,8 @@ export function ArtifactViewerPanel(props: {
   readonly version?: number | undefined;
   readonly onClose: () => void;
   readonly leading?: ReactNode;
+  /** Who made it, after the title. */
+  readonly maker?: ReactNode;
   /** Fills the main area instead of the side panel. */
   readonly page?: boolean;
 }) {
@@ -272,6 +274,7 @@ export function ArtifactViewerPanel(props: {
       title={artifact.title}
       threadRef={props.threadRef}
       leading={props.leading}
+      maker={props.maker}
       actions={actions}
       page={page}
     />
@@ -287,6 +290,7 @@ function ArtifactPage(props: {
   readonly title: string;
   readonly threadRef: ScopedThreadRef | undefined;
   readonly leading: ReactNode;
+  readonly maker: ReactNode;
   readonly actions: ReactNode;
   readonly page: boolean;
 }) {
@@ -351,14 +355,14 @@ function ArtifactPage(props: {
     <div className="flex h-full min-h-0 flex-col">
       <ViewerBar page={props.page} indent={props.leading === undefined}>
         {props.leading}
-        <span
-          className={cn(
-            "min-w-0 flex-1 truncate",
-            props.page ? "font-semibold text-sm" : "font-medium text-xs",
-          )}
-        >
-          {props.title}
-        </span>
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <span
+            className={cn("truncate", props.page ? "font-semibold text-sm" : "font-medium text-xs")}
+          >
+            {props.title}
+          </span>
+          {props.maker}
+        </div>
         {canPoint ? (
           <ArtifactPointToggle pressed={pointing} onPressedChange={setPointMode} />
         ) : null}
