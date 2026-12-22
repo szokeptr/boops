@@ -1,5 +1,4 @@
 import type {
-  Artifact,
   ArtifactId,
   ArtifactVersion,
   EnvironmentId,
@@ -12,15 +11,15 @@ import { FileTextIcon, Maximize2Icon, PinIcon, PinOffIcon, Trash2Icon } from "lu
 import { type ReactNode, useRef, useState } from "react";
 
 import { useAssetUrlRefresh } from "~/assets/assetUrls";
-import { useTheme } from "~/hooks/useTheme";
+import { useBotRows } from "~/hooks/useBotRows";
 import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
 import { cn } from "~/lib/utils";
 import { ensureLocalApi } from "~/localApi";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useArtifact, useArtifactCommands, useArtifacts } from "~/state/artifacts";
-import { useProjects, useQuietThreadShell } from "~/state/entities";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { useQuietThreadShell } from "~/state/entities";
 
+import { isElectron } from "../../env";
 import { HtmlRenderDialog } from "../chat/HtmlRenderDialog";
 import { HtmlRenderDocument } from "../files/BrowserDocumentFrame";
 import { Button } from "../ui/button";
@@ -29,14 +28,15 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import {
   ArtifactPointPanel,
   ArtifactPointToggle,
   useArtifactPointThread,
 } from "./ArtifactPointPanel";
 import { ArtifactSharePopover } from "./ArtifactSharePopover";
-import { ArtifactThumbnail, useArtifactThumbnailUrls } from "./ArtifactThumbnail";
-import { artifactThumbnailId } from "./artifactThumbnails";
+import { compareArtifacts } from "./artifactThumbnails";
+import { ArtifactTile } from "./ArtifactTile";
 
 const MIN_URL_LIFE_MS = 5 * 60_000;
 
@@ -63,74 +63,22 @@ export function ArtifactsUnavailable() {
   );
 }
 
-export function artifactVersionsLabel(artifact: Artifact) {
-  const versions = artifact.versions.length;
-  return versions === 1 ? "1 version" : `${versions} versions`;
-}
-
-function ArtifactListItem(props: {
-  readonly artifact: Artifact;
-  readonly thumbnailUrl: string | null;
-  readonly onOpen: () => void;
-}) {
-  const { artifact } = props;
-  return (
-    <button
-      type="button"
-      onClick={props.onOpen}
-      className="flex w-full cursor-pointer items-start gap-2.5 rounded-(--control-radius) px-2.5 py-2 text-left transition-colors hover:bg-accent/60"
-    >
-      <ArtifactThumbnail url={props.thumbnailUrl} className="w-20" />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium text-sm">{artifact.title}</span>
-        {artifact.description ? (
-          <span className="line-clamp-2 text-muted-foreground text-xs">{artifact.description}</span>
-        ) : null}
-        <span className="block text-muted-foreground text-xs">
-          {artifactVersionsLabel(artifact)} · Updated {formatRelativeTimeLabel(artifact.updatedAt)}
-        </span>
-      </span>
-    </button>
-  );
-}
-
-/** The current bot's artifacts, or every bot's grouped by bot. */
+/** The current bot's artifacts, or every bot's. */
 export function ArtifactsListPanel(props: { readonly threadRef: ScopedThreadRef }) {
   const { threadRef } = props;
   const { environmentId } = threadRef;
   const projectId = useQuietThreadShell(threadRef)?.projectId ?? null;
   const { allowed, artifacts, loaded, error } = useArtifacts(environmentId);
-  const projects = useProjects();
+  const bots = new Map(useBotRows().map((row) => [row.key, row]));
   const [allBots, setAllBots] = useState(false);
-  const open = (artifactId: ArtifactId) =>
-    useRightPanelStore.getState().openArtifact(threadRef, artifactId);
-
-  const shown = allBots
-    ? artifacts
-    : artifacts.filter((artifact) => artifact.projectId === projectId);
-  const botNames = new Map(
-    projects
-      .filter((project) => project.environmentId === environmentId)
-      .map((project) => [project.id, project.title]),
-  );
-  const groups = groupArtifactsByBot(shown);
-  const { resolvedTheme } = useTheme();
-  const thumbnailIdById = new Map(
-    shown.map((artifact) => [artifact.id, artifactThumbnailId(artifact, resolvedTheme)]),
-  );
-  const thumbnailUrls = useArtifactThumbnailUrls(
-    environmentId,
-    [...thumbnailIdById.values()].filter((id) => id !== null),
-  );
-  const thumbnailUrl = (artifact: Artifact) => {
-    const id = thumbnailIdById.get(artifact.id);
-    return id ? (thumbnailUrls.get(id) ?? null) : null;
-  };
+  const shown = artifacts
+    .filter((artifact) => allBots || artifact.projectId === projectId)
+    .toSorted(compareArtifacts);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border px-3">
-        <span className="min-w-0 flex-1 truncate font-medium text-xs">Artifacts</span>
+      <div className="flex h-11 shrink-0 items-center gap-2 px-4">
+        <h2 className="min-w-0 flex-1 truncate font-semibold text-sm">Artifacts</h2>
         {allowed ? (
           <label className="flex cursor-pointer items-center gap-2 text-muted-foreground text-xs">
             All bots
@@ -138,7 +86,7 @@ export function ArtifactsListPanel(props: { readonly threadRef: ScopedThreadRef 
           </label>
         ) : null}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-2">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-6">
         {!allowed ? (
           <ArtifactsUnavailable />
         ) : !loaded ? (
@@ -148,48 +96,47 @@ export function ArtifactsListPanel(props: { readonly threadRef: ScopedThreadRef 
         ) : shown.length === 0 ? (
           <ArtifactsEmpty
             title="No artifacts yet"
-            description="Agents publish pages here as artifacts. You can also save any page a bot shows in a conversation."
+            description="Ask this bot for a page, like a checklist or a plan, and it lands here. You can also save any page it shows in a conversation."
           />
-        ) : allBots ? (
-          [...groups.entries()].map(([botId, group]) => (
-            <section key={botId} className="mb-3">
-              <h3 className="px-2.5 py-1 font-medium text-muted-foreground text-xs">
-                {botNames.get(botId) ?? "Unknown bot"}
-              </h3>
-              {group.map((artifact) => (
-                <ArtifactListItem
-                  key={artifact.id}
-                  artifact={artifact}
-                  thumbnailUrl={thumbnailUrl(artifact)}
-                  onOpen={() => open(artifact.id)}
-                />
-              ))}
-            </section>
-          ))
         ) : (
-          shown.map((artifact) => (
-            <ArtifactListItem
-              key={artifact.id}
-              artifact={artifact}
-              thumbnailUrl={thumbnailUrl(artifact)}
-              onOpen={() => open(artifact.id)}
-            />
-          ))
+          <ul className="grid list-none grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-x-4 gap-y-6">
+            {shown.map((artifact) => (
+              <li key={artifact.id} className="min-w-0">
+                <ArtifactTile
+                  environmentId={environmentId}
+                  artifact={artifact}
+                  bot={allBots ? bots.get(`${environmentId}:${artifact.projectId}`) : undefined}
+                  onOpen={() => useRightPanelStore.getState().openArtifact(threadRef, artifact.id)}
+                />
+              </li>
+            ))}
+          </ul>
         )}
       </div>
     </div>
   );
 }
 
-/** Keeps the list's order: bots in order of their newest artifact. */
-export function groupArtifactsByBot(artifacts: ReadonlyArray<Artifact>) {
-  const groups = new Map<Artifact["projectId"], Artifact[]>();
-  for (const artifact of artifacts) {
-    const group = groups.get(artifact.projectId);
-    if (group) group.push(artifact);
-    else groups.set(artifact.projectId, [artifact]);
-  }
-  return groups;
+/** The bar over an artifact: a page's top bar, or a strip in the side panel. */
+function ViewerBar(props: {
+  readonly page: boolean;
+  readonly indent: boolean;
+  readonly children: ReactNode;
+}) {
+  return props.page ? (
+    <WorkspacePageHeader electron={isElectron}>
+      <div className="flex min-w-0 flex-1 items-center gap-1.5">{props.children}</div>
+    </WorkspacePageHeader>
+  ) : (
+    <div
+      className={cn(
+        "flex h-9 shrink-0 items-center gap-1 border-b border-border pr-1",
+        props.indent ? "pl-3" : "pl-1",
+      )}
+    >
+      {props.children}
+    </div>
+  );
 }
 
 /** One artifact, filling the pane. A null version follows the newest. */
@@ -201,9 +148,10 @@ export function ArtifactViewerPanel(props: {
   readonly version?: number | undefined;
   readonly onClose: () => void;
   readonly leading?: ReactNode;
-  readonly trailing?: ReactNode;
+  /** Fills the main area instead of the side panel. */
+  readonly page?: boolean;
 }) {
-  const { environmentId } = props;
+  const { environmentId, page = false } = props;
   const { allowed, artifact, loaded, error } = useArtifact(environmentId, props.artifactId);
   const { remove, setPinned } = useArtifactCommands();
   const [pickedVersion, setPickedVersion] = useState<number | null>(props.version ?? null);
@@ -212,12 +160,10 @@ export function ArtifactViewerPanel(props: {
   if (artifact === null) {
     return (
       <div className="flex h-full min-h-0 flex-col">
-        {props.leading !== undefined || props.trailing !== undefined ? (
-          <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border px-1">
+        {props.leading !== undefined ? (
+          <ViewerBar page={page} indent={false}>
             {props.leading}
-            <span className="flex-1" />
-            {props.trailing}
-          </div>
+          </ViewerBar>
         ) : null}
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
           {!allowed ? (
@@ -327,7 +273,7 @@ export function ArtifactViewerPanel(props: {
       threadRef={props.threadRef}
       leading={props.leading}
       actions={actions}
-      trailing={props.trailing}
+      page={page}
     />
   );
 }
@@ -342,7 +288,7 @@ function ArtifactPage(props: {
   readonly threadRef: ScopedThreadRef | undefined;
   readonly leading: ReactNode;
   readonly actions: ReactNode;
-  readonly trailing: ReactNode;
+  readonly page: boolean;
 }) {
   const resource = {
     _tag: "attachment" as const,
@@ -403,14 +349,16 @@ function ArtifactPage(props: {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div
-        className={cn(
-          "flex h-9 shrink-0 items-center gap-1 border-b border-border pr-1",
-          props.leading === undefined ? "pl-3" : "pl-1",
-        )}
-      >
+      <ViewerBar page={props.page} indent={props.leading === undefined}>
         {props.leading}
-        <span className="min-w-0 flex-1 truncate font-medium text-xs">{props.title}</span>
+        <span
+          className={cn(
+            "min-w-0 flex-1 truncate",
+            props.page ? "font-semibold text-sm" : "font-medium text-xs",
+          )}
+        >
+          {props.title}
+        </span>
         {canPoint ? (
           <ArtifactPointToggle pressed={pointing} onPressedChange={setPointMode} />
         ) : null}
@@ -431,10 +379,14 @@ function ArtifactPage(props: {
           </TooltipTrigger>
           <TooltipPopup side="bottom">Open full screen</TooltipPopup>
         </Tooltip>
-        {props.trailing}
-      </div>
+      </ViewerBar>
       {loaded !== null ? (
-        <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          className={cn(
+            "relative flex min-h-0 flex-1 flex-col",
+            props.page && "mx-3 mb-3 overflow-hidden rounded-2xl border border-border",
+          )}
+        >
           <HtmlRenderDocument
             src={loaded.src}
             title={props.title}

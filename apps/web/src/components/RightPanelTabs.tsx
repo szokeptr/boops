@@ -422,7 +422,7 @@ function RightPanelEmptyState(props: {
       data-workspace-focus-default
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      aria-label="Open a surface"
+      aria-label="Open beside the chat"
       data-surface-launcher-keys={availableActions.map((action) => action.shortcut).join("")}
       className={cn(
         "scrollbar-gutter-both flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-6 outline-none",
@@ -430,8 +430,10 @@ function RightPanelEmptyState(props: {
       )}
     >
       <div className="w-full max-w-xs py-6">
-        <h3 className="mb-3 text-center font-medium text-foreground text-sm">Open a surface</h3>
-        <div className="flex flex-col gap-0.5">
+        <h3 className="mb-4 text-center font-bold text-foreground text-lg tracking-tight">
+          Open beside the chat
+        </h3>
+        <div className="flex flex-col gap-1">
           {actions.map((action) =>
             action.available ? (
               <div
@@ -448,11 +450,11 @@ function RightPanelEmptyState(props: {
                   type="button"
                   onClick={action.onClick}
                   className={cn(
-                    "flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-2.5 text-left text-sm transition-colors group-hover:bg-accent/60",
-                    isHighlighted(action) && "bg-accent/60",
+                    "flex h-11 w-full cursor-pointer items-center gap-3 rounded-xl bg-foreground/4 px-3.5 text-left font-medium text-sm transition-colors group-hover:bg-accent",
+                    isHighlighted(action) && "bg-accent",
                   )}
                 >
-                  {actionIcon(action, "size-4")}
+                  {actionIcon(action, "size-4.5 text-muted-foreground")}
                   <span
                     className={cn(
                       "min-w-0 flex-1 truncate",
@@ -498,9 +500,9 @@ function RightPanelEmptyState(props: {
                   <div
                     tabIndex={0}
                     aria-disabled="true"
-                    className="flex h-8 w-full cursor-default items-center gap-2.5 rounded-(--control-radius) px-2.5 text-left text-sm opacity-50"
+                    className="flex h-11 w-full cursor-default items-center gap-3 rounded-xl bg-foreground/4 px-3.5 text-left font-medium text-sm opacity-50"
                   >
-                    {actionIcon(action, "size-4")}
+                    {actionIcon(action, "size-4.5 text-muted-foreground")}
                     <span className="min-w-0 flex-1 truncate">{action.label}</span>
                     <Kbd>{action.shortcut}</Kbd>
                   </div>

@@ -80,7 +80,7 @@ export function ThreadSourcesPanel(props: { readonly project: EnvironmentProject
 const fixLabel = (connection: ConnectorConnection) =>
   connection.authKind === "none" ? "Try again" : "Sign in";
 
-/** Healthy rows read plainly; one summary row up top says what needs fixing and offers the fix. */
+/** Healthy sources read plainly; one that needs fixing says so in full, several each on their chip. */
 function SourcesList(props: {
   readonly environmentId: EnvironmentId;
   readonly sources: ReadonlyArray<ConnectorConnection>;
@@ -103,11 +103,9 @@ function SourcesList(props: {
   const attention = sources.filter((connection) => connection.status !== "connected");
   const only = attention.length === 1 ? attention[0] : undefined;
   const summary =
-    only !== undefined
-      ? `${connectionLabel(only, catalog)} ${only.authKind === "none" ? "can't connect" : "needs sign-in"}`
-      : attention.every((connection) => connection.authKind !== "none")
-        ? `${attention.length} need sign-in`
-        : `${attention.length} need attention`;
+    only === undefined
+      ? null
+      : `${connectionLabel(only, catalog)} ${only.authKind === "none" ? "can't connect" : "needs sign-in"}`;
   const rowClass = cn(
     "flex h-8 items-center",
     THREAD_DETAILS_PANEL_ROW_TEXT_CLASS,
@@ -117,7 +115,7 @@ function SourcesList(props: {
   return (
     <>
       <ul className="m-0 list-none p-0">
-        {attention.length > 0 ? (
+        {pending !== null || only !== undefined ? (
           <li className={rowClass}>
             <CircleAlertIcon aria-hidden className="size-4 shrink-0 text-warning" />
             <span className={cn("min-w-0 flex-1 truncate", THREAD_DETAILS_PANEL_LABEL_CLASS)}>
@@ -155,16 +153,16 @@ function SourcesList(props: {
                     />
                     <span className="min-w-0 truncate">{connectionLabel(connection, catalog)}</span>
                     {needsFix && attention.length > 1 && canSignIn && pending === null ? (
-                      <Button
-                        size="micro"
-                        variant="ghost"
+                      <button
+                        type="button"
                         disabled={signIn.busy}
+                        className="shrink-0 cursor-pointer rounded-full font-semibold text-warning-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:opacity-64"
                         onClick={() => void signIn.signInAgain(connection)}
                       >
                         {fixLabel(connection)}
-                      </Button>
+                      </button>
                     ) : null}
-                    {needsFix ? (
+                    {needsFix && !(attention.length > 1 && canSignIn && pending === null) ? (
                       <span
                         role="img"
                         aria-label={connectionStatusLabel(connection)}

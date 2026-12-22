@@ -79,7 +79,7 @@ import {
   UserPlusIcon,
 } from "lucide-react";
 import { openDeleteBotDialog, useBotArchive, useCanManageBot } from "./bots/BotLifecycle";
-import { useArtifactsAllowed } from "../state/artifacts";
+import { useAllEnvironmentArtifacts, useArtifactsAllowed } from "../state/artifacts";
 import { useRightPanelStore } from "../rightPanelStore";
 import { openThreadFind } from "./chat/threadFindStore";
 import {
@@ -534,6 +534,7 @@ function OpenCommandPaletteDialog(props: {
     handleNewThread,
   });
   const canManageContextualBot = useCanManageBot(contextualProjectRef?.environmentId ?? null);
+  const environmentArtifacts = useAllEnvironmentArtifacts();
   const artifactsAvailable = useArtifactsAllowed(referenceThreadRef?.environmentId ?? null);
   const { archiveBot, unarchiveBot } = useBotArchive();
   const projectPickerEntries = buildSidebarProjectPickerEntries({
@@ -1437,6 +1438,24 @@ function OpenCommandPaletteDialog(props: {
       await navigate({ to: "/artifacts" });
     },
   });
+  for (const { environmentId, artifacts } of environmentArtifacts) {
+    for (const artifact of artifacts) {
+      actionItems.push({
+        kind: "action",
+        value: `action:artifact:${environmentId}:${artifact.id}`,
+        searchTerms: [artifact.title, "artifact"],
+        title: artifact.title,
+        description: "Artifact",
+        icon: <LibraryIcon className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          await navigate({
+            to: "/artifacts/$environmentId/$artifactId",
+            params: { environmentId, artifactId: artifact.id },
+          });
+        },
+      });
+    }
+  }
 
   for (const direction of [1, -1] as const) {
     const title = direction === 1 ? "Focus Next Workspace Area" : "Focus Previous Workspace Area";

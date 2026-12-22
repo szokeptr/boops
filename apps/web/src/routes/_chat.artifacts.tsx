@@ -1,12 +1,18 @@
 import { Outlet, createFileRoute } from "@tanstack/react-router";
 
-import { AppRouteModal } from "../components/AppRouteModal";
+import { SidebarInset } from "../components/ui/sidebar";
+import { workspaceAreaProps } from "../lib/workspaceFocus";
 
 function ArtifactsRouteLayout() {
+  const contentArea = workspaceAreaProps("home", 1, "Artifacts");
   return (
-    <AppRouteModal label="Artifacts">
+    <SidebarInset
+      {...contentArea}
+      role="main"
+      className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
+    >
       <Outlet />
-    </AppRouteModal>
+    </SidebarInset>
   );
 }
 

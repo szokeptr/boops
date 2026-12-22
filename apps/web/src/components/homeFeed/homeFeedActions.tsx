@@ -1,8 +1,7 @@
 import type { BotRow } from "@t3tools/client-runtime/state/bot-list";
 import { SNOOZE_CHOICES, snoozeUntil } from "@t3tools/client-runtime/state/homeFeed";
-import type { HomeFeedChange, HomeFeedResponse } from "@t3tools/contracts";
+import type { HomeFeedChange } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
-import { useState } from "react";
 
 import type { HomeFeedEntry } from "~/state/homeFeed";
 
@@ -39,16 +38,4 @@ export function SnoozeItems(props: {
       {label}
     </MenuItem>
   ));
-}
-
-/** Sends a response once at a time; the card shows the server's record once it lands. */
-export function useRespond(entry: HomeFeedEntry, update: HomeFeedUpdateActions["update"]) {
-  const [sending, setSending] = useState(false);
-  const respond = async (response: HomeFeedResponse) => {
-    setSending(true);
-    const sent = await update(entry, { type: "respond", response });
-    setSending(false);
-    return sent;
-  };
-  return { sending, respond };
 }

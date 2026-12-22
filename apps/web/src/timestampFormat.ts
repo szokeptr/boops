@@ -200,6 +200,15 @@ export function formatDayAwareTimestamp(
   return `${formatNumericDate(date, messageDay.year === today.year, timeZone)} ${time}`;
 }
 
+const monthDayFormatter = new Intl.DateTimeFormat(timestampLocale, {
+  month: "short",
+  day: "numeric",
+});
+const monthDayYearFormatter = new Intl.DateTimeFormat(timestampLocale, {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+});
 const weekdayFormatter = new Intl.DateTimeFormat(timestampLocale, { weekday: "long" });
 
 /** Heads a stretch of a conversation: "Today 10:37 PM", "Monday 4:53 PM", then a date. */
@@ -217,7 +226,7 @@ export function formatTimeMarker(
   if (dayDiff <= 0) return `Today ${time}`;
   if (dayDiff === 1) return `Yesterday ${time}`;
   if (dayDiff < 7) return `${weekdayFormatter.format(date)} ${time}`;
-  return `${formatNumericDate(date, day.year === today.year, undefined)}, ${time}`;
+  return `${(day.year === today.year ? monthDayFormatter : monthDayYearFormatter).format(date)}, ${time}`;
 }
 
 /** `timeZone` overrides the zone the formatters cached when they were built. */

@@ -3,7 +3,7 @@ import type { ClientSettings } from "@t3tools/contracts";
 // Ids are stored in client settings, so never rename one. Order is the card's and the menu's.
 export const THREAD_DETAILS_ITEMS = [
   { id: "identity", label: "Bot", defaultVisible: true },
-  { id: "openItems", label: "Open items", defaultVisible: true },
+  { id: "openItems", label: "Waiting for you", defaultVisible: true },
   { id: "artifacts", label: "Artifacts", defaultVisible: true },
   { id: "automations", label: "Routines", defaultVisible: true },
   { id: "sources", label: "Connected sources", defaultVisible: true },
