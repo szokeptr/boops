@@ -1,6 +1,7 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 
+import { cn } from "../../lib/utils";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { useArtifacts } from "../../state/artifacts";
 import { compareArtifacts } from "../artifacts/artifactThumbnails";
@@ -39,12 +40,15 @@ export function ThreadArtifactsPanel(props: {
         ) : null
       }
     >
-      <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 px-2.5 pb-1">
+      <ul
+        className={cn("m-0 grid list-none gap-3 p-0 px-2.5 pb-1", own.length > 1 && "grid-cols-2")}
+      >
         {own.slice(0, SHELF_SIZE).map((artifact) => (
           <li key={artifact.id} className="min-w-0">
             <ArtifactTile
               environmentId={project.environmentId}
               artifact={artifact}
+              wide={own.length === 1}
               onOpen={() => useRightPanelStore.getState().openArtifact(threadRef, artifact.id)}
             />
           </li>

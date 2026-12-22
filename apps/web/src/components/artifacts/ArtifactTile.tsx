@@ -16,6 +16,10 @@ export interface ArtifactTileProps {
   readonly artifact: Artifact;
   /** The bot that made it, shown where the tiles mix bots. */
   readonly bot?: BotRow | null | undefined;
+  /** The machine it lives on, once there is more than one. */
+  readonly machine?: string | null | undefined;
+  /** Alone in its row, where a 4:3 capture would tower over what is around it. */
+  readonly wide?: boolean;
   /** Opens it beside the conversation; without it the tile links to the artifact's page. */
   readonly onOpen?: (() => void) | undefined;
 }
@@ -35,6 +39,7 @@ export function ArtifactTile(props: ArtifactTileProps) {
         <ArtifactThumbnail
           url={thumbnailId === null ? null : (urls.get(thumbnailId) ?? null)}
           className={cn(
+            props.wide && "aspect-video",
             "w-full rounded-xl transition-[border-color,translate] duration-200 group-hover/tile:-translate-y-0.5 group-hover/tile:border-foreground/25 motion-reduce:transition-none",
             "group-focus-visible/tile:border-ring group-focus-visible/tile:ring-2 group-focus-visible/tile:ring-ring group-focus-visible/tile:ring-inset",
           )}
@@ -52,6 +57,7 @@ export function ArtifactTile(props: ArtifactTileProps) {
           <span className="block truncate text-muted-foreground text-xs">
             {bot ? `${bot.name} · ` : null}
             <RelativeTime timestamp={artifact.updatedAt} />
+            {props.machine ? ` · ${props.machine}` : null}
           </span>
         </span>
       </span>

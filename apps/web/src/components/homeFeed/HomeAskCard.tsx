@@ -1,5 +1,5 @@
 import type { BotRow } from "@t3tools/client-runtime/state/bot-list";
-import type { HomeFeedResponse } from "@t3tools/contracts";
+import type { HomeFeedCardContent, HomeFeedResponse } from "@t3tools/contracts";
 import { furLookFor } from "@t3tools/shared/furAvatar";
 import { ArrowUpIcon, CheckIcon, MessageCircleIcon, PencilLineIcon } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
@@ -24,13 +24,14 @@ export function askTitle(ask: Ask): string {
     : (ask.waiting.preview ?? "Waiting for you in its conversation");
 }
 
-const coatOf = (bot: BotRow | null) =>
-  bot === null ? undefined : furLookFor(bot.avatar, bot.name).coat;
-
 /** Lays the bot's own colour over the card, light enough that text on it stays readable. */
-function Tint(props: { readonly bot: BotRow | null; readonly faint?: boolean }) {
-  const coat = coatOf(props.bot);
-  if (coat === undefined) return null;
+export function BotTint(props: {
+  readonly bot: Pick<BotRow, "avatar" | "name"> | null;
+  readonly faint?: boolean;
+}) {
+  const { bot } = props;
+  if (bot === null) return null;
+  const { coat } = furLookFor(bot.avatar, bot.name);
   return (
     <span
       aria-hidden
@@ -63,7 +64,7 @@ export function HomeAskCard(props: {
         aria-label={`${name}: ${askTitle(ask)}`}
         className="relative isolate z-1 overflow-hidden rounded-3xl bg-card text-card-foreground"
       >
-        <Tint bot={front.bot} />
+        <BotTint bot={front.bot} />
         <div
           key={ask.key}
           className="relative flex flex-col gap-4 p-5 transition-opacity duration-200 starting:opacity-0 motion-reduce:transition-none"
@@ -175,7 +176,7 @@ function NextAsk(props: {
       className="group/next relative isolate -mt-6 flex w-full cursor-pointer items-center gap-2 overflow-hidden rounded-b-3xl bg-card px-5 pt-9 pb-3 text-start text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-default"
       onClick={props.onPass}
     >
-      <Tint bot={next.bot} faint />
+      <BotTint bot={next.bot} faint />
       <span className="relative shrink-0 font-semibold text-foreground/70">Next</span>
       <span className="relative min-w-0 flex-1 truncate text-foreground/85 group-hover/next:text-foreground">
         {askTitle(next.asks[0])}
@@ -210,36 +211,15 @@ function AskBody(props: {
   }
   if (ask.type === "card" && ask.entry.canAct) {
     const { entry } = ask;
-    const { content } = entry.card;
-    if (content.type === "suggestion") {
-      const labels = suggestionLabels(content);
-      return (
-        <Choices
-          columns
-          choices={[
-            { label: labels.accept, response: { type: "decision", accepted: true }, filled: true },
-            { label: labels.decline, response: { type: "decision", accepted: false } },
-          ]}
-          allowText={false}
-          answering={answering}
-          onAnswer={(response, text) => props.onAnswer(entry, response, text)}
-        />
-      );
-    }
-    if (content.type === "question") {
-      const { options, allowText } = questionChoices(content);
-      return (
-        <Choices
-          choices={options.map((option) => ({
-            label: option,
-            response: { type: "answer", text: option },
-          }))}
-          allowText={allowText}
-          answering={answering}
-          onAnswer={(response, text) => props.onAnswer(entry, response, text)}
-        />
-      );
-    }
+    // The line only holds questions and suggestions, which always offer an answer.
+    return (
+      <AskChoices
+        content={entry.card.content}
+        shortcuts
+        answering={answering}
+        onAnswer={(response, text) => props.onAnswer(entry, response, text)}
+      />
+    );
   }
   if (props.bot.bot === null) return null;
   return (
@@ -252,25 +232,63 @@ function AskBody(props: {
   );
 }
 
+interface AnswerProps {
+  /** Answers with the number keys. Only Home does; a conversation's keys belong to its composer. */
+  readonly shortcuts: boolean;
+  readonly answering: { readonly text: string } | null;
+  readonly onAnswer: (response: HomeFeedResponse, text: string) => void;
+}
+
+/** The ways to answer a question or a suggestion; nothing for any other card. */
+export function AskChoices(props: AnswerProps & { readonly content: HomeFeedCardContent }) {
+  const { content, ...answer } = props;
+  if (content.type === "suggestion") {
+    const labels = suggestionLabels(content);
+    return (
+      <Choices
+        {...answer}
+        columns
+        choices={[
+          { label: labels.accept, response: { type: "decision", accepted: true }, filled: true },
+          { label: labels.decline, response: { type: "decision", accepted: false } },
+        ]}
+        allowText={false}
+      />
+    );
+  }
+  if (content.type !== "question") return null;
+  const { options, allowText } = questionChoices(content);
+  return (
+    <Choices
+      {...answer}
+      choices={options.map((option) => ({
+        label: option,
+        response: { type: "answer", text: option },
+      }))}
+      allowText={allowText}
+    />
+  );
+}
+
 interface Choice {
   readonly label: string;
   readonly response: HomeFeedResponse;
   readonly filled?: boolean;
 }
 
-/** One answer per row, each on its own number key. Once one is picked it fills and the rest step back. */
-function Choices(props: {
-  readonly choices: ReadonlyArray<Choice>;
-  readonly columns?: boolean;
-  readonly allowText: boolean;
-  readonly answering: Answering | null;
-  readonly onAnswer: (response: HomeFeedResponse, text: string) => void;
-}) {
-  const { choices, allowText, answering } = props;
+/** One answer per row. Once one is picked it fills and the rest step back. */
+function Choices(
+  props: AnswerProps & {
+    readonly choices: ReadonlyArray<Choice>;
+    readonly columns?: boolean;
+    readonly allowText: boolean;
+  },
+) {
+  const { choices, allowText, answering, shortcuts } = props;
   const [typing, setTyping] = useState(false);
   const pick = (choice: Choice) => props.onAnswer(choice.response, choice.label);
   useHomeKey((key) => {
-    if (answering !== null || !/^[1-9]$/.test(key)) return false;
+    if (!shortcuts || answering !== null || !/^[1-9]$/.test(key)) return false;
     const index = Number(key) - 1;
     const choice = choices[index];
     if (choice) pick(choice);
@@ -299,9 +317,10 @@ function Choices(props: {
             type="button"
             disabled={answering !== null}
             aria-busy={chosen || undefined}
-            aria-keyshortcuts={String(index + 1)}
+            aria-keyshortcuts={shortcuts ? String(index + 1) : undefined}
             className={cn(
-              "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl px-3.5 py-2 text-start font-medium text-sm outline-none transition-[background-color,opacity] duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-default",
+              shortcuts ? "min-h-11 rounded-xl px-3.5" : "min-h-9 rounded-lg px-3",
+              "flex cursor-pointer items-center gap-2.5 py-2 text-start font-medium text-sm outline-none transition-[background-color,opacity] duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-default",
               filled
                 ? "bg-foreground text-background hover:bg-foreground/90"
                 : "bg-white/70 hover:bg-white dark:bg-white/8 dark:hover:bg-white/14",
@@ -312,7 +331,7 @@ function Choices(props: {
             <span className="min-w-0 flex-1">{choice.label}</span>
             {chosen ? (
               <CheckIcon className="size-4 shrink-0" />
-            ) : answering === null ? (
+            ) : answering === null && shortcuts ? (
               <KeyHint inverted={filled}>{index + 1}</KeyHint>
             ) : null}
           </button>
@@ -323,14 +342,15 @@ function Choices(props: {
           type="button"
           disabled={answering !== null}
           className={cn(
-            "flex min-h-10 cursor-pointer items-center gap-2.5 rounded-xl px-3.5 text-start text-foreground/75 text-sm outline-none transition-[background-color,color,opacity] hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-default",
+            shortcuts ? "min-h-10 rounded-xl px-3.5" : "min-h-9 rounded-lg px-3",
+            "flex cursor-pointer items-center gap-2.5 text-start text-foreground/75 text-sm outline-none transition-[background-color,color,opacity] hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-default",
             answering !== null && "opacity-30",
           )}
           onClick={() => setTyping(true)}
         >
           <PencilLineIcon className="size-4 shrink-0" />
           <span className="flex-1">Something else…</span>
-          <KeyHint>{choices.length + 1}</KeyHint>
+          {shortcuts ? <KeyHint>{choices.length + 1}</KeyHint> : null}
         </button>
       ) : null}
     </div>

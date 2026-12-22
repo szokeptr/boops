@@ -37,10 +37,12 @@ export function HomeTaskRow(props: {
   readonly task: BotOpenItem<HomeFeedEntry>;
   readonly bot: BotRow | null;
   readonly actions: HomeCardActions;
+  /** Inside the bot's own panel, which already says whose it is. */
+  readonly inPanel?: boolean;
   readonly nowMs: number;
   readonly formatClock: (epochMs: number) => string;
 }) {
-  const { bot, actions, nowMs, formatClock } = props;
+  const { bot, actions, nowMs, formatClock, inPanel = false } = props;
   const { entry } = props.task;
   const { card, canAct } = entry;
   const { content } = card;
@@ -54,7 +56,7 @@ export function HomeTaskRow(props: {
     time === "Overdue" ? null : time,
     items === null ? null : `${checked.size} of ${items.length} done`,
     content.type === "event" ? (content.location ?? null) : null,
-    bot?.name ?? "A bot",
+    inPanel ? null : (bot?.name ?? "A bot"),
   ].filter((part) => part !== null && part !== undefined);
   const body = "body" in content ? content.body : undefined;
   const finish = () => {
@@ -63,9 +65,14 @@ export function HomeTaskRow(props: {
   };
   return (
     <li
-      id={homeFeedCardAnchor(entry)}
+      id={inPanel ? undefined : homeFeedCardAnchor(entry)}
       data-bot-greets=""
-      className="group/row -mx-3 rounded-2xl px-3 py-2.5 transition-colors target:bg-accent/70 hover:bg-accent/50"
+      className={cn(
+        "group/row relative transition-colors target:bg-accent/70",
+        inPanel
+          ? "rounded-xl px-2.5 py-2 hover:bg-foreground/5"
+          : "-mx-3 rounded-2xl px-3 py-2.5 hover:bg-accent/50",
+      )}
     >
       <div className="flex items-start gap-3">
         {items === null ? (
@@ -118,8 +125,14 @@ export function HomeTaskRow(props: {
             </span>
           ) : null}
         </button>
-        <HomeRowActions entry={entry} bot={bot} actions={actions} />
-        {bot ? (
+        {inPanel ? (
+          <div className="absolute end-1.5 top-1.5 rounded-lg bg-popover opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-within/row:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
+            <HomeRowActions entry={entry} bot={null} actions={actions} />
+          </div>
+        ) : (
+          <HomeRowActions entry={entry} bot={bot} actions={actions} />
+        )}
+        {bot && !inPanel ? (
           <BotAvatar
             avatar={bot.avatar}
             name={bot.name}

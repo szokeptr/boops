@@ -4,7 +4,7 @@ import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thr
 import { memo, use, useState } from "react";
 import { type ChatMessage, type TurnDiffSummary } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
-import { GitForkIcon, ReplyIcon } from "lucide-react";
+import { GitForkIcon, PanelRightOpenIcon, ReplyIcon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
 import { Button } from "../ui/button";
@@ -192,7 +192,14 @@ export function SentMessageTimelineRow({
   const ctx = use(TimelineRowCtx);
 
   return (
-    <div className="min-w-0 px-1 py-0.5">
+    <div
+      className={cn(
+        "min-w-0",
+        ctx.directMessage
+          ? "w-fit max-w-full rounded-2xl border border-border bg-message-reply px-3.5 py-2 text-message-foreground"
+          : "px-1 py-0.5",
+      )}
+    >
       <MessageAuthorHeading>{ctx.assistantName}</MessageAuthorHeading>
       <ChatMarkdown
         text={row.text}
@@ -484,25 +491,35 @@ export function ArtifactTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
     <>
       <ArtifactThumbnail
         url={thumbnail._tag === "Success" ? thumbnail.url : null}
-        className="w-20"
+        className="aspect-video w-full rounded-none border-0 border-b"
       />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium text-foreground text-sm">{title}</span>
-        <span className="block text-muted-foreground text-xs">Version {version}</span>
+      <span className="flex items-center gap-3 px-3.5 py-2.5">
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-semibold text-foreground text-sm">{title}</span>
+          <span className="block text-muted-foreground text-xs">
+            {version === 1 ? "Artifact" : `Artifact · Version ${version}`}
+          </span>
+        </span>
+        {onOpenArtifact ? (
+          <PanelRightOpenIcon
+            aria-hidden
+            className="size-4 shrink-0 text-muted-foreground transition-colors group-hover/artifact:text-foreground"
+          />
+        ) : null}
       </span>
     </>
   );
   const cardClassName =
-    "flex w-full max-w-sm items-center gap-3 rounded-lg border border-border bg-card px-3 py-2.5 text-left";
+    "group/artifact block w-80 max-w-full overflow-hidden rounded-2xl border border-border bg-card text-left";
   return (
-    <div className="min-w-0 px-1">
+    <div className="min-w-0">
       {onOpenArtifact ? (
         <button
           type="button"
           aria-label={`Open ${title}, version ${version}`}
           className={cn(
             cardClassName,
-            "cursor-pointer transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+            "cursor-pointer transition-colors hover:border-foreground/25 focus-visible:border-ring focus-visible:outline-none",
           )}
           onClick={() => onOpenArtifact(artifactId, version)}
         >

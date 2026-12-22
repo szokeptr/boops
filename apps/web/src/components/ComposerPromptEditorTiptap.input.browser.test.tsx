@@ -437,3 +437,37 @@ describe("an Arabic line", () => {
     );
   });
 });
+
+describe("jumping to the top of the text", () => {
+  it.runIf(isMacPlatform(navigator.platform))(
+    "leaves Cmd+Up to the composer only while there is no text",
+    async () => {
+      const onCommandKeyDown = vi.fn(() => true);
+      const editor = (value: string) => (
+        <ComposerPromptEditor
+          editorRef={createRef<ComposerPromptEditorHandle>()}
+          value={value}
+          cursor={value.length}
+          richTextEnabled
+          contextRecords={new Map()}
+          skills={[]}
+          disabled={false}
+          placeholder=""
+          onChange={() => {}}
+          onCommandKeyDown={onCommandKeyDown}
+          onPaste={() => {}}
+        />
+      );
+      await using empty = await render(editor(""));
+      await userEvent.click(empty.getByRole("textbox"));
+      await userEvent.keyboard("{Meta>}{ArrowUp}{/Meta}");
+      expect(onCommandKeyDown).toHaveBeenCalledWith("ArrowUp", expect.anything());
+
+      onCommandKeyDown.mockClear();
+      await empty.rerender(editor("Hello"));
+      await userEvent.click(empty.getByRole("textbox"));
+      await userEvent.keyboard("{Meta>}{ArrowUp}{/Meta}");
+      expect(onCommandKeyDown).not.toHaveBeenCalledWith("ArrowUp", expect.anything());
+    },
+  );
+});

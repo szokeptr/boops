@@ -199,6 +199,9 @@ export type ComposerCitationCommentRequest = {
 
 type CitationInsertedSpaces = { before: boolean; after: boolean };
 
+/** One paragraph with nothing in it. */
+const EMPTY_DOCUMENT_SIZE = 2;
+
 type OpenCitationComment = {
   key: string;
   sourceAnchor?: AssistantCitationSourceAnchor;
@@ -1125,7 +1128,9 @@ function ComposerPromptEditorTiptapInner(
           const boundary = event.metaKey
             ? event.key === "ArrowLeft" || event.key === "ArrowRight"
               ? "lineboundary"
-              : event.key === "ArrowUp" || event.key === "ArrowDown"
+              : // An empty document has no far end to jump to, so the composer may use the key.
+                (event.key === "ArrowUp" || event.key === "ArrowDown") &&
+                  view.state.doc.content.size > EMPTY_DOCUMENT_SIZE
                 ? "documentboundary"
                 : null
             : event.key === "Home" || event.key === "End"
