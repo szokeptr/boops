@@ -13,6 +13,7 @@ import { PlusIcon, SearchIcon } from "lucide-react";
 import { useEffect, useState, type ComponentProps, type MouseEvent, type ReactNode } from "react";
 
 import { isCommandPaletteOpen, openCommandPalette } from "../../commandPaletteBus";
+import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { openCreateBotDialog } from "../CreateBotDialog";
 import { isElectron } from "../../env";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
@@ -59,7 +60,7 @@ import {
   UnsortedHeader,
 } from "./SidebarSections";
 
-/** The bot whose main thread, background thread, or activity page the route shows. */
+/** The bot whose conversation, new conversation, background thread, or activity page the route shows. */
 function useActiveBotKey(): string | null {
   const routeThreadRef = useThreadRouteRef();
   const routeThread = useQuietThreadShell(routeThreadRef);
@@ -68,7 +69,13 @@ function useActiveBotKey(): string | null {
     select: (params) => params.environmentId,
   });
   const activityProjectId = useParams({ strict: false, select: (params) => params.projectId });
+  const draftId = useParams({ strict: false, select: (params) => params.draftId });
+  const draftKey = useComposerDraftStore((store) => {
+    const draft = draftId ? store.getDraftSession(DraftId.make(draftId)) : null;
+    return draft ? sidebarBotKey(draft.environmentId, draft.projectId) : null;
+  });
   if (routeThread !== null) return `${routeThread.environmentId}:${routeThread.projectId}`;
+  if (draftKey !== null) return draftKey;
   if (activityEnvironmentId && activityProjectId) {
     return `${activityEnvironmentId}:${activityProjectId}`;
   }

@@ -14,20 +14,21 @@ import { type HomeCardActions, markDone } from "./homeFeedActions";
 import { homeFeedCardAnchor, useChecklistTicks } from "./useChecklistTicks";
 
 const TICK_CLASS_NAME =
-  "flex size-5.5 shrink-0 items-center justify-center rounded-full border-2 transition-[background-color,border-color] duration-150";
+  "flex shrink-0 items-center justify-center rounded-full border-2 transition-[background-color,border-color] duration-150";
 
-function Tick(props: { readonly done: boolean }) {
+function Tick(props: { readonly done: boolean; readonly small: boolean }) {
   return (
     <span
       aria-hidden
       className={cn(
         TICK_CLASS_NAME,
+        props.small ? "mt-px size-4.5" : "size-5.5",
         props.done
           ? "border-foreground bg-foreground text-background"
           : "border-foreground/25 text-transparent group-hover/tick:border-foreground/60 group-hover/tick:text-foreground/50",
       )}
     >
-      <CheckIcon className="size-3.5" strokeWidth={3} />
+      <CheckIcon className={props.small ? "size-2.5" : "size-3.5"} strokeWidth={3} />
     </span>
   );
 }
@@ -74,7 +75,7 @@ export function HomeTaskRow(props: {
           : "-mx-3 rounded-2xl px-3 py-2.5 hover:bg-accent/50",
       )}
     >
-      <div className="flex items-start gap-3">
+      <div className={cn("flex items-start", inPanel ? "gap-2.5" : "gap-3")}>
         {items === null ? (
           <button
             type="button"
@@ -85,10 +86,10 @@ export function HomeTaskRow(props: {
             className="group/tick -m-1 cursor-pointer rounded-full p-1 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-default"
             onClick={finish}
           >
-            <Tick done={done} />
+            <Tick done={done} small={inPanel} />
           </button>
         ) : (
-          <ProgressRing part={checked.size / items.length} />
+          <ProgressRing part={checked.size / items.length} small={inPanel} />
         )}
         <button
           type="button"
@@ -142,7 +143,7 @@ export function HomeTaskRow(props: {
         ) : null}
       </div>
       {items === null ? null : (
-        <ul className="mt-1 ps-8.5">
+        <ul className={inPanel ? "mt-0.5 ps-7" : "mt-1 ps-8.5"}>
           {items.map((item, index) => (
             <li key={item}>
               <button
@@ -150,13 +151,17 @@ export function HomeTaskRow(props: {
                 role="checkbox"
                 aria-checked={checked.has(index)}
                 disabled={!canAct}
-                className="group/tick flex w-full cursor-pointer items-start gap-2.5 rounded-lg py-1.5 text-start text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-default"
+                className={cn(
+                  "group/tick flex w-full cursor-pointer items-start rounded-lg text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-default",
+                  inPanel ? "gap-2 py-1 text-xs" : "gap-2.5 py-1.5 text-sm",
+                )}
                 onClick={() => toggle(index, !checked.has(index))}
               >
-                <Tick done={checked.has(index)} />
+                <Tick done={checked.has(index)} small={inPanel} />
                 <span
                   className={cn(
-                    "min-w-0 flex-1 leading-5.5",
+                    "min-w-0 flex-1",
+                    inPanel ? "leading-5" : "leading-5.5",
                     checked.has(index) && "text-muted-foreground line-through",
                   )}
                 >
@@ -186,9 +191,16 @@ function dueLabel(
 const RING_RADIUS = 9.8;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 
-function ProgressRing(props: { readonly part: number }) {
+function ProgressRing(props: { readonly part: number; readonly small: boolean }) {
   return (
-    <svg aria-hidden viewBox="0 0 22 22" className="size-5.5 shrink-0 -rotate-90 text-foreground">
+    <svg
+      aria-hidden
+      viewBox="0 0 22 22"
+      className={cn(
+        "shrink-0 -rotate-90 text-foreground",
+        props.small ? "mt-px size-4.5" : "size-5.5",
+      )}
+    >
       <circle
         cx={11}
         cy={11}

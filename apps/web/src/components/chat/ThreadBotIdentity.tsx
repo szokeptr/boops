@@ -4,12 +4,12 @@ import {
   deriveLogicalProjectKeyFromSettings,
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { HistoryIcon, PhoneIcon, Settings2Icon, type LucideIcon } from "lucide-react";
 
 import { useClientSettings } from "../../hooks/useSettings";
-import { useProject, useQuietThreadShell } from "../../state/entities";
+import { useQuietThreadShell } from "../../state/entities";
 import { BotAvatar } from "../bots/BotAvatar";
 import { useBotCallAction } from "../bots/BotCallButton";
 import { botRowAvatarStatus, BotStatusLine } from "../bots/BotStatusLine";
@@ -18,18 +18,16 @@ import { ThreadDetailsSection } from "./ThreadDetailsSection";
 
 /** Who this conversation is with, what it is doing, and the things you do with a bot. */
 export function ThreadBotIdentity(props: {
-  readonly environmentId: EnvironmentId;
+  readonly project: EnvironmentProject;
   readonly threadId: ThreadId;
 }) {
+  const { project } = props;
   const thread = useQuietThreadShell({
-    environmentId: props.environmentId,
+    environmentId: project.environmentId,
     threadId: props.threadId,
   });
-  const project = useProject(
-    thread ? { environmentId: thread.environmentId, projectId: thread.projectId } : null,
-  );
   const row = useBotRow(project);
-  if (!thread || !project || !row) return null;
+  if (!row) return null;
 
   return (
     <ThreadDetailsSection
@@ -45,7 +43,7 @@ export function ThreadBotIdentity(props: {
         </p>
         <div className="mt-3.5 flex w-full gap-1.5">
           {/* Calls join a conversation; helper and Heartbeat threads have none to join. */}
-          {isBotConversationThread(thread, row.mainThreadId) ? (
+          {thread && isBotConversationThread(thread, row.mainThreadId) ? (
             <CallAction bot={project} threadId={props.threadId} />
           ) : null}
           <ActivityAction project={project} count={row.activityThreadCount} />

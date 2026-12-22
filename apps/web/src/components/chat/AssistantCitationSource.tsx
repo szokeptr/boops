@@ -104,8 +104,9 @@ const MESSAGE_FLASH_MS = 1_400;
 
 /** Rings the bubble a reply points at, then lets it go. */
 function flashBubble(bubble: HTMLElement, reducedMotion: boolean) {
-  const ring = "0 0 0 3px color-mix(in srgb, var(--foreground) 38%, transparent)";
-  const none = "0 0 0 3px transparent";
+  // Inset, because the lane clips anything outside the bubble's box.
+  const ring = "inset 0 0 0 2.5px color-mix(in srgb, var(--foreground) 55%, transparent)";
+  const none = "inset 0 0 0 2.5px transparent";
   bubble.animate(
     reducedMotion
       ? [{ boxShadow: ring }, { boxShadow: ring }]
