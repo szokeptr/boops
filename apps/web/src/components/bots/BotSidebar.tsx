@@ -72,7 +72,7 @@ function useActiveBotKey(): string | null {
   const draftId = useParams({ strict: false, select: (params) => params.draftId });
   const draftKey = useComposerDraftStore((store) => {
     const draft = draftId ? store.getDraftSession(DraftId.make(draftId)) : null;
-    return draft ? sidebarBotKey(draft.environmentId, draft.projectId) : null;
+    return draft ? `${draft.environmentId}:${draft.projectId}` : null;
   });
   if (routeThread !== null) return `${routeThread.environmentId}:${routeThread.projectId}`;
   if (draftKey !== null) return draftKey;
