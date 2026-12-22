@@ -1,5 +1,5 @@
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId, ProgressItem } from "@t3tools/contracts";
 
 export interface FloatingStatusAction {
   readonly label: string;
@@ -25,6 +25,14 @@ export type FloatingWorkingStatus =
       readonly waiting: boolean;
       readonly onPress: () => void;
       readonly action: FloatingStatusAction;
+    }
+  | {
+      readonly kind: "progress";
+      readonly label: string;
+      readonly accessibilityLabel: string;
+      readonly item: ProgressItem;
+      readonly part: number | null;
+      readonly onPress: () => void;
     }
   | {
       readonly kind: "lifecycle";

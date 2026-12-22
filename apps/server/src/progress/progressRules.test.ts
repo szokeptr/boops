@@ -1,0 +1,177 @@
+import { NodeId, ProgressItemId, ProgressKey, ProjectId, ThreadId } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
+import { describe, expect, it } from "vite-plus/test";
+
+import {
+  applyReport,
+  applySighting,
+  applyUserReply,
+  progressLeavesAt,
+  type ProgressSighting,
+  type TrackedProgress,
+} from "./progressRules.ts";
+
+const START = Date.parse("2026-12-10T12:00:00Z");
+const at = (minutes: number) => DateTime.formatIso(DateTime.makeUnsafe(START + minutes * 60_000));
+
+const tracked = (
+  item: Partial<TrackedProgress["item"]> = {},
+  rest: Partial<Omit<TrackedProgress, "item">> = {},
+): TrackedProgress => ({
+  item: {
+    id: ProgressItemId.make("progress-1"),
+    projectId: ProjectId.make("bot-1"),
+    key: ProgressKey.make("trip"),
+    title: "Plan the trip",
+    state: "working",
+    note: null,
+    steps: [],
+    step: null,
+    count: null,
+    eta: null,
+    firstEta: null,
+    follows: {
+      type: "remote-thread",
+      server: "t3_1",
+      threadId: ThreadId.make("remote-1"),
+    },
+    startedAt: at(0),
+    activeAt: at(0),
+    updatedAt: at(0),
+    endedAt: null,
+    ...item,
+  },
+  auto: false,
+  hidden: false,
+  originThreadId: ThreadId.make("main-1"),
+  question: null,
+  line: null,
+  wake: null,
+  reportAt: null,
+  paceFrom: null,
+  ...rest,
+});
+
+const working = (minutes: number, rest: Partial<ProgressSighting> = {}): ProgressSighting => ({
+  state: "working",
+  line: null,
+  activeAt: at(minutes),
+  ...rest,
+});
+
+describe("applySighting", () => {
+  it("shows what the work says next, but never repeats an old line over the bot's own note", () => {
+    const said = applySighting(tracked(), working(1, { line: "Comparing **ferries**" }), at(1));
+    expect(said.item.note).toBe("Comparing ferries");
+    const noted = applyReport(said, { note: "Two ferries left to check" }, at(2));
+    const again = applySighting(noted, working(3, { line: "Comparing **ferries**" }), at(3));
+    expect(again.item.note).toBe("Two ferries left to check");
+    const news = applySighting(again, working(4, { line: "Booked the 9:40" }), at(4));
+    expect(news.item.note).toBe("Booked the 9:40");
+  });
+
+  it("wakes the bot at once for a question, and the user only once the bot had time to answer", () => {
+    const question = { id: "q1", since: at(10), text: "Cabin or deck seats?" };
+    const asked = applySighting(tracked(), working(10, { question }), at(10));
+    expect([asked.item.state, asked.wake?.kind]).toEqual(["working", "question"]);
+    const later = applySighting({ ...asked, wake: null }, working(14, { question }), at(14));
+    expect([later.item.state, later.item.note]).toEqual(["needs-you", "Cabin or deck seats?"]);
+    expect(later.wake).toBeNull();
+    // The user writing in the conversation does not answer the thread itself.
+    expect(applyUserReply(later, at(15)).item.state).toBe("needs-you");
+    const answered = applySighting(later, working(16), at(16));
+    expect(answered.item.state).toBe("working");
+  });
+
+  it("keeps waiting the bot declared while the work goes on, until the user replies", () => {
+    const held = applyReport(tracked(), { state: "needs-you", note: "Pick a cabin" }, at(1));
+    const chatter = applySighting(held, working(5, { line: "Still searching" }), at(5));
+    expect([chatter.item.state, chatter.item.note]).toEqual(["needs-you", "Pick a cabin"]);
+    expect(applyUserReply(chatter, at(6)).item.state).toBe("working");
+  });
+
+  it("ends with the work, and wakes the bot unless it saw the ending itself", () => {
+    const ended = applySighting(
+      tracked(),
+      { state: "failed", line: "No seats left", activeAt: at(9) },
+      at(9),
+    );
+    expect(ended.item).toMatchObject({ state: "failed", note: "No seats left", endedAt: at(9) });
+    expect(ended.wake).toEqual({ kind: "ended", ref: at(9) });
+    const known = applySighting(
+      tracked(),
+      { state: "done", line: null, activeAt: at(9), known: true },
+      at(9),
+    );
+    expect(known.wake).toBeNull();
+    // Helpers wake their bot by themselves.
+    const helper = applySighting(
+      tracked({ follows: { type: "thread", threadId: ThreadId.make("t") } }),
+      { state: "done", line: null, activeAt: at(9) },
+      at(9),
+    );
+    expect(helper.wake).toBeNull();
+  });
+
+  it("leaves an item alone when a look finds nothing new", () => {
+    const before = tracked();
+    expect(applySighting(before, working(2), at(2))).toEqual(before);
+    expect(applySighting(before, working(6), at(6)).item.activeAt).toBe(at(6));
+  });
+});
+
+describe("applyReport", () => {
+  it("remembers the first promise when the eta slips", () => {
+    const promised = applyReport(tracked(), { eta: at(60) }, at(0));
+    const slipped = applyReport(promised, { eta: at(180) }, at(50));
+    expect([slipped.item.eta, slipped.item.firstEta]).toEqual([at(180), at(60)]);
+  });
+
+  it("guesses the end from the pace, and drops the guess for a promise", () => {
+    const from = applyReport(tracked(), { done: 0, total: 40 }, at(0));
+    expect(from.item.eta).toBeNull();
+    const paced = applyReport(from, { done: 10 }, at(10));
+    expect([paced.item.eta, paced.item.firstEta]).toEqual([at(40), null]);
+    const promised = applyReport(paced, { done: 11, eta: at(90) }, at(11));
+    expect([promised.item.eta, promised.item.firstEta]).toEqual([at(90), at(90)]);
+    expect(applyReport(promised, { done: 30 }, at(20)).item.eta).toBe(at(90));
+  });
+
+  it("keeps the step within the steps, and starts over when an ended item reopens", () => {
+    const stepped = applyReport(tracked(), { steps: ["Search", "Book"], step: 9 }, at(1));
+    expect(stepped.item.step).toBe(2);
+    const done = applyReport(stepped, { state: "done", note: "Booked" }, at(2));
+    expect(done.item.endedAt).toBe(at(2));
+    const reopened = applyReport(done, { note: "Changing the date" }, at(30));
+    expect(reopened.item).toMatchObject({
+      state: "working",
+      startedAt: at(30),
+      endedAt: null,
+      note: "Changing the date",
+    });
+  });
+});
+
+describe("progressLeavesAt", () => {
+  const leaves = (entry: TrackedProgress) => {
+    const time = progressLeavesAt(entry);
+    return time === null ? null : (time - START) / 3_600_000;
+  };
+  it("keeps results for hours, failures for a day, and drops what nobody will look for", () => {
+    const ended = { startedAt: at(0), endedAt: at(60) };
+    expect(leaves(tracked({ ...ended, state: "done" }))).toBe(5);
+    expect(leaves(tracked({ ...ended, state: "failed" }, { auto: true }))).toBe(25);
+    const wake = { kind: "ended" as const, ref: at(60) };
+    expect(leaves(tracked({ ...ended, state: "failed" }, { wake }))).toBeNull();
+    const short = { startedAt: at(55), endedAt: at(60), state: "done" as const };
+    const helper = { type: "task", taskId: NodeId.make("h"), threadId: null } as const;
+    expect(leaves(tracked({ ...short, follows: helper }, { auto: true }))).toBe(1);
+    expect(leaves(tracked(short))).toBe(5);
+  });
+
+  it("never drops followed work, and lets unattended work go three days past its promise", () => {
+    expect(leaves(tracked())).toBeNull();
+    expect(leaves(tracked({ follows: null }))).toBe(72);
+    expect(leaves(tracked({ follows: null, eta: at(60 * 24) }))).toBe(96);
+  });
+});

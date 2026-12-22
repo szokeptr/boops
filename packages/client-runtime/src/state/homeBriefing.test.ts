@@ -1,6 +1,8 @@
 import {
   EnvironmentId,
   HomeFeedCardId,
+  type ProgressItem,
+  ProgressItemId,
   ProjectId,
   ThreadId,
   type HomeFeedCard,
@@ -12,9 +14,11 @@ import type { BotRow } from "./botList.ts";
 import {
   deriveHomeBriefing,
   FIRST_HOME_TURN,
+  type HomeAsk,
   orderHomeLine,
   passHomeTurn,
 } from "./homeBriefing.ts";
+import type { ProgressEntry } from "./progress.ts";
 
 const laptop = EnvironmentId.make("laptop");
 const now = Date.parse("2026-12-20T12:00:00.000Z");
@@ -65,10 +69,41 @@ const bot = (id: string, overrides: Partial<BotRow> = {}): BotRow => ({
 
 const question = { type: "question", title: "Which one?" } as const;
 
+const askId = (ask: HomeAsk<ReturnType<typeof entry>>) =>
+  ask.type === "card"
+    ? ask.entry.card.id
+    : ask.type === "progress"
+      ? ask.entry.item.title
+      : ask.waiting.preview;
+
+const work = (title: string, botId: string, state: ProgressItem["state"]): ProgressEntry => ({
+  environmentId: laptop,
+  canAct: true,
+  item: {
+    id: ProgressItemId.make(title),
+    projectId: ProjectId.make(botId),
+    key: title,
+    title,
+    state,
+    note: null,
+    steps: [],
+    step: null,
+    count: null,
+    eta: null,
+    firstEta: null,
+    follows: null,
+    startedAt: "2026-12-20T08:00:00.000Z",
+    activeAt: "2026-12-20T08:00:00.000Z",
+    updatedAt: "2026-12-20T08:00:00.000Z",
+    endedAt: null,
+  },
+});
+
 describe("deriveHomeBriefing", () => {
   it("sorts cards into what to answer, do and read", () => {
     const briefing = deriveHomeBriefing({
       now,
+      progress: [],
       bots: [],
       entries: [
         entry("q", "a", question),
@@ -88,6 +123,7 @@ describe("deriveHomeBriefing", () => {
   it("lines bots up by importance, then by who has waited longest", () => {
     const { line, working } = deriveHomeBriefing({
       now,
+      progress: [],
       bots: [
         bot("blocked", {
           status: "needs-you",
@@ -106,12 +142,7 @@ describe("deriveHomeBriefing", () => {
         entry("urgent", "unknown", question, { priority: "high" }),
       ],
     });
-    expect(
-      line.map((standing) => [
-        standing.bot?.name ?? null,
-        standing.asks.map((ask) => (ask.type === "card" ? ask.entry.card.id : ask.waiting.preview)),
-      ]),
-    ).toEqual([
+    expect(line.map((standing) => [standing.bot?.name ?? null, standing.asks.map(askId)])).toEqual([
       [null, ["urgent"]],
       ["asker", ["early", "late"]],
       ["blocked", ["Merge it?"]],
@@ -120,12 +151,29 @@ describe("deriveHomeBriefing", () => {
     expect(working.map((row) => row.name)).toEqual(["busy"]);
   });
 
+  it("asks for work that needs the user once per bot, unless the bot asks already", () => {
+    const { line, progress } = deriveHomeBriefing({
+      now,
+      bots: [],
+      entries: [entry("card", "asker", question)],
+      progress: [
+        work("film", "maker", "working"),
+        work("ferry", "maker", "needs-you"),
+        work("cabin", "maker", "needs-you"),
+        work("asked", "asker", "needs-you"),
+      ],
+    });
+    expect(line.map((standing) => standing.asks.map(askId))).toEqual([["card"], ["ferry"]]);
+    expect(progress).toHaveLength(4);
+  });
+
   it("puts overdue tasks first, then important ones, then the next due, and drops ticked lists", () => {
     const checklist = { type: "checklist", title: "Bills", items: ["one", "two"] } as const;
     const reminder = (at?: string) =>
       ({ type: "reminder", title: "Do it", ...(at ? { at } : {}) }) as const;
     const { tasks } = deriveHomeBriefing({
       now,
+      progress: [],
       bots: [],
       entries: [
         entry("undated", "a", reminder()),

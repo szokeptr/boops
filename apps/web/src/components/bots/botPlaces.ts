@@ -20,6 +20,7 @@ import { useAllEnvironmentArtifacts, useArtifacts } from "../../state/artifacts"
 import { useChatThreadIds } from "../../state/chatChannels";
 import { useProject, useProjects, useQuietThreadShells } from "../../state/entities";
 import { useHomeFeed } from "../../state/homeFeed";
+import { useProgress } from "../../state/progress";
 import { useUiStateStore } from "../../uiStateStore";
 import { compareArtifacts } from "../artifacts/artifactThumbnails";
 import { useActiveBotKey } from "./useBotRoster";
@@ -163,10 +164,10 @@ export function useDraftBotKey(): string | null {
   });
 }
 
-/** Bots with a question on Home or a request in a conversation, and how many each has. */
+/** Bots with a question on Home, or work or a conversation that needs the user, and how many. */
 export function useWaitingBots(): ReadonlyMap<string, number> {
   const feed = useHomeFeed();
   const bots = useBotRows();
   const nowMinute = useNowMinute();
-  return homeWaitingBots(feed.entries, bots, Date.parse(`${nowMinute}:00.000Z`));
+  return homeWaitingBots(feed.entries, bots, Date.parse(`${nowMinute}:00.000Z`), useProgress());
 }

@@ -1,8 +1,9 @@
-/** Just enough of an MCP Streamable HTTP client to probe a server and count its tools. */
+/** Just enough of an MCP Streamable HTTP client to probe a server, count its tools and call one. */
 import { ConnectorError } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as HttpBody from "effect/http/HttpBody";
+import type * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import { send } from "./connectorOAuth.ts";
@@ -74,13 +75,19 @@ export const probe = Effect.fn("ConnectorMcp.probe")(function* (
   return { status: response.status, challenge: response.headers["www-authenticate"] };
 });
 
+type Ask = (
+  method: string,
+  params: Readonly<Record<string, unknown>>,
+) => Effect.Effect<unknown, ConnectorError, HttpClient.HttpClient>;
+
 /**
- * Initializes a session, lists every tool, and ends the session. A 401 or 403 fails with
- * `not_connected`; any other refusal with `test_failed`.
+ * Initializes a session, runs `use` in it, and ends it. A 401 or 403 fails with `not_connected`;
+ * any other refusal with `test_failed`.
  */
-export const countTools = Effect.fn("ConnectorMcp.countTools")(function* (
+const withSession = Effect.fn("ConnectorMcp.withSession")(function* <A>(
   url: string,
   headers: Readonly<Record<string, string>>,
+  use: (ask: Ask) => Effect.Effect<A, ConnectorError, HttpClient.HttpClient>,
 ) {
   const refused = (status: number) =>
     new ConnectorError({
@@ -99,33 +106,96 @@ export const countTools = Effect.fn("ConnectorMcp.countTools")(function* (
     "mcp-protocol-version": PROTOCOL_VERSION,
     ...(sessionId === undefined ? {} : { "mcp-session-id": sessionId }),
   };
-  const notified = yield* send(
-    request("POST", url, sessionHeaders, { jsonrpc: "2.0", method: "notifications/initialized" }),
-  );
-  if (notified.response.status >= 400) return yield* refused(notified.response.status);
-  let count = 0;
-  let cursor: string | undefined;
-  for (let page = 1; page <= MAX_TOOL_PAGES; page++) {
-    const listed = yield* send(
-      request("POST", url, sessionHeaders, {
-        jsonrpc: "2.0",
-        id: page,
-        method: "tools/list",
-        params: cursor === undefined ? {} : { cursor },
-      }),
+  let nextId = 1;
+  const ask: Ask = Effect.fnUntraced(function* (method, params) {
+    const id = nextId++;
+    const answered = yield* send(
+      request("POST", url, sessionHeaders, { jsonrpc: "2.0", id, method, params }),
     );
-    if (listed.response.status !== 200) return yield* refused(listed.response.status);
-    const result = responseFor(listed.response.headers["content-type"], listed.text, page);
-    const tools = result === undefined ? undefined : decodeToolsPage(result.result);
-    if (tools === undefined || tools._tag === "None") {
-      return yield* new ConnectorError({ reason: "test_failed", detail: "tools/list" });
+    if (answered.response.status !== 200) return yield* refused(answered.response.status);
+    const result = responseFor(answered.response.headers["content-type"], answered.text, id);
+    if (result === undefined || result.error !== undefined) {
+      return yield* new ConnectorError({ reason: "test_failed", detail: method });
     }
-    count += tools.value.tools.length;
-    cursor = tools.value.nextCursor;
-    if (cursor === undefined) break;
-  }
-  if (sessionId !== undefined) {
-    yield* send(request("DELETE", url, sessionHeaders)).pipe(Effect.ignore);
-  }
-  return count;
+    return result.result;
+  });
+  return yield* Effect.gen(function* () {
+    const notified = yield* send(
+      request("POST", url, sessionHeaders, { jsonrpc: "2.0", method: "notifications/initialized" }),
+    );
+    if (notified.response.status >= 400) return yield* refused(notified.response.status);
+    return yield* use(ask);
+  }).pipe(
+    Effect.ensuring(
+      sessionId === undefined
+        ? Effect.void
+        : send(request("DELETE", url, sessionHeaders)).pipe(Effect.ignore),
+    ),
+  );
+});
+
+/** Lists every tool in a session of its own. */
+export const countTools = Effect.fn("ConnectorMcp.countTools")(function* (
+  url: string,
+  headers: Readonly<Record<string, string>>,
+) {
+  return yield* withSession(
+    url,
+    headers,
+    Effect.fnUntraced(function* (ask) {
+      let count = 0;
+      let cursor: string | undefined;
+      for (let page = 1; page <= MAX_TOOL_PAGES; page++) {
+        const tools = decodeToolsPage(
+          yield* ask("tools/list", cursor === undefined ? {} : { cursor }),
+        );
+        if (tools._tag === "None") {
+          return yield* new ConnectorError({ reason: "test_failed", detail: "tools/list" });
+        }
+        count += tools.value.tools.length;
+        cursor = tools.value.nextCursor;
+        if (cursor === undefined) break;
+      }
+      return count;
+    }),
+  );
+});
+
+export interface ConnectorToolCall {
+  readonly name: string;
+  readonly arguments: Readonly<Record<string, unknown>>;
+}
+
+const ToolResult = Schema.Struct({
+  isError: Schema.optionalKey(Schema.Boolean),
+  structuredContent: Schema.optionalKey(Schema.Unknown),
+  content: Schema.optionalKey(Schema.Array(Schema.Unknown)),
+});
+const decodeToolResult = Schema.decodeUnknownOption(ToolResult);
+const decodeTextJson = Schema.decodeUnknownOption(
+  Schema.Struct({ text: Schema.fromJsonString(Schema.Unknown) }),
+);
+
+/** The structured answer of an MCP tool result, or its text read as JSON; else null. */
+export function toolResultValue(result: unknown): unknown {
+  const decoded = decodeToolResult(result);
+  if (decoded._tag === "None" || decoded.value.isError === true) return null;
+  if (decoded.value.structuredContent !== undefined) return decoded.value.structuredContent;
+  const text = decodeTextJson(decoded.value.content?.[0]);
+  return text._tag === "Some" ? text.value.text : null;
+}
+
+/** Runs tool calls one after another in one session, for a caller without a model. */
+export const callTools = Effect.fn("ConnectorMcp.callTools")(function* <A>(
+  url: string,
+  headers: Readonly<Record<string, string>>,
+  use: (
+    call: (
+      tool: ConnectorToolCall,
+    ) => Effect.Effect<unknown, ConnectorError, HttpClient.HttpClient>,
+  ) => Effect.Effect<A, ConnectorError, HttpClient.HttpClient>,
+) {
+  return yield* withSession(url, headers, (ask) =>
+    use((tool) => ask("tools/call", { ...tool }).pipe(Effect.map(toolResultValue))),
+  );
 });

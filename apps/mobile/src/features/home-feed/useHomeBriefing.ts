@@ -15,6 +15,7 @@ import {
   useHomeFeedUpdates,
   type EnvironmentHomeFeedCard,
 } from "../../state/homeFeed";
+import { useProgress } from "../../state/progress";
 import { useBotRows } from "../bots/useBotRows";
 
 export type LineBot = HomeLineBot<EnvironmentHomeFeedCard>;
@@ -38,6 +39,7 @@ const askedVersion = (item: EnvironmentHomeFeedCard) =>
 /** Home's cards in the order they ask for the user, and whose turn it is to ask. */
 export function useHomeBriefing(onAnswered: (bot: LineBot, applied: boolean) => void) {
   const feed = useAllHomeFeeds();
+  const progress = useProgress();
   const { rows } = useBotRows();
   const { update } = useHomeFeedUpdates();
   const now = useNowMinuteMs();
@@ -47,6 +49,7 @@ export function useHomeBriefing(onAnswered: (bot: LineBot, applied: boolean) => 
   const [answered, setAnswered] = useState<ReadonlyArray<string>>([]);
   const briefing = deriveHomeBriefing({
     entries: feed.cards.filter((item) => !answered.includes(askedVersion(item))),
+    progress,
     bots: rows,
     now,
   });

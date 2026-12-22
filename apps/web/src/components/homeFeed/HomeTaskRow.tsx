@@ -12,6 +12,7 @@ import { BotAvatar } from "../bots/BotAvatar";
 import { BotTint } from "./HomeAskCard";
 import { HomeRowActions } from "./HomeCardMenu";
 import { type HomeCardActions, markDone } from "./homeFeedActions";
+import { ProgressRing } from "./ProgressRing";
 import { homeFeedCardAnchor, useChecklistTicks } from "./useChecklistTicks";
 
 const TICK_CLASS_NAME =
@@ -193,35 +194,4 @@ function dueLabel(
     return taskTimeLabel({ type: content.type, at: content.at }, nowMs, formatClock);
   }
   return null;
-}
-
-const RING_RADIUS = 9.8;
-const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
-
-function ProgressRing(props: { readonly part: number }) {
-  return (
-    <svg aria-hidden viewBox="0 0 22 22" className="size-5.5 shrink-0 -rotate-90 text-foreground">
-      <circle
-        cx={11}
-        cy={11}
-        r={RING_RADIUS}
-        fill="none"
-        stroke="currentColor"
-        strokeOpacity={0.18}
-        strokeWidth={2.4}
-      />
-      <circle
-        cx={11}
-        cy={11}
-        r={RING_RADIUS}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={2.4}
-        strokeLinecap="round"
-        strokeDasharray={`${RING_LENGTH * props.part} ${RING_LENGTH}`}
-        className="transition-[stroke-dasharray] duration-300 motion-reduce:transition-none"
-        opacity={props.part > 0 ? 1 : 0}
-      />
-    </svg>
-  );
 }

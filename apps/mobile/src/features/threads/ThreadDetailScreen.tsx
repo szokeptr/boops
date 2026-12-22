@@ -209,6 +209,7 @@ import {
   FloatingWorkingControl,
 } from "./floating-working-control";
 import { connectionFloatingStatus, type FloatingWorkingStatus } from "./floating-working-status";
+import { useProgressStatus } from "./useProgressStatus";
 import {
   derivePendingUserInputMaxHeight,
   ESTIMATED_KEYBOARD_HEIGHT,
@@ -815,6 +816,7 @@ function ThreadDetailBody(
   const pendingBackgroundWork = presentPendingBackgroundWork(
     props.selectedThread.pendingBackgroundTasks,
   );
+  const progressStatus = useProgressStatus(props.selectedThread);
   const floatingStatus = ((): FloatingWorkingStatus | null => {
     const connectionStatus = connectionFloatingStatus({
       connectionError: connectionRetrying ? retryConnectionError : props.connectionError,
@@ -915,6 +917,9 @@ function ThreadDetailBody(
           onPress: () => void runStatusAction("stop"),
         },
       };
+    }
+    if (progressStatus !== null && contentPresentationKind === "ready") {
+      return progressStatus;
     }
     if (contentPresentationKind === "ready" && (snoozed || settled || woke)) {
       const state = snoozed ? "snoozed" : settled ? "settled" : "woke";

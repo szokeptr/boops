@@ -41,6 +41,18 @@ Agents cannot turn connections on. `connectionIds` is not in `ProjectUpdatePaylo
 `boops_project_update` and `projects.mutate` cannot set it; only the `Connectors` service writes it,
 behind `settings:write` RPCs or the user's answer to a connection card.
 
+## Boops calls T3 connectors itself
+
+A bot that starts a thread on another T3 server used to keep a helper polling it. Instead,
+[`ProgressWatcher`](../../apps/server/src/progress/ProgressWatcher.ts) reads the bot's own
+`*_thread_launch`, `*_thread_send` and `*_thread_wait` calls from its timeline, then follows the
+thread through `Connectors.callTools` with that bot's access and wakes the bot when it ends or has a
+question. Two consequences:
+
+- It only reads. Anything that changes the other server stays a tool call the bot makes.
+- Servers of other versions answer. Decode only the fields a sighting needs, and treat a missing
+  one as unknown: older servers leave `pendingBackgroundTasks` out of a thread read.
+
 ## Chat threads see only shared connections
 
 A thread in `chat_channel_threads` answers an outside chat, where anyone can steer the bot. Each

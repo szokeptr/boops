@@ -52,6 +52,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import * as Progress from "../progress/Progress.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as Metrics from "../observability/Metrics.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
@@ -514,6 +515,8 @@ export const layer = Layer.effect(
     const digest = yield* Digest.Digest;
     const mac = yield* Mac.Mac;
     const threadManagement = yield* ThreadManagementService.ThreadManagementService;
+    // Optional so schedules run in tests without a progress store.
+    const progress = yield* Effect.serviceOption(Progress.Progress);
     const projectStore = yield* ProjectStore.ProjectStoreV2;
     const serviceScope = yield* Effect.scope;
     const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
@@ -1055,6 +1058,12 @@ export const layer = Layer.effect(
           trigger: trigger === "manual" ? "manual" : active.schedule.type,
         };
 
+        // Read now, so the run starts from what is in flight instead of asking for it.
+        const progressNote =
+          active.threadId === heartbeatThreadId(active.projectId) && Option.isSome(progress)
+            ? yield* progress.value.heartbeatNote(active.projectId)
+            : null;
+
         // A bound thread can move to another project (No project to a project) while
         // this fires. Follow it; one move needs at most two retries. Same ids replay safely.
         const sendBound = (
@@ -1077,7 +1086,9 @@ export const layer = Layer.effect(
                 threadId === botRoutineThreadId(active.id)
                   ? `${prompt}\n\n${ROUTINE_THREAD_NOTE}`
                   : threadId === heartbeatThreadId(projectId)
-                    ? `${prompt}\n\n${HEARTBEAT_HOME_FEED_NOTE}`
+                    ? [prompt, progressNote, HEARTBEAT_HOME_FEED_NOTE]
+                        .filter((part) => part !== null)
+                        .join("\n\n")
                     : prompt,
               attachments: [],
               mode: "queue",

@@ -468,6 +468,7 @@ import {
   HomeFeedSnapshot,
   HomeFeedUpdateInput,
 } from "./homeFeed.ts";
+import { ProgressError, ProgressHideInput, ProgressSnapshot } from "./progress.ts";
 import {
   BotWidgetsError,
   BotWidgetsRemoveInput,
@@ -652,6 +653,8 @@ export const WS_METHODS = {
   homeFeedSubscribe: "homeFeed.subscribe",
   homeFeedUpdate: "homeFeed.update",
   homeFeedRefresh: "homeFeed.refresh",
+  progressSubscribe: "progress.subscribe",
+  progressHide: "progress.hide",
   botWidgetsSubscribe: "botWidgets.subscribe",
   botWidgetsToggle: "botWidgets.toggle",
   botWidgetsRemove: "botWidgets.remove",
@@ -1065,6 +1068,18 @@ const WsHomeFeedRefreshRpc = Rpc.make(WS_METHODS.homeFeedRefresh, {
   payload: Schema.Struct({}),
   success: HomeFeedRefreshResult,
   error: HomeFeedRpcError,
+});
+const ProgressRpcError = Schema.Union([ProgressError, EnvironmentAuthorizationError]);
+/** Work in flight for every bot now, then again whenever an item changes. */
+const WsProgressSubscribeRpc = Rpc.make(WS_METHODS.progressSubscribe, {
+  payload: Schema.Struct({}),
+  success: ProgressSnapshot,
+  stream: true,
+  error: ProgressRpcError,
+});
+const WsProgressHideRpc = Rpc.make(WS_METHODS.progressHide, {
+  payload: ProgressHideInput,
+  error: ProgressRpcError,
 });
 const BotWidgetsRpcError = Schema.Union([BotWidgetsError, EnvironmentAuthorizationError]);
 /** Every bot's widgets now, then again on any change. Subscribing marks widgets as supported. */
@@ -2605,6 +2620,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsHomeFeedSubscribeRpc,
   WsHomeFeedUpdateRpc,
   WsHomeFeedRefreshRpc,
+  WsProgressSubscribeRpc,
+  WsProgressHideRpc,
   WsBotWidgetsSubscribeRpc,
   WsBotWidgetsToggleRpc,
   WsBotWidgetsRemoveRpc,

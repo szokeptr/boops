@@ -90,12 +90,15 @@ function ThreadSyncIndicator({ phase }: { readonly phase: ThreadSyncPhase }) {
 export function ThreadNow({
   attention,
   work,
+  progress,
   syncPhase,
   goal,
 }: {
   /** Something that needs you elsewhere, such as a subagent's question. */
   readonly attention: ThreadNowItem | null;
   readonly work: ThreadNowItem | null;
+  /** Work of the bot's that runs outside this conversation. */
+  readonly progress: ThreadNowItem | null;
   readonly syncPhase: ThreadSyncPhase | null;
   readonly goal: ThreadNowItem | null;
 }): ReactNode {
@@ -103,6 +106,7 @@ export function ThreadNow({
     <>
       {attention ? <ThreadNowLine item={attention} announce /> : null}
       {work ? <ThreadNowLine item={work} /> : null}
+      {progress ? <ThreadNowLine item={progress} /> : null}
       {syncPhase ? <ThreadSyncIndicator phase={syncPhase} /> : null}
       {goal ? <ThreadNowLine item={goal} /> : null}
     </>

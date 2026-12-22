@@ -4,7 +4,7 @@ import {
   presentThreadShell,
 } from "@t3tools/client-runtime/state/models";
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
-import { botMessagePreview, isBotConversationThread } from "@t3tools/client-runtime/state/bot-list";
+import { isBotConversationThread } from "@t3tools/client-runtime/state/bot-list";
 import type { AnyRouter } from "@tanstack/react-router";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import type {
@@ -16,6 +16,7 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import type { ClientSettings } from "@t3tools/contracts/settings";
+import { messagePreview } from "@t3tools/shared/messagePreview";
 import * as Option from "effect/Option";
 import type { AtomRegistry } from "effect/reactivity";
 
@@ -164,7 +165,7 @@ export function startThreadNotifications(
     // A reply reads like a message from the bot; anything else names the bot it concerns.
     const body =
       kind === "completion" && reply !== null
-        ? (botMessagePreview(reply.text) ?? state.botName)
+        ? (messagePreview(reply.text) ?? state.botName)
         : state.botName;
     if (hasNotificationSound(mode)) {
       void playNotificationSound(kind, () =>

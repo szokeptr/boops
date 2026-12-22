@@ -47,10 +47,22 @@ function useBotTint() {
 
 /** What a bot asks, in one line. */
 export function askTitle(ask: Ask): string {
-  return ask.type === "card"
-    ? ask.entry.card.content.title
-    : (ask.waiting.preview ?? "Waiting for you in its conversation");
+  switch (ask.type) {
+    case "card":
+      return ask.entry.card.content.title;
+    case "progress":
+      return ask.entry.item.note ?? "Waiting for you in its conversation";
+    case "conversation":
+      return ask.waiting.preview ?? "Waiting for you in its conversation";
+  }
 }
+
+const askedAt = (ask: Ask) =>
+  ask.type === "card"
+    ? ask.entry.card.updatedAt
+    : ask.type === "progress"
+      ? ask.entry.item.updatedAt
+      : ask.waiting.since;
 
 /** The one open question, with the next one tucked under it. */
 export function AskCard(props: {
@@ -133,7 +145,13 @@ function AskHeader(props: {
 }) {
   const { bot, ask } = props;
   const now = useNowMinuteMs();
-  const body = ask.type === "card" ? ask.entry.card.content.body : undefined;
+  // What the question is about, when it comes from work in flight.
+  const body =
+    ask.type === "card"
+      ? ask.entry.card.content.body
+      : ask.type === "progress"
+        ? `For “${ask.entry.item.title}”`
+        : undefined;
   return (
     <>
       <View className="min-h-6 flex-row items-center gap-2">
@@ -141,7 +159,7 @@ function AskHeader(props: {
           {bot.bot?.name ?? "A bot"}
         </Text>
         <Text textRole="label" className="text-foreground/75">
-          {feedAge(ask.type === "card" ? ask.entry.card.updatedAt : ask.waiting.since, now)}
+          {feedAge(askedAt(ask), now)}
         </Text>
         {ask.type === "card" && ask.entry.card.priority === "high" ? (
           <View className="flex-row items-center gap-1.5">
@@ -225,7 +243,7 @@ function AskBody(props: {
   const open = (
     <Button tone="contrast" fullWidth label="Open conversation" onPress={props.onOpen} />
   );
-  if (ask.type === "conversation") return open;
+  if (ask.type !== "card") return open;
   if (!props.canAnswer) return props.bot.bot ? open : null;
   const { entry } = ask;
   const { content } = entry.card;
