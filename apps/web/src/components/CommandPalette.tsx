@@ -71,6 +71,7 @@ import {
   RotateCcwIcon,
   SettingsIcon,
   MonitorIcon,
+  HistoryIcon,
   PinIcon,
   PinOffIcon,
   SquarePenIcon,
@@ -1482,6 +1483,55 @@ function OpenCommandPaletteDialog(props: {
       await navigate({ to: "/settings" });
     },
   });
+
+  if (projectPickerEntries.length > 0) {
+    actionItems.push({
+      kind: "submenu",
+      value: "action:bot-places",
+      searchTerms: ["go to", "bot", "activity", "settings", "runs", "routines"],
+      // Its items answer a search as "Go to Ledger activity".
+      title: "Go to...",
+      icon: <BotIcon className={ITEM_ICON_CLASS} />,
+      addonIcon: <BotIcon className={ADDON_ICON_CLASS} />,
+      groups: [
+        {
+          value: "bot-places",
+          label: "Bots",
+          items: projectPickerEntries.flatMap(({ group, targetProject }) => [
+            {
+              kind: "action" as const,
+              value: `action:bot-activity:${targetProject.environmentId}:${targetProject.id}`,
+              searchTerms: [group.displayName, "activity"],
+              title: `${group.displayName} activity`,
+              icon: <HistoryIcon className={ITEM_ICON_CLASS} />,
+              run: async () => {
+                await navigate({
+                  to: "/bots/$environmentId/$projectId/activity",
+                  params: {
+                    environmentId: targetProject.environmentId,
+                    projectId: targetProject.id,
+                  },
+                });
+              },
+            },
+            {
+              kind: "action" as const,
+              value: `action:bot-settings:${targetProject.environmentId}:${targetProject.id}`,
+              searchTerms: [group.displayName, "settings"],
+              title: `${group.displayName} settings`,
+              icon: <SettingsIcon className={ITEM_ICON_CLASS} />,
+              run: async () => {
+                await navigate({
+                  to: "/projects/$projectKey",
+                  params: { projectKey: group.projectKey },
+                });
+              },
+            },
+          ]),
+        },
+      ],
+    });
+  }
 
   // Every group, so an archived project's thread still opens its own settings.
   const currentProjectGroup =

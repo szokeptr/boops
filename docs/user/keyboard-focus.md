@@ -12,7 +12,7 @@ becomes ready. Opening or switching to a terminal explicitly still focuses it.
 
 ## Move between workspace areas
 
-On web and desktop, press `F6` or `Shift+F6` to move between the Threads sidebar,
+On web and desktop, press `F6` or `Shift+F6` to move between the sidebar,
 conversation, message input, and visible panels. Navigation wraps around and restores
 the last focused control in each area. Pull Requests has a page content area. In Settings,
 `F6` moves between the section list and the open section. Hidden areas are skipped. Other
@@ -24,14 +24,15 @@ In a browser, plain `F6` may move to the browser's own toolbar. Use `mod+F6` and
 Workspace Area** and **Focus Previous Workspace Area** are also in the command palette and
 can be remapped in Settings > Keybindings.
 
-## Browse threads
+## Browse your bots
 
-Tab moves through each thread and its buttons. Up and Down also move between threads
-without opening them; Enter opens the focused thread or toggles a group. Right and Left
-expand and collapse groups. `F2` renames the focused thread.
+Up and Down move through the sidebar without opening anything; Enter opens the focused bot,
+conversation, or artifact. Tab also stops at each bot's buttons.
 
-Press `Shift+F10` or the Context Menu key to open the focused thread's menu. Use the arrow
-keys to move through it, Enter to choose, and Escape to close it.
+Right opens a closed bot's card, with its question, conversations, and artifacts. Up and Down
+move through the card, Enter opens what is focused, and Escape or Left goes back to the bot.
+
+Press `Shift+F10` or the Context Menu key to open the focused bot's menu.
 
 The Settings section list works the same way: Up and Down move between sections, and Enter
 opens one.

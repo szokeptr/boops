@@ -78,7 +78,12 @@ export function BotConversationTabs(props: {
   return (
     <>
       <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border" />
-      <ScrollArea radius="none" hideScrollbars scrollFade className="min-w-0 flex-1">
+      <ScrollArea
+        radius="none"
+        hideScrollbars
+        scrollFade
+        className="h-full w-fit min-w-0 flex-initial"
+      >
         <nav
           aria-label={`${props.project.title} conversations`}
           className="flex h-full w-max min-w-full items-center gap-1"
@@ -95,9 +100,9 @@ export function BotConversationTabs(props: {
             ),
           )}
           {props.drafting ? <ActiveTab>{activeTab}</ActiveTab> : null}
-          {newConversationButton}
         </nav>
       </ScrollArea>
+      {newConversationButton}
     </>
   );
 }

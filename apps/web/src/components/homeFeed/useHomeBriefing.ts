@@ -84,17 +84,18 @@ export function useHomeBriefing(input: {
   };
 }
 
-/** How many bots wait on the user, as Home's headline counts them. */
-export function homeWaitingCount(
+/** The bots that wait on the user, as Home's headline counts them, and how much each asks. */
+export function homeWaitingBots(
   entries: ReadonlyArray<HomeFeedEntry>,
   bots: ReadonlyArray<BotRow>,
   nowMs: number,
-): number {
-  return deriveHomeBriefing({
+): ReadonlyMap<string, number> {
+  const { line } = deriveHomeBriefing({
     entries: entries.filter((entry) => !isAnswered(entry)),
     bots,
     now: nowMs,
-  }).line.length;
+  });
+  return new Map(line.map((bot) => [bot.key, bot.asks.length]));
 }
 
 /** The feed keeps an answered question for a while; Home only asks what is still open. */

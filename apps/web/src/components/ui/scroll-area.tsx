@@ -76,6 +76,12 @@ function ScrollArea({
   );
 }
 
+/** For content that grows in place: without it the fade and the scrollbar follow only a scroll. */
+function ScrollAreaContent(props: ScrollAreaPrimitive.Content.Props) {
+  // Base UI sets fit-content, which would keep rows from truncating.
+  return <ScrollAreaPrimitive.Content style={{ minWidth: 0 }} {...props} />;
+}
+
 function ScrollBar({
   className,
   orientation = "vertical",
@@ -99,4 +105,4 @@ function ScrollBar({
   );
 }
 
-export { getVirtualizedScrollFadeClassName, ScrollArea, ScrollBar };
+export { getVirtualizedScrollFadeClassName, ScrollArea, ScrollAreaContent, ScrollBar };

@@ -1,8 +1,4 @@
-import {
-  deriveBotActivity,
-  resolveBotMainThreadId,
-  type BotThreadRow,
-} from "@t3tools/client-runtime/state/bot-list";
+import { deriveBotActivity, type BotThreadRow } from "@t3tools/client-runtime/state/bot-list";
 import type {
   EnvironmentProject,
   EnvironmentThreadShell,
@@ -10,7 +6,7 @@ import type {
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { furLookFor } from "@t3tools/shared/furAvatar";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeftIcon, HistoryIcon } from "lucide-react";
+import { HistoryIcon } from "lucide-react";
 import type { CSSProperties } from "react";
 
 import { cn } from "~/lib/utils";
@@ -70,7 +66,6 @@ export function BotActivityView(props: {
   readonly localLastVisitedAt?: Readonly<Record<string, string>>;
 }) {
   const { project } = props;
-  const mainThreadId = resolveBotMainThreadId(project, props.threads);
   const chatThreadIds = useChatThreadIds(project.environmentId);
   const rows = deriveBotActivity({
     project,
@@ -81,18 +76,7 @@ export function BotActivityView(props: {
   const { coat } = furLookFor(project.avatar, project.title);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <WorkspacePageHeader electron={isElectron}>
-        {mainThreadId === null ? null : (
-          <Link
-            to="/$environmentId/$threadId"
-            params={{ environmentId: project.environmentId, threadId: mainThreadId }}
-            aria-label={`Back to ${project.title}`}
-            className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-          >
-            <ArrowLeftIcon aria-hidden className="size-4" />
-          </Link>
-        )}
-      </WorkspacePageHeader>
+      <WorkspacePageHeader electron={isElectron} />
       <ScrollArea className="min-h-0 flex-1">
         <div className="mx-auto flex w-full max-w-2xl flex-col px-5 pt-1 pb-20 sm:px-8">
           <header data-bot-greets="" className="flex items-center gap-4">
