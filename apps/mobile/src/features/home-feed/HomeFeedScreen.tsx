@@ -403,6 +403,8 @@ export function HomeFeedScreen() {
       options={{
         headerTitle: renderTitle,
       }}
+      // The header keeps its title until told that what it says has changed.
+      optionsVersion={[hasFeed, order.map((bot) => bot.key)]}
     >
       <CheckInMenu lastRefreshAt={feed.lastRefreshAt} next={next} now={now} onAskNow={askNow} />
       <View className="flex-1">
