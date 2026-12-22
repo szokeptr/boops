@@ -11,13 +11,13 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import type { MessageReactionController } from "./MessageReactions";
 
 /**
- * Where a bubble's actions float: over its bottom edge, so hidden actions leave no gap between
- * messages. Touch has no hover, so there they sit in line with the bubble.
+ * Where a bubble's actions float: over the seam below it, where two stacked bubbles have only
+ * padding. Touch has no hover, so there they sit in line with the bubble.
  */
 export const MESSAGE_BUBBLE_ACTIONS_CLASS_NAME = cn(
   "flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 pointer-coarse:opacity-100",
-  "pointer-fine:pointer-events-none pointer-fine:absolute pointer-fine:bottom-0 pointer-fine:z-10 pointer-fine:translate-y-3/4 pointer-fine:rounded-full pointer-fine:border pointer-fine:border-border pointer-fine:bg-popover pointer-fine:px-1 pointer-fine:shadow-xs",
-  "pointer-fine:focus-within:pointer-events-auto",
+  "pointer-fine:pointer-events-none pointer-fine:absolute pointer-fine:-bottom-0.75 pointer-fine:z-10 pointer-fine:translate-y-1/2 pointer-fine:rounded-full pointer-fine:border pointer-fine:border-border pointer-fine:bg-popover pointer-fine:px-1 pointer-fine:shadow-xs",
+  "pointer-fine:focus-within:pointer-events-auto in-data-reply-swiping:invisible",
 );
 
 /** Marks the bubble the draft is answering. */

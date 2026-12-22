@@ -82,6 +82,7 @@ export function TimelineReplySwipe(props: {
       bubble.style.transition = "none";
       // The lane clips its rows, and this bubble leaves it.
       if (lane) lane.style.overflow = "visible";
+      lane?.toggleAttribute("data-reply-swiping", true);
       return { kind: "tracking", bubble, lane, distance: 0, deltas: [], armed: false };
     };
     const settle = ({ bubble, lane }: Tracking) => {
@@ -89,6 +90,7 @@ export function TimelineReplySwipe(props: {
         bubble.style.removeProperty("transition");
         bubble.style.removeProperty("translate");
         lane?.style.removeProperty("overflow");
+        lane?.removeAttribute("data-reply-swiping");
       };
       badge.style.transition = "opacity 160ms ease-out, scale 160ms ease-out";
       badge.style.opacity = "0";

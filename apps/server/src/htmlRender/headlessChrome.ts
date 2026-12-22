@@ -1,3 +1,4 @@
+import type { ArtifactData } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import type { ThemeAppearance } from "@t3tools/shared/themePalettes";
 import * as Deferred from "effect/Deferred";
@@ -433,7 +434,11 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
     );
   });
 
-  const openPage = Effect.fnUntraced(function* (width: number, appearance: ThemeAppearance) {
+  const openPage = Effect.fnUntraced(function* (
+    width: number,
+    appearance: ThemeAppearance,
+    hostScript = "",
+  ) {
     const { targetId } = yield* send(
       "Target.createTarget",
       { url: "about:blank" },
@@ -467,7 +472,7 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
     yield* send(
       "Page.addScriptToEvaluateOnNewDocument",
       {
-        source: "delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection;",
+        source: `delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection; ${hostScript}`,
         runImmediately: true,
       },
       Ignored,
@@ -626,6 +631,15 @@ export const captureHtmlScreenshot = Effect.fn("headlessChrome.captureHtmlScreen
   }),
 );
 
+/** Hands a page its artifact data the way the phone app's web view does. */
+const artifactHostScript = ({ revision, json }: ArtifactData) =>
+  `window.ReactNativeWebView = { postMessage(text) {
+    const { message } = JSON.parse(text);
+    window.__boopsReceive(message === null
+      ? ${JSON.stringify({ revision, json })}
+      : { id: message.id, error: "Open this artifact in Boops to save changes." });
+  } };`;
+
 /** The top of a page as a scaled-down JPEG per theme, from one browser launch. */
 export const captureHtmlThumbnails = Effect.fn("headlessChrome.captureHtmlThumbnails")(
   function* (input: {
@@ -635,6 +649,7 @@ export const captureHtmlThumbnails = Effect.fn("headlessChrome.captureHtmlThumbn
     readonly width: number;
     readonly height: number;
     readonly scale: number;
+    readonly artifactData?: ArtifactData | undefined;
     readonly themes: ReadonlyArray<{
       readonly appearance: ThemeAppearance;
       readonly urlFragment: string;
@@ -648,8 +663,9 @@ export const captureHtmlThumbnails = Effect.fn("headlessChrome.captureHtmlThumbn
       profileDirectory: path.join(directory, "profile"),
     });
     const body = pageBody(input.html);
+    const hostScript = input.artifactData && artifactHostScript(input.artifactData);
     return yield* Effect.forEach(input.themes, (theme) =>
-      browser.openPage(input.width, theme.appearance).pipe(
+      browser.openPage(input.width, theme.appearance, hostScript).pipe(
         Effect.flatMap((page) =>
           page.load(body, theme.urlFragment).pipe(
             Effect.flatMap(() => page.screenshot(input.height, { jpegScale: input.scale })),

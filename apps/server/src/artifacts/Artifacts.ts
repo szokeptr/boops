@@ -5,7 +5,7 @@
  */
 import {
   type Artifact,
-  type ArtifactId,
+  ArtifactId,
   type ArtifactData,
   ARTIFACT_DATA_MAX_LENGTH,
   ArtifactsError,
@@ -48,6 +48,8 @@ import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import { forkParked } from "../serverActivation.ts";
+
+const THUMBNAIL_DATA_DELAY = "1 minute";
 
 export interface StoredArtifact extends Artifact {
   readonly sourcePath: string | null;
@@ -656,8 +658,13 @@ const make = Effect.gen(function* () {
     const page = pagePath(target.attachmentId);
     if (page === null) return;
     const html = yield* fileSystem.readFileString(page);
-    const captured = yield* htmlRender.thumbnails(html);
+    const data = yield* readData(ArtifactId.make(target.artifactId));
+    const captured = yield* htmlRender.thumbnails(html, data);
     if (Option.isNone(captured)) return;
+    const replaced = yield* sql<{ readonly light: string | null; readonly dark: string | null }>`
+      SELECT thumbnail_light_id AS "light", thumbnail_dark_id AS "dark" FROM artifact_versions
+      WHERE artifact_id = ${target.artifactId} AND version = ${target.version}
+    `;
     const light = yield* writeThumbnail(target.artifactId, captured.value.light);
     const dark = yield* writeThumbnail(target.artifactId, captured.value.dark);
     const updated = yield* sql<{ readonly version: number }>`
@@ -668,23 +675,45 @@ const make = Effect.gen(function* () {
     // Deleted while capturing.
     if (updated.length === 0) return yield* removeFiles([light, dark]);
     yield* PubSub.publish(changes, undefined);
+    yield* removeFiles(
+      replaced.flatMap((row) => (row.light && row.dark ? [row.light, row.dark] : [])),
+    );
+  });
+
+  const latestVersions = sql<{
+    readonly artifactId: string;
+    readonly version: number;
+    readonly attachmentId: string;
+    readonly thumbnailId: string | null;
+    readonly dataUpdatedAt: string | null;
+  }>`
+    SELECT v.artifact_id AS "artifactId", v.version, v.attachment_id AS "attachmentId",
+      v.thumbnail_light_id AS "thumbnailId", a.data_updated_at AS "dataUpdatedAt"
+    FROM artifact_versions v JOIN artifacts a ON a.artifact_id = v.artifact_id
+    WHERE v.version = (SELECT MAX(version) FROM artifact_versions
+      WHERE artifact_id = v.artifact_id)
+  `.pipe(NodeSqliteClient.readOnly);
+
+  /** Whether a page still needs a capture, or its data moved on while the server was down. */
+  const hasStaleThumbnail = Effect.fnUntraced(function* (version: {
+    readonly thumbnailId: string | null;
+    readonly dataUpdatedAt: string | null;
+  }) {
+    const path = version.thumbnailId === null ? null : pagePath(version.thumbnailId);
+    if (path === null) return true;
+    if (version.dataUpdatedAt === null) return false;
+    const captured = yield* fileSystem.stat(path).pipe(Effect.option);
+    const capturedAt = Option.flatMap(captured, (info) => info.mtime);
+    return (
+      Option.isNone(capturedAt) || capturedAt.value.getTime() < Date.parse(version.dataUpdatedAt)
+    );
   });
 
   // One capture at a time: each launches a headless browser.
   yield* forkParked(
     Effect.gen(function* () {
-      const missing = yield* sql<{
-        readonly artifactId: string;
-        readonly version: number;
-        readonly attachmentId: string;
-      }>`
-        SELECT v.artifact_id AS "artifactId", v.version, v.attachment_id AS "attachmentId"
-        FROM artifact_versions v
-        WHERE v.thumbnail_light_id IS NULL
-          AND v.version = (SELECT MAX(version) FROM artifact_versions
-            WHERE artifact_id = v.artifact_id)
-      `.pipe(NodeSqliteClient.readOnly);
-      yield* Queue.offerAll(thumbnailQueue, missing);
+      const stale = yield* Effect.filter(yield* latestVersions, hasStaleThumbnail);
+      yield* Queue.offerAll(thumbnailQueue, stale);
       return yield* Effect.forever(
         Queue.take(thumbnailQueue).pipe(
           Effect.flatMap((target) =>
@@ -699,6 +728,31 @@ const make = Effect.gen(function* () {
     }).pipe(
       Effect.catch((cause) =>
         Effect.logWarning("Stopped capturing artifact thumbnails", { cause }),
+      ),
+    ),
+  );
+
+  // Pages show their data, so a capture follows it. A page saves on every tick of a box; waiting
+  // first lets one capture serve them all.
+  const dataSignals = yield* PubSub.subscribe(dataChanges);
+  yield* forkParked(
+    Effect.forever(
+      Effect.gen(function* () {
+        const first = yield* PubSub.take(dataSignals);
+        yield* Effect.sleep(THUMBNAIL_DATA_DELAY);
+        const changed = new Set<string>([
+          first,
+          ...(yield* PubSub.takeUpTo(dataSignals, Infinity)),
+        ]);
+        const latest = yield* latestVersions;
+        yield* Queue.offerAll(
+          thumbnailQueue,
+          latest.filter((version) => changed.has(version.artifactId)),
+        );
+      }).pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning("Could not refresh an artifact thumbnail", { cause }),
+        ),
       ),
     ),
   );

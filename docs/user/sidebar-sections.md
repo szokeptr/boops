@@ -10,6 +10,6 @@ Click **New section** at the bottom of the sidebar, or right-click a bot and cho
 
 Drag a bot onto a section, or between rows to set its place. Drop it on **Bots** to take it out of its section. You can also right-click it, or long-press on mobile, and choose **Move to section**.
 
-Drag a section's header to reorder sections. Click a header to fold it; a folded section shows how many it holds and a dot when one of them needs you. Right-click a header, or long-press on mobile, to rename, move or delete it. Deleting a section keeps its bots.
+Drag a section's header to reorder sections. Click a header to fold it; a folded section shows who is in it and a dot when one of them needs you. Right-click a header, or long-press on mobile, to rename, move or delete it. Deleting a section keeps its bots.
 
 Your sections follow you to every device. A search on mobile lists matching bots without sections.
