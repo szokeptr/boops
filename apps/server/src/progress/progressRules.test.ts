@@ -138,6 +138,7 @@ describe("applyReport", () => {
   });
 
   it("keeps the step within the steps, and starts over when an ended item reopens", () => {
+    expect(applyReport(tracked(), { steps: ["Plan it"] }, at(1)).item.step).toBeNull();
     const stepped = applyReport(tracked(), { steps: ["Search", "Book"], step: 9 }, at(1));
     expect(stepped.item.step).toBe(2);
     const done = applyReport(stepped, { state: "done", note: "Booked" }, at(2));

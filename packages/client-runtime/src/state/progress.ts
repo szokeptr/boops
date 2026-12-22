@@ -56,6 +56,14 @@ export function foldProgress(entries: ReadonlyArray<ProgressEntry>): ReadonlyArr
   return entries.length - shown.length <= 1 ? entries : shown;
 }
 
+/** What is in flight, for the line under Home's title: "3 in progress, 1 failed". */
+export function progressSummary(entries: ReadonlyArray<ProgressEntry>): string | null {
+  const open = entries.filter(({ item }) => isProgressOpen(item.state)).length;
+  const failed = entries.filter(({ item }) => item.state === "failed").length;
+  const parts = [open > 0 ? `${open} in progress` : null, failed > 0 ? `${failed} failed` : null];
+  return parts.filter((part) => part !== null).join(", ") || null;
+}
+
 /** One bot's work, as its profile lists it. */
 export function botProgress(
   entries: ReadonlyArray<ProgressEntry>,

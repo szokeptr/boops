@@ -169,20 +169,25 @@ export interface ConnectorToolCall {
 const ToolResult = Schema.Struct({
   isError: Schema.optionalKey(Schema.Boolean),
   structuredContent: Schema.optionalKey(Schema.Unknown),
-  content: Schema.optionalKey(Schema.Array(Schema.Unknown)),
+  // Timelines keep the text alone, where MCP sends a list of parts.
+  content: Schema.optionalKey(
+    Schema.Union([
+      Schema.String,
+      Schema.Array(Schema.Struct({ text: Schema.optionalKey(Schema.String) })),
+    ]),
+  ),
 });
 const decodeToolResult = Schema.decodeUnknownOption(ToolResult);
-const decodeTextJson = Schema.decodeUnknownOption(
-  Schema.Struct({ text: Schema.fromJsonString(Schema.Unknown) }),
-);
+const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
 
 /** The structured answer of an MCP tool result, or its text read as JSON; else null. */
 export function toolResultValue(result: unknown): unknown {
   const decoded = decodeToolResult(result);
   if (decoded._tag === "None" || decoded.value.isError === true) return null;
   if (decoded.value.structuredContent !== undefined) return decoded.value.structuredContent;
-  const text = decodeTextJson(decoded.value.content?.[0]);
-  return text._tag === "Some" ? text.value.text : null;
+  const { content } = decoded.value;
+  const text = decodeJson(typeof content === "string" ? content : content?.[0]?.text);
+  return text._tag === "Some" ? text.value : null;
 }
 
 /** Runs tool calls one after another in one session, for a caller without a model. */

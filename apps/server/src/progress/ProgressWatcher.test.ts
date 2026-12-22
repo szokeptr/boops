@@ -113,7 +113,8 @@ const remoteCall = (from: string, verb: string, input: object, output: object) =
       status: "completed",
       toolName: `mcp__work_ab12__t3_thread_${verb}`,
       input,
-      output: { content: [], structuredContent: output },
+      // As providers record it: the text of the result, then its structure.
+      output: { content: JSON.stringify(output), structuredContent: output },
     },
   }) as unknown as OrchestrationV2DomainEvent;
 
@@ -307,7 +308,7 @@ it.effect("a bot's own words replace what Boops found, and a helper reports on i
 );
 
 it.effect("a program's status file moves its item and closes it, with no turn", () =>
-  run(() =>
+  run((world) =>
     Effect.gen(function* () {
       const progress = yield* Progress.Progress;
       const fileSystem = yield* FileSystem.FileSystem;
@@ -344,6 +345,11 @@ it.effect("a program's status file moves its item and closes it, with no turn", 
       yield* sweep;
       const [done] = yield* listed;
       assert.deepStrictEqual([done?.state, done?.note], ["done", "film.mp4 is ready"]);
+      // The bot ended its turn while it ran, so the end wakes it, once.
+      yield* sweep;
+      yield* sweep;
+      assert.lengthOf(world.sent, 1);
+      assert.include(world.sent[0]?.text, "film.mp4 is ready");
     }),
   ),
 );

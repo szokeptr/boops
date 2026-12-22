@@ -10,10 +10,18 @@ import {
   foldProgress,
   type ProgressEntry,
   progressEntryKey,
+  progressSummary,
 } from "@t3tools/client-runtime/state/progress";
 import type { HomeFeedChange } from "@t3tools/contracts";
-import { use, useEffect, useState, type ReactNode } from "react";
-import { Platform, Pressable, RefreshControl, useWindowDimensions, View } from "react-native";
+import { use, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  type LayoutChangeEvent,
+  Platform,
+  Pressable,
+  RefreshControl,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import Animated, {
   FadeOut,
   LinearTransition,
@@ -102,6 +110,7 @@ export function HomeFeedScreen() {
   const setProgressHidden = useSetProgressHidden();
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const scrolled = useSharedValue(false);
+  const progressTop = useRef(0);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- expires the notice on a wall-clock timer
   useEffect(() => {
     if (notice === null) return;
@@ -223,6 +232,9 @@ export function HomeFeedScreen() {
       ? briefing.tasks
       : briefing.tasks.slice(0, FOLDED_TASKS);
   const work = allProgress ? briefing.progress : foldProgress(briefing.progress);
+  const inFlight = progressSummary(briefing.progress);
+  const showProgress = () =>
+    scrollRef.current?.scrollTo({ y: progressTop.current - headerHeight, animated: true });
   const bottomInset = workspace?.bottomClearance ?? Math.max(insets.bottom, 16) + 16;
 
   const onScroll = useAnimatedScrollHandler((event) => {
@@ -278,7 +290,7 @@ export function HomeFeedScreen() {
       );
     const reachable = connection.hasReadyEnvironment || !failed;
     const working = reachable ? workingLabel(briefing.working.map((bot) => bot.name)) : null;
-    const status = reachable ? (working ?? (next && `Next check-in ${next}`)) : trying;
+    const status = reachable ? (inFlight ?? working ?? (next && `Next check-in ${next}`)) : trying;
     if (front)
       return (
         <>
@@ -286,7 +298,8 @@ export function HomeFeedScreen() {
             date={now}
             title={homeHeadline(names)}
             detail={status}
-            working={working !== null}
+            working={inFlight !== null || working !== null}
+            onPressDetail={reachable && inFlight !== null ? showProgress : undefined}
           />
           <View className="-mt-1">
             <WaitingLine
@@ -349,8 +362,9 @@ export function HomeFeedScreen() {
         <Headline
           date={now}
           title={homeHeadline([])}
-          detail={reachable ? working : trying}
-          working={working !== null}
+          detail={reachable ? (inFlight ?? working) : trying}
+          working={inFlight !== null || working !== null}
+          onPressDetail={reachable && inFlight !== null ? showProgress : undefined}
         />
         <CrewLine bots={rows} width={width} onPressBot={openBot} />
         <RestCard
@@ -420,7 +434,12 @@ export function HomeFeedScreen() {
             ) : null}
             {opening}
             {work.length > 0 ? (
-              <Section title="In progress">
+              <Section
+                title="In progress"
+                onLayout={(event) => {
+                  progressTop.current = event.nativeEvent.layout.y;
+                }}
+              >
                 {work.map((entry, index) => (
                   <Animated.View key={progressEntryKey(entry)} layout={SETTLE} exiting={LEAVE}>
                     <ProgressRow
@@ -542,6 +561,7 @@ function Headline(props: {
   readonly title: string;
   readonly detail: string | null;
   readonly working?: boolean;
+  readonly onPressDetail?: (() => void) | undefined;
 }) {
   return (
     <View className="px-5">
@@ -567,7 +587,17 @@ function Headline(props: {
           {props.working ? (
             <View className="size-1.5 rounded-full bg-adaptive-sky-600-400" />
           ) : null}
-          <Text textRole="footnote" className="shrink text-foreground-muted">
+          <Text
+            textRole="footnote"
+            className="shrink text-foreground-muted"
+            {...(props.onPressDetail
+              ? {
+                  accessibilityRole: "button" as const,
+                  accessibilityHint: "Shows what is in progress",
+                  onPress: props.onPressDetail,
+                }
+              : {})}
+          >
             {props.detail}
           </Text>
         </View>
@@ -594,9 +624,13 @@ function RestCard(props: {
   );
 }
 
-function Section(props: { readonly title: string; readonly children: ReactNode }) {
+function Section(props: {
+  readonly title: string;
+  readonly onLayout?: (event: LayoutChangeEvent) => void;
+  readonly children: ReactNode;
+}) {
   return (
-    <Animated.View layout={SETTLE} className="pt-7">
+    <Animated.View layout={SETTLE} className="pt-7" onLayout={props.onLayout}>
       <Text textRole="title" accessibilityRole="header" className="px-5 pb-1 font-t3-bold">
         {props.title}
       </Text>

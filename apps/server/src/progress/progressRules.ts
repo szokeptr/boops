@@ -171,7 +171,9 @@ export function applyReport(
   const { item } = tracked;
   const reopened = !isProgressOpen(item.state) && isProgressOpen(report.state ?? "working");
   const state = report.state ?? (reopened ? "working" : item.state);
-  const steps = report.steps ?? item.steps;
+  // One step says nothing the title does not.
+  const steps =
+    report.steps === undefined || report.steps.length > 1 ? (report.steps ?? item.steps) : [];
   const step =
     steps.length === 0
       ? null

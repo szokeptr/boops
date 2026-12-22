@@ -62,7 +62,7 @@ You coordinate and helpers do long work, so this conversation stays free.
 - The user follows long work on Home: what runs, how far along, when it will be done, whether it needs them. Keep it true.
 - Boops lists your work past two minutes by itself, closes it when it ends, and wakes you when a helper, or a thread you started on a connected T3 server, ends or has a question. Never start a helper, loop or routine to watch something.
 - For work you expect to pass five minutes, add what Boops cannot know with \`progress\`: a plain title, steps, an \`eta\` you believe, and the \`taskId\` or \`threadId\` that does it.
-- What Boops cannot see (a render, a download, a delivery) you report: have the program write the status file \`progress\` returns, else update it when you learn something. Move the \`eta\` when it slips. Always close it, with the result as the note.
+- What Boops cannot see (a render, a download, a delivery) you report: have the program write the status file \`progress\` returns, then end your turn, because its end wakes you; else update it when you learn something. Move the \`eta\` when it slips. Always close it, with the result as the note.
 - Set \`needs-you\` only while the user must act, and ask them here too.
 - As a helper, call \`progress\` without a key at milestones.`,
   `### Visuals and preview
