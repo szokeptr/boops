@@ -46,17 +46,23 @@ export interface ProgressEntry {
 
 export const progressEntryKey = (entry: ProgressEntry) => `${entry.environmentId}:${entry.item.id}`;
 
+const FOLDED_ROWS = 5;
 const FOLDED_OPEN = 3;
 const FOLDED_ENDED = 2;
 
-/** Rows to show before "Show more": everything that needs a look, then the start of the rest. */
+/**
+ * Rows to show before "Show more": everything that needs a look, then running work, and results
+ * only in the room it leaves.
+ */
 export function foldProgress(entries: ReadonlyArray<ProgressEntry>): ReadonlyArray<ProgressEntry> {
-  let open = 0;
-  let ended = 0;
-  const shown = entries.filter(({ item }) => {
-    if (item.state === "needs-you" || item.state === "failed") return true;
-    return isProgressOpen(item.state) ? ++open <= FOLDED_OPEN : ++ended <= FOLDED_ENDED;
-  });
+  const isAlarm = ({ item }: ProgressEntry) =>
+    item.state === "needs-you" || item.state === "failed";
+  const isOpen = (entry: ProgressEntry) => !isAlarm(entry) && isProgressOpen(entry.item.state);
+  const alarms = entries.filter(isAlarm);
+  const open = entries.filter(isOpen).slice(0, Math.max(FOLDED_OPEN, FOLDED_ROWS - alarms.length));
+  const room = Math.min(FOLDED_ENDED, Math.max(0, FOLDED_ROWS - alarms.length - open.length));
+  const ended = entries.filter((entry) => !isAlarm(entry) && !isOpen(entry)).slice(0, room);
+  const shown = [...alarms, ...open, ...ended];
   // Folding away a single row takes as much room as the row.
   return entries.length - shown.length <= 1 ? entries : shown;
 }
