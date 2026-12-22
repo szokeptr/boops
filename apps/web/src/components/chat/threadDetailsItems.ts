@@ -4,6 +4,7 @@ import type { ClientSettings } from "@t3tools/contracts";
 export const THREAD_DETAILS_ITEMS = [
   { id: "identity", label: "Bot", defaultVisible: true },
   { id: "openItems", label: "Open items", defaultVisible: true },
+  { id: "artifacts", label: "Artifacts", defaultVisible: true },
   { id: "automations", label: "Routines", defaultVisible: true },
   { id: "sources", label: "Connected sources", defaultVisible: true },
   { id: "notifications", label: "Notifications", defaultVisible: true },
@@ -42,8 +43,8 @@ export function resolveThreadDetailsVisibility(
 }
 
 /**
- * Whether the bot's identity and call button are on screen in the details card. The header shows
- * them only when they are not, so exactly one of each is visible.
+ * Whether the bot's call button is on screen in the details card. The header shows one only when
+ * it is not, so exactly one is visible.
  */
 export function threadDetailsShowsIdentity(input: {
   /** The card sits beside the chat; a closed card or one that only opens as a popover does not count. */

@@ -1,6 +1,5 @@
 import {
   botAttention,
-  botConversationHeading,
   deriveBotConversations,
   type BotConversationTab,
 } from "@t3tools/client-runtime/state/bot-list";
@@ -22,24 +21,21 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 const MAIN_TAB_LABEL = "Chat";
 
 const TAB_CLASS_NAME =
-  "flex h-6 max-w-44 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+  "flex h-7 max-w-48 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 
 /**
- * The bot's name, then its conversations as tabs once it has more than its main one or a new one
- * is being written. The header renders the active tab, so it keeps its title menu. Without the
- * name, which the details card shows instead, a lone conversation shows no tab and the main one reads "Chat".
+ * The bot's conversations as tabs, once it has more than its main one or a new one is being
+ * written. The header renders the active tab, so it keeps its title menu.
  */
 export function BotConversationTabs(props: {
   readonly project: EnvironmentProject;
   readonly activeThreadId: ThreadId;
-  readonly showName?: boolean;
   /** A new conversation being written, not yet on the server. */
   readonly drafting: boolean;
   /** Renders the active tab; without a label it shows the thread's title. */
   readonly renderActiveTab: (label?: ReactNode) => ReactNode;
   readonly onNewConversation: () => void;
 }) {
-  const showName = props.showName ?? true;
   const threads = useQuietThreadShells();
   const localLastVisitedAt = useUiStateStore((state) => state.threadLastVisitedAtById);
   const chatThreadIds = useChatThreadIds(props.project.environmentId);
@@ -50,23 +46,6 @@ export function BotConversationTabs(props: {
     chatThreadIds,
     openThreadId: props.activeThreadId,
   });
-  const heading = botConversationHeading({
-    project: props.project,
-    conversation: tabs.find((tab) => tab.threadId === props.activeThreadId) ?? null,
-    drafting: props.drafting,
-  });
-  if (showName && tabs.length + (props.drafting ? 1 : 0) < 2) {
-    return props.renderActiveTab(
-      <>
-        <WorkspaceBreadcrumbText>{heading.name}</WorkspaceBreadcrumbText>
-        {heading.detail === null ? null : (
-          <WorkspaceBreadcrumbText className="font-normal text-muted-foreground">
-            {heading.detail}
-          </WorkspaceBreadcrumbText>
-        )}
-      </>,
-    );
-  }
   const newConversationButton = (
     <Tooltip>
       <TooltipTrigger
@@ -75,7 +54,7 @@ export function BotConversationTabs(props: {
             type="button"
             aria-label={`New conversation with ${props.project.title}`}
             onClick={props.onNewConversation}
-            className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-hidden hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground outline-hidden hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           />
         }
       >
@@ -84,17 +63,15 @@ export function BotConversationTabs(props: {
       <TooltipPopup side="bottom">New conversation</TooltipPopup>
     </Tooltip>
   );
-  // A lone "Chat" tab says nothing the details card does not.
-  if (!showName && tabs.length + (props.drafting ? 1 : 0) < 2) return newConversationButton;
+  // A lone "Chat" tab says nothing the bot's name does not.
+  if (tabs.length + (props.drafting ? 1 : 0) < 2) return newConversationButton;
   const activeIsMain = tabs.some((tab) => tab.threadId === props.activeThreadId && tab.main);
   const activeTab = props.renderActiveTab(
-    !showName && activeIsMain ? (
-      <WorkspaceBreadcrumbText>{MAIN_TAB_LABEL}</WorkspaceBreadcrumbText>
-    ) : undefined,
+    activeIsMain ? <WorkspaceBreadcrumbText>{MAIN_TAB_LABEL}</WorkspaceBreadcrumbText> : undefined,
   );
   return (
     <>
-      {showName ? <span className="me-2 max-w-40 shrink-0 truncate">{heading.name}</span> : null}
+      <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border" />
       <ScrollArea radius="none" hideScrollbars scrollFade className="min-w-0 flex-1">
         <nav
           aria-label={`${props.project.title} conversations`}
@@ -107,7 +84,7 @@ export function BotConversationTabs(props: {
               <ConversationTab
                 key={tab.threadId}
                 tab={tab}
-                title={!showName && tab.main ? MAIN_TAB_LABEL : tab.title}
+                title={tab.main ? MAIN_TAB_LABEL : tab.title}
               />
             ),
           )}

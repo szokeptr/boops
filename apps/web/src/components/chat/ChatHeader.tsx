@@ -5,13 +5,12 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { deriveBotConversations } from "@t3tools/client-runtime/state/bot-list";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon, EllipsisIcon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -23,6 +22,7 @@ import {
 } from "react";
 import { isTrailingDoubleClick } from "../Sidebar.logic";
 import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { toastManager } from "../ui/toast";
 import { useThreadActionMenu } from "~/hooks/useThreadActionMenu";
@@ -31,7 +31,6 @@ import { threadEnvironment } from "../../state/threads";
 import { canShareWithGuestAtom } from "./guestShareAvailability";
 import { useAtomValue } from "@effect/atom-react";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
-import { useQuietThreadShells } from "../../state/entities";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { ProjectFavicon } from "../ProjectFavicon";
 import {
@@ -49,6 +48,8 @@ import { BotAvatar } from "../bots/BotAvatar";
 import { BotCallButton } from "../bots/BotCallButton";
 import { BotConversationTabs } from "../bots/BotConversationTabs";
 import { BotMenu } from "../bots/BotMenu";
+import { botRowAvatarStatus, BotStatusLine } from "../bots/BotStatusLine";
+import { useBotRow } from "../bots/useBotRow";
 import { resolveThreadDetailsVisibility, threadDetailsShowsIdentity } from "./threadDetailsItems";
 
 interface ChatHeaderProps {
@@ -80,21 +81,37 @@ function resolveRenameCommit(input: {
   return { action: "commit", title: trimmed };
 }
 
-/** The bot heading its conversation wears that conversation's status. */
-function BotConversationAvatar(props: {
+/** Who you are talking to and what they are doing, as the phone's header says it. */
+function BotHeading(props: {
   readonly project: EnvironmentProject;
-  readonly threadId: ThreadId;
   readonly onNewConversation: () => void;
 }) {
   const { project } = props;
-  const threads = useQuietThreadShells();
-  const status =
-    deriveBotConversations({ project, threads }).find(
-      (conversation) => conversation.threadId === props.threadId,
-    )?.status ?? "idle";
+  const row = useBotRow(project);
   return (
-    <BotMenu project={project} onNewConversation={props.onNewConversation} className="me-2">
-      <BotAvatar avatar={project.avatar ?? null} name={project.title} status={status} size={32} />
+    <BotMenu
+      project={project}
+      onNewConversation={props.onNewConversation}
+      className="-ms-1.5 flex min-w-0 max-w-56 items-center gap-2 rounded-xl py-1 ps-1 pe-2.5 text-start transition-colors hover:bg-accent/60"
+    >
+      <span data-bot-greets="" className="flex min-w-0 items-center gap-2">
+        <BotAvatar
+          avatar={project.avatar ?? null}
+          name={project.title}
+          size={38}
+          {...(row === null ? { status: "idle" } : botRowAvatarStatus(row))}
+        />
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate font-semibold text-foreground text-sm leading-tight">
+            {project.title}
+          </span>
+          {row === null ? null : (
+            <span className="truncate font-normal text-muted-foreground text-xs leading-tight">
+              <BotStatusLine row={row} />
+            </span>
+          )}
+        </span>
+      </span>
     </BotMenu>
   );
 }
@@ -132,7 +149,7 @@ export const ChatHeader = memo(function ChatHeader({
     (settings) => resolveThreadDetailsVisibility(settings).identity,
   );
   const botProject = isBotConversation ? activeProject : null;
-  const botHeadsHeader =
+  const callInHeader =
     botProject !== null &&
     !threadDetailsShowsIdentity({
       cardShown: detailsCardShown,
@@ -461,18 +478,13 @@ export const ChatHeader = memo(function ChatHeader({
           </>
         ) : null}
         <WorkspaceBreadcrumbItem current className="min-w-10 flex-1">
-          {botProject && botHeadsHeader ? (
-            <BotConversationAvatar
-              project={botProject}
-              threadId={activeThreadId}
-              onNewConversation={onNewThreadInProject}
-            />
+          {botProject ? (
+            <BotHeading project={botProject} onNewConversation={onNewThreadInProject} />
           ) : null}
           {botProject ? (
             <BotConversationTabs
               project={botProject}
               activeThreadId={activeThreadId}
-              showName={botHeadsHeader}
               drafting={!isServerThread}
               renderActiveTab={renderTitle}
               onNewConversation={onNewThreadInProject}
@@ -492,7 +504,28 @@ export const ChatHeader = memo(function ChatHeader({
           ) : null}
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
-      {botProject && botHeadsHeader && isServerThread ? (
+      {botProject && isServerThread ? (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                variant="ghost-muted"
+                size="icon-sm"
+                aria-label="Conversation actions"
+                aria-haspopup="menu"
+                onClick={(event) => {
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  openMenu({ x: rect.left, y: rect.bottom + 4 });
+                }}
+              />
+            }
+          >
+            <EllipsisIcon />
+          </TooltipTrigger>
+          <TooltipPopup side="bottom">Conversation actions</TooltipPopup>
+        </Tooltip>
+      ) : null}
+      {botProject && callInHeader && isServerThread ? (
         <BotCallButton bot={botProject} threadId={activeThreadId} />
       ) : null}
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}

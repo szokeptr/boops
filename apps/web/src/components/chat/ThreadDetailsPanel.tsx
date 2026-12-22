@@ -3,6 +3,7 @@ import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { DraftId } from "../../composerDraftStore";
 import { useState, type ComponentProps } from "react";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
+import { ThreadArtifactsPanel } from "./ThreadArtifactsPanel";
 import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";
 import { ThreadBotIdentity } from "./ThreadBotIdentity";
 import { ThreadNotificationsPanel } from "./ThreadNotificationsPanel";
@@ -80,13 +81,19 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
         return (
           <>
             <div className="group/details-items">
-              {/* Every density keeps it: the header leaves the bot out while this card is shown. */}
               {!props.draftId && visible.identity ? (
                 <ThreadBotIdentity environmentId={props.environmentId} threadId={props.threadId} />
               ) : null}
 
               {density === "full" && !props.draftId && project && visible.openItems ? (
                 <ThreadOpenItemsPanel project={project} />
+              ) : null}
+
+              {density === "full" && !props.draftId && project && visible.artifacts ? (
+                <ThreadArtifactsPanel
+                  project={project}
+                  threadRef={{ environmentId: props.environmentId, threadId: props.threadId }}
+                />
               ) : null}
 
               {density === "full" && !props.draftId && visible.automations ? (
@@ -101,10 +108,6 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 <ThreadSourcesPanel project={project} />
               ) : null}
 
-              {density === "full" && !props.draftId && visible.notifications ? (
-                <ThreadNotificationsPanel />
-              ) : null}
-
               {density === "full" && !props.draftId && visible.servers ? (
                 <ThreadServersPanel environmentId={props.environmentId} threadId={props.threadId} />
               ) : null}
@@ -116,6 +119,10 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                   showLineage={visible.lineage}
                   showSideChats={visible.sideChats}
                 />
+              ) : null}
+
+              {density === "full" && !props.draftId && visible.notifications ? (
+                <ThreadNotificationsPanel />
               ) : null}
 
               {visible.usage ? <ThreadDetailsUsage {...props.usage} /> : null}

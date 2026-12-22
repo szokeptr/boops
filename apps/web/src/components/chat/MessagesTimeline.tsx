@@ -45,9 +45,11 @@ import {
   useLayoutEffect,
   useEffect,
   useEffectEvent,
+  useImperativeHandle,
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
   type SyntheticEvent,
 } from "react";
 import {
@@ -106,7 +108,13 @@ import { type HandoffTimelineRun } from "./V2LifecycleRow";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
 
 import { forwardWheelToTimeline } from "./timelineMinimapWheel";
-import { messageReplyRecord, type ReplyableMessage } from "./messageReply";
+import {
+  messageReplyRecord,
+  type ReplyableMessage,
+  type ReplyStepper,
+  revealTimelineMessage,
+  stepMessageReply,
+} from "./messageReply";
 import { TimelineReplySwipe } from "./TimelineReplySwipe";
 import { TimelineMinimap } from "./TimelineMinimap";
 import {
@@ -271,6 +279,7 @@ interface MessagesTimelineProps {
   ) => boolean;
   onReplyToResponse?: TimelineRowSharedState["onReplyToResponse"];
   replyTargetId?: MessageId | null;
+  replyStepperRef?: RefObject<ReplyStepper | null>;
   isWorking: boolean;
   /** A bot's conversation: bubbles and a typing row instead of the work log. */
   directMessage?: boolean;
@@ -399,6 +408,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   onCiteAssistantText,
   onReplyToResponse,
   replyTargetId = null,
+  replyStepperRef,
   isWorking,
   directMessage = false,
   runlessWorkActive = false,
@@ -1059,6 +1069,22 @@ const ConversationTimeline = memo(function ConversationTimeline({
     const record = citationThreadRef ? messageReplyRecord(target, citationThreadRef) : null;
     if (record !== null) onReplyToResponse?.(record);
   });
+  const stepReply = useStableCallback((direction: "older" | "newer") => {
+    if (citationThreadRef === null) return undefined;
+    const next = stepMessageReply(
+      rows.flatMap((row) =>
+        row.kind === "message"
+          ? [{ message: row.message, itemId: row.projectedItem?.sourceItemId }]
+          : [],
+      ),
+      replyTargetId,
+      direction,
+    );
+    if (!next) return next;
+    revealTimelineMessage(next.message.id);
+    return messageReplyRecord(next, citationThreadRef) ?? undefined;
+  });
+  useImperativeHandle(replyStepperRef, () => ({ step: stepReply }), [stepReply]);
   // Built from props after the last hook so the compiler can memoize the row context; a map
   // made before a hook would rebuild it, and re-render every row, on each streamed update.
   const pendingApprovalsByRequestId = new Map(

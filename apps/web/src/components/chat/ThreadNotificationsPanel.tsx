@@ -53,7 +53,11 @@ export function ThreadNotificationsPanel() {
   };
 
   return (
-    <ThreadDetailsSection headingId="thread-details-notifications-heading" title="Notifications">
+    <ThreadDetailsSection
+      headingId="thread-details-notifications-heading"
+      title="Notifications"
+      showHeading={false}
+    >
       <label
         className={cn(
           "flex min-h-8 cursor-pointer items-center py-1",

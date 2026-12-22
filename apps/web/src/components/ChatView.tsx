@@ -259,6 +259,7 @@ import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
 import { ExpandedImageDialogHost, openExpandedImagePreview } from "./chat/ExpandedImageDialog";
 import { DeviceSetupDialogHost } from "./chat/ChatOverlayHosts";
 import type { AssistantCitationRequest } from "./chat/AssistantCitationSource";
+import type { ReplyStepper } from "./chat/messageReply";
 import { useCitedHistory } from "./chat/citationProcedure";
 import type { MessagesTimelineHistoryControls } from "./chat/MessagesTimeline";
 import { ThreadTimeline } from "./chat/ThreadTimeline";
@@ -636,6 +637,11 @@ export default function ChatView(props: ChatViewProps) {
     }
     return accepted;
   });
+  // Only the timeline holds every message; ChatView's own entries leave the bot's text out.
+  const replyStepperRef = useRef<ReplyStepper | null>(null);
+  const stepReplyStable = useStableCallback((direction: "older" | "newer") =>
+    replyStepperRef.current?.step(direction),
+  );
   const [isWorkspaceFileDragActive, setIsWorkspaceFileDragActive] = useState(false);
   const [optimisticBlobPreviews] = useState(createOptimisticBlobPreviews);
   const [heldOptimisticUserMessages, setHeldOptimisticUserMessages] = useState(() =>
@@ -3291,6 +3297,7 @@ export default function ChatView(props: ChatViewProps) {
                   onCiteAssistantText={citeAssistantTextStable}
                   onReplyToResponse={replyToResponseStable}
                   replyTargetId={replyTargetId}
+                  replyStepperRef={replyStepperRef}
                   {...(activeProject
                     ? { onRunShellCommand: parentPanel?.runShellCommand ?? runShellCommandStable }
                     : {})}
@@ -3498,6 +3505,7 @@ export default function ChatView(props: ChatViewProps) {
                               activeThread={activeThread}
                               activeThreadShell={activeThreadShell}
                               promptHistoryEntries={timelineEntries}
+                              onStepReply={stepReplyStable}
                               forceExpandedOnMobile={
                                 forceExpandedMobileComposer && isDraftHeroState
                               }

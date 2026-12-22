@@ -10,7 +10,7 @@ import type { LineBot } from "./useHomeBriefing";
 const FACE = 104;
 const WAITING_SCALE = 0.58;
 // How far the feet overlap the card, so a bot stands on it rather than above it.
-const STANCE = 3;
+const STANCE = 6;
 const EDGE = 16;
 const GAP = 4;
 
@@ -37,7 +37,7 @@ export function WaitingLine(props: {
         const name = bot.bot?.name ?? "A bot";
         const scale = front ? 1 : WAITING_SCALE;
         const left = front ? EDGE : EDGE + FACE + GAP + (index - 1) * (small + GAP);
-        const down = FACE * feetOf(bot.bot) * scale + STANCE;
+        const down = (FACE * feetOf(bot.bot) + STANCE) * scale;
         return (
           <li
             key={bot.key}
@@ -101,7 +101,7 @@ export function CrewLine(props: {
         <li
           key={bot.key}
           className="min-w-0 shrink"
-          style={{ transform: `translateY(${CREW_FACE * feetOf(bot) + STANCE}px)` }}
+          style={{ transform: `translateY(${CREW_FACE * feetOf(bot) + STANCE / 2}px)` }}
         >
           <Tooltip>
             <TooltipTrigger

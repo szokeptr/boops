@@ -23,6 +23,7 @@ import {
 import { formatShortTimestamp } from "~/timestampFormat";
 
 import { ArtifactTile } from "../artifacts/ArtifactTile";
+import { compareArtifacts } from "../artifacts/artifactThumbnails";
 import { useOpenBot } from "../bots/BotSidebar";
 import { Button } from "../ui/button";
 import {
@@ -270,11 +271,7 @@ function useArtifactShelf(rows: ReadonlyArray<BotRow>) {
         bot: bots.get(`${environmentId}:${artifact.projectId}`) ?? null,
       })),
     )
-    .sort(
-      (a, b) =>
-        Number(Boolean(b.artifact.pinnedAt)) - Number(Boolean(a.artifact.pinnedAt)) ||
-        Date.parse(b.artifact.updatedAt) - Date.parse(a.artifact.updatedAt),
-    )
+    .sort((a, b) => compareArtifacts(a.artifact, b.artifact))
     .slice(0, SHELF_ARTIFACTS);
 }
 
