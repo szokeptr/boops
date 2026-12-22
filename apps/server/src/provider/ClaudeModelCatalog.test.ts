@@ -4,6 +4,7 @@ import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
 import { resolveProviderCatalog, type ModelManifestData } from "./ModelManifest.ts";
 import {
   BUNDLED_CLAUDE_MODEL_CATALOG,
+  claudeReportedModels,
   formatClaudeVersionUpgradeMessage,
   normalizeClaudeCatalogEffort,
   resolveClaudeCatalogApiModelId,
@@ -140,6 +141,69 @@ describe("Claude model catalog", () => {
       ),
       "claude-fable-5-2",
     );
+  });
+
+  it("offers a family's newest model when the catalog still gives its alias to the previous one", () => {
+    const catalog = catalogFromManifest({
+      version: 1,
+      currentModels: {},
+      providers: {
+        claudeAgent: {
+          profiles: {},
+          models: [
+            {
+              slug: "claude-opus-5-5",
+              name: "Claude Opus 5.5",
+              aliases: ["opus"],
+              status: "current",
+            },
+            {
+              slug: "claude-haiku-5-5",
+              name: "Claude Haiku 5.5",
+              aliases: ["haiku"],
+              status: "current",
+            },
+            {
+              slug: "claude-sonnet-4-5",
+              name: "Claude Sonnet 4.5",
+              aliases: ["sonnet"],
+              status: "current",
+            },
+          ],
+        },
+      },
+    });
+    const row = (value: string, resolvedModel: string, displayName: string) => ({
+      value,
+      resolvedModel,
+      displayName,
+      description: "",
+    });
+    const offered = (rows: ReadonlyArray<ReturnType<typeof row>>) =>
+      claudeReportedModels(catalog, [], rows).map(({ slug, name }) => [slug, name]);
+
+    assert.deepStrictEqual(
+      offered([
+        row("default", "claude-opus-5-6", "Default (recommended)"),
+        row("opus", "claude-opus-5-6", "Opus"),
+        row("claude-fable-5-2[1m]", "claude-fable-5-2", "Fable"),
+        row("haiku", "claude-haiku-5-5", "Haiku"),
+        row("gateway-model", "gateway-model", "Gateway Model"),
+      ]),
+      [
+        ["claude-opus-5-6", "Claude Opus 5.6"],
+        ["claude-fable-5-2[1m]", "Claude Fable 5.2"],
+        ["gateway-model", "Gateway Model"],
+      ],
+    );
+    // Dated, Bedrock and Vertex spellings of catalog models are not new models.
+    for (const known of [
+      "claude-sonnet-4-5-20250929",
+      "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+      "claude-sonnet-4-5@20250929",
+    ]) {
+      assert.deepStrictEqual(offered([row("sonnet", known, "Sonnet")]), []);
+    }
   });
 
   it("resolves aliases and declarative adapter mappings", () => {

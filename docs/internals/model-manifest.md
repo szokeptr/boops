@@ -19,6 +19,13 @@ built-in catalog. Adding a model with an existing capability profile is a JSON
 edit; a new profile is needed only for a new capability combination. Codex still
 gets its model list from its app server.
 
+Boops fetches its own copy from its own `main`. T3 Code's edits reach it only when
+someone ports them, so it can lag a release. Models that Claude Code reports and the
+manifest lacks are therefore added to the picker as they are. Claude Code names a
+family's newest model only as an alias (`opus`), so that check compares the id the
+alias resolves to: the lagging manifest still assigns the alias to the older model.
+Such entries have only the reported effort levels until the manifest describes them.
+
 A model that needs a newer provider CLI should still be announced as soon as it
 ships. Claude entries set `adapter.claudeCode.minVersion`; Codex entries set
 `adapter.codex.minVersion`, since Codex's own `model/list` cannot name models
