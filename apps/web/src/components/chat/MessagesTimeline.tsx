@@ -1352,11 +1352,19 @@ const ConversationTimeline = memo(function ConversationTimeline({
         <TimelineRowCtx value={sharedState}>
           <div className="messages-timeline-row-frame">
             <div className="chat-content-lane overflow-x-clip" data-timeline-root="true">
-              <WorkLogBlock>
-                {unmatchedPendingApprovals.map((approval) => (
-                  <TimelinePendingApprovalRow key={approval.requestId} approval={approval} />
-                ))}
-              </WorkLogBlock>
+              {directMessage ? (
+                <div className="flex flex-col gap-2 pb-4">
+                  {unmatchedPendingApprovals.map((approval) => (
+                    <TimelinePendingApprovalRow key={approval.requestId} approval={approval} />
+                  ))}
+                </div>
+              ) : (
+                <WorkLogBlock>
+                  {unmatchedPendingApprovals.map((approval) => (
+                    <TimelinePendingApprovalRow key={approval.requestId} approval={approval} />
+                  ))}
+                </WorkLogBlock>
+              )}
             </div>
           </div>
         </TimelineRowCtx>

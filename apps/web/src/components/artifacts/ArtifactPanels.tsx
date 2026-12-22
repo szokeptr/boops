@@ -7,7 +7,14 @@ import type {
 } from "@t3tools/contracts";
 import type { ArtifactPointPick } from "@t3tools/shared/artifactPoint";
 import { htmlRenderFileName } from "@t3tools/shared/htmlRender";
-import { FileTextIcon, Maximize2Icon, PinIcon, PinOffIcon, Trash2Icon } from "lucide-react";
+import {
+  EllipsisIcon,
+  FileTextIcon,
+  FullscreenIcon,
+  PinIcon,
+  PinOffIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 
 import { useAssetUrlRefresh } from "~/assets/assetUrls";
@@ -24,6 +31,7 @@ import { HtmlRenderDialog } from "../chat/HtmlRenderDialog";
 import { HtmlRenderDocument } from "../files/BrowserDocumentFrame";
 import { Button } from "../ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../ui/empty";
+import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
@@ -226,41 +234,28 @@ export function ArtifactViewerPanel(props: {
         </Select>
       ) : null}
       <ArtifactSharePopover environmentId={environmentId} artifact={artifact} />
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={pinned ? "Unpin from mobile menu" : "Pin to mobile menu"}
-              onClick={() =>
-                void setPinned(environmentId, { artifactId: artifact.id, pinned: !pinned })
-              }
-            />
-          }
+      <Menu>
+        <MenuTrigger
+          render={<Button variant="ghost" size="icon-xs" aria-label="More artifact actions" />}
         >
-          {pinned ? <PinOffIcon /> : <PinIcon />}
-        </TooltipTrigger>
-        <TooltipPopup side="bottom">
-          {pinned ? "Unpin from mobile menu" : "Pin to mobile menu"}
-        </TooltipPopup>
-      </Tooltip>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="Delete artifact"
-              disabled={deleting}
-              onClick={() => void deleteArtifact()}
-            />
-          }
-        >
-          <Trash2Icon />
-        </TooltipTrigger>
-        <TooltipPopup side="bottom">Delete artifact</TooltipPopup>
-      </Tooltip>
+          <EllipsisIcon />
+        </MenuTrigger>
+        <MenuPopup align="end">
+          <MenuItem
+            onClick={() =>
+              void setPinned(environmentId, { artifactId: artifact.id, pinned: !pinned })
+            }
+          >
+            {pinned ? <PinOffIcon /> : <PinIcon />}
+            {pinned ? "Unpin from mobile menu" : "Pin to mobile menu"}
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem variant="destructive" disabled={deleting} onClick={() => void deleteArtifact()}>
+            <Trash2Icon />
+            Delete artifact
+          </MenuItem>
+        </MenuPopup>
+      </Menu>
     </>
   );
   return (
@@ -356,11 +351,10 @@ function ArtifactPage(props: {
       <ViewerBar page={props.page} indent={props.leading === undefined}>
         {props.leading}
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          <span
-            className={cn("truncate", props.page ? "font-semibold text-sm" : "font-medium text-xs")}
-          >
-            {props.title}
-          </span>
+          {/* In the side panel its tab already carries the title. */}
+          {props.page ? (
+            <span className="truncate font-semibold text-sm">{props.title}</span>
+          ) : null}
           {props.maker}
         </div>
         {canPoint ? (
@@ -379,7 +373,7 @@ function ArtifactPage(props: {
               />
             }
           >
-            <Maximize2Icon />
+            <FullscreenIcon />
           </TooltipTrigger>
           <TooltipPopup side="bottom">Open full screen</TooltipPopup>
         </Tooltip>
@@ -388,7 +382,7 @@ function ArtifactPage(props: {
         <div
           className={cn(
             "relative flex min-h-0 flex-1 flex-col",
-            props.page && "mx-3 mb-3 overflow-hidden rounded-2xl border border-border",
+            props.page && "border-border/60 border-t",
           )}
         >
           <HtmlRenderDocument

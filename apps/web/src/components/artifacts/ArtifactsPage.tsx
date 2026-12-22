@@ -71,7 +71,7 @@ export function ArtifactsPage() {
               </p>
             </div>
             {entries.length > 0 ? (
-              <div className="w-60 max-w-full">
+              <div className="w-60 max-w-full [--control-radius:var(--radius-full,9999px)]">
                 <InputGroup>
                   <InputGroupAddon>
                     <SearchIcon />

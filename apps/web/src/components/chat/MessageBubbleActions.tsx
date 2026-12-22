@@ -16,7 +16,7 @@ import type { MessageReactionController } from "./MessageReactions";
  */
 export const MESSAGE_BUBBLE_ACTIONS_CLASS_NAME = cn(
   "flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 pointer-coarse:opacity-100",
-  "pointer-fine:pointer-events-none pointer-fine:absolute pointer-fine:bottom-0 pointer-fine:z-10 pointer-fine:translate-y-3/5 pointer-fine:rounded-full pointer-fine:border pointer-fine:border-border pointer-fine:bg-popover pointer-fine:px-1 pointer-fine:shadow-xs",
+  "pointer-fine:pointer-events-none pointer-fine:absolute pointer-fine:bottom-0 pointer-fine:z-10 pointer-fine:translate-y-3/4 pointer-fine:rounded-full pointer-fine:border pointer-fine:border-border pointer-fine:bg-popover pointer-fine:px-1 pointer-fine:shadow-xs",
   "pointer-fine:focus-within:pointer-events-auto",
 );
 

@@ -5,8 +5,8 @@ import { cn } from "~/lib/utils";
 const STATUS_PRESENTATION = {
   "needs-you": {
     label: "Needs you",
-    className: "text-amber-600 dark:text-amber-300/90",
-    dotClassName: "bg-amber-500 dark:bg-amber-300/90",
+    className: "text-warning-foreground",
+    dotClassName: "bg-warning",
   },
   working: {
     label: "Working",

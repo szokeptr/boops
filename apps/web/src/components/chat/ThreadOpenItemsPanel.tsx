@@ -74,7 +74,7 @@ function PanelAsk(props: {
   const navigate = useNavigate();
   const [answering, setAnswering] = useState<{ readonly text: string } | null>(null);
   return (
-    <li className="relative isolate mx-1 overflow-hidden rounded-2xl bg-card p-3 text-card-foreground">
+    <li className="relative isolate mx-2.5 overflow-hidden rounded-2xl bg-card p-3 text-card-foreground">
       <BotTint bot={{ avatar: project.avatar ?? null, name: project.title }} />
       <div className="relative flex flex-col gap-2.5">
         <button

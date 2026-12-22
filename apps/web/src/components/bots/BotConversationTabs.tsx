@@ -6,7 +6,7 @@ import {
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import type { ThreadId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
-import { PlusIcon } from "lucide-react";
+import { PlusIcon, SquarePenIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
@@ -46,6 +46,8 @@ export function BotConversationTabs(props: {
     chatThreadIds,
     openThreadId: props.activeThreadId,
   });
+  // Beside a name rather than other tabs, a plus would read as adding to the bot.
+  const lone = tabs.length + (props.drafting ? 1 : 0) < 2;
   const newConversationButton = (
     <Tooltip>
       <TooltipTrigger
@@ -58,13 +60,17 @@ export function BotConversationTabs(props: {
           />
         }
       >
-        <PlusIcon aria-hidden className="size-3.5" />
+        {lone ? (
+          <SquarePenIcon aria-hidden className="size-4" />
+        ) : (
+          <PlusIcon aria-hidden className="size-4" />
+        )}
       </TooltipTrigger>
       <TooltipPopup side="bottom">New conversation</TooltipPopup>
     </Tooltip>
   );
   // A lone "Chat" tab says nothing the bot's name does not.
-  if (tabs.length + (props.drafting ? 1 : 0) < 2) return newConversationButton;
+  if (lone) return newConversationButton;
   const activeIsMain = tabs.some((tab) => tab.threadId === props.activeThreadId && tab.main);
   const activeTab = props.renderActiveTab(
     activeIsMain ? <WorkspaceBreadcrumbText>{MAIN_TAB_LABEL}</WorkspaceBreadcrumbText> : undefined,

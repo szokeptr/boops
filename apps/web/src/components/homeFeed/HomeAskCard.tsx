@@ -276,7 +276,9 @@ interface Choice {
   readonly filled?: boolean;
 }
 
-/** One answer per row. Once one is picked it fills and the rest step back. */
+const COLUMN_LABEL_LENGTH = 30;
+
+/** The answers. Once one is picked it fills and the rest step back. */
 function Choices(
   props: AnswerProps & {
     readonly choices: ReadonlyArray<Choice>;
@@ -287,6 +289,9 @@ function Choices(
   const { choices, allowText, answering, shortcuts } = props;
   const [typing, setTyping] = useState(false);
   const pick = (choice: Choice) => props.onAnswer(choice.response, choice.label);
+  // Short answers sit two to a row; one long one would wrap there, so then none do.
+  const fitsColumns =
+    choices.length > 2 && choices.every((choice) => choice.label.length <= COLUMN_LABEL_LENGTH);
   useHomeKey((key) => {
     if (!shortcuts || answering !== null || !/^[1-9]$/.test(key)) return false;
     const index = Number(key) - 1;
@@ -307,7 +312,12 @@ function Choices(
     );
   }
   return (
-    <div className={cn("grid gap-1.5", props.columns && "grid-cols-2")}>
+    <div
+      className={cn(
+        "grid gap-1.5",
+        (props.columns || (shortcuts && fitsColumns)) && "grid-cols-2 *:last:odd:col-span-2",
+      )}
+    >
       {choices.map((choice, index) => {
         const chosen = answering !== null && answering.text === choice.label;
         const filled = answering === null ? choice.filled === true : chosen;
@@ -319,7 +329,7 @@ function Choices(
             aria-busy={chosen || undefined}
             aria-keyshortcuts={shortcuts ? String(index + 1) : undefined}
             className={cn(
-              shortcuts ? "min-h-11 rounded-xl px-3.5" : "min-h-9 rounded-lg px-3",
+              shortcuts ? "min-h-10 rounded-xl ps-2.5 pe-3.5" : "min-h-9 rounded-lg px-3",
               "flex cursor-pointer items-center gap-2.5 py-2 text-start font-medium text-sm outline-none transition-[background-color,opacity] duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-default",
               filled
                 ? "bg-foreground text-background hover:bg-foreground/90"
@@ -328,12 +338,9 @@ function Choices(
             )}
             onClick={() => pick(choice)}
           >
+            {shortcuts ? <KeyHint inverted={filled}>{index + 1}</KeyHint> : null}
             <span className="min-w-0 flex-1">{choice.label}</span>
-            {chosen ? (
-              <CheckIcon className="size-4 shrink-0" />
-            ) : answering === null && shortcuts ? (
-              <KeyHint inverted={filled}>{index + 1}</KeyHint>
-            ) : null}
+            {chosen ? <CheckIcon className="size-4 shrink-0" /> : null}
           </button>
         );
       })}
@@ -342,15 +349,18 @@ function Choices(
           type="button"
           disabled={answering !== null}
           className={cn(
-            shortcuts ? "min-h-10 rounded-xl px-3.5" : "min-h-9 rounded-lg px-3",
+            shortcuts ? "min-h-10 rounded-xl ps-2.5 pe-3.5" : "min-h-9 rounded-lg px-3",
             "flex cursor-pointer items-center gap-2.5 text-start text-foreground/75 text-sm outline-none transition-[background-color,color,opacity] hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-default",
             answering !== null && "opacity-30",
           )}
           onClick={() => setTyping(true)}
         >
-          <PencilLineIcon className="size-4 shrink-0" />
+          {shortcuts ? (
+            <KeyHint>{choices.length + 1}</KeyHint>
+          ) : (
+            <PencilLineIcon className="size-4 shrink-0" />
+          )}
           <span className="flex-1">Something else…</span>
-          {shortcuts ? <KeyHint>{choices.length + 1}</KeyHint> : null}
         </button>
       ) : null}
     </div>

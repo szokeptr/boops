@@ -333,19 +333,19 @@ describe("workspace card beside chat", () => {
       container: { width, height: 900 },
       maxChatWidth,
       composerHeight: 180,
-      detailsCard: { left: width - 292, right: width - 12, bottom: 400 },
+      detailsCard: { left: width - 324, right: width - 12, bottom: 400 },
       preview: player,
     });
   it("centers chat in the room the card leaves", () => {
-    expect(withCard(1500).chat).toEqual({ left: 220, width: 736, insetStart: 0, insetEnd: 324 });
+    expect(withCard(1500).chat).toEqual({ left: 204, width: 736, insetStart: 0, insetEnd: 356 });
   });
   it("narrows chat only after it reaches the left padding", () => {
-    expect(withCard(1108).chat).toMatchObject({ left: 48, width: 736 });
-    expect(withCard(1028).chat).toEqual({ left: 48, width: 656, insetStart: 0, insetEnd: 276 });
-    expect(withCard(1012).chat).toMatchObject({ left: 48, width: 640 });
+    expect(withCard(1140).chat).toMatchObject({ left: 48, width: 736 });
+    expect(withCard(1060).chat).toEqual({ left: 48, width: 656, insetStart: 0, insetEnd: 308 });
+    expect(withCard(1044).chat).toMatchObject({ left: 48, width: 640 });
   });
   it("reserves the marker gutter across widths where the details card fits", () => {
-    for (let width = 1012; width <= 1440; width++) {
+    for (let width = 1044; width <= 1440; width++) {
       const container = { width, height: 900 };
       const card = resolveThreadDetailsCardLayout({
         container,
