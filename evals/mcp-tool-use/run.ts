@@ -87,6 +87,7 @@ import {
   HEARTBEAT_HOME_FEED_NOTE,
   ROUTINE_THREAD_NOTE,
 } from "../../apps/server/src/scheduledTasks/ScheduledTaskService.ts";
+import { routineProgressNote } from "../../apps/server/src/progress/progressRules.ts";
 import { type BackgroundWait, makeBackgroundWait } from "./backgroundWait.ts";
 import { DeviceExpect, gradeDevice } from "./device-grading.ts";
 import {
@@ -369,7 +370,7 @@ const ROUTINE_PROMPTS = {
     taskId: Contracts.ScheduledTaskId.make("scheduled-task:archive"),
     name: "Archive check",
     trigger: "interval",
-  })}\n\nLook at how the archive restoration is going (memory/archive.md) and note it there. Message Dana only if it is stuck.\n\n${ROUTINE_THREAD_NOTE}`,
+  })}\n\nLook at how the archive restoration is going (memory/archive.md) and note it there. Message Dana only if it is stuck.\n\n${ROUTINE_THREAD_NOTE}\n\n${routineProgressNote([])}`,
 } as const;
 
 /** The user message a case sends. */

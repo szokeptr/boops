@@ -4,7 +4,6 @@ import {
   isBotConversationThread,
   CommandId,
   HOME_FEED_TOOL_NAME,
-  PROGRESS_TOOL_NAME,
   MessageId,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   type ProjectId,
@@ -98,7 +97,8 @@ const LEGACY_HEARTBEAT_PROMPT =
 const HEARTBEAT_TITLE = "Heartbeat";
 /** Added to every heartbeat run, so the Home feed stays current whatever the routine's prompt says. */
 export const HEARTBEAT_HOME_FEED_NOTE = `Then keep your Home feed cards current: call ${HOME_FEED_TOOL_NAME} with action "list", remove cards that are handled or no longer true, and update ones whose facts changed. Post a new card only if this run turned up something timely. Usually change nothing.`;
-export const ROUTINE_THREAD_NOTE = `This routine runs in its own background thread, which the user does not read. If this run looked at work that is still going, such as a job on another machine, the user should see it in progress: call ${PROGRESS_TOOL_NAME} with action "list", and post the work if no item covers it. If nothing needs the user, end in one short line. If something does, call tell_main_conversation once with a short note of what needs them.`;
+export const ROUTINE_THREAD_NOTE =
+  "This routine runs in its own background thread, which the user does not read. If nothing needs the user, end in one short line. If something does, call tell_main_conversation once with a short note of what needs them.";
 
 export const heartbeatTaskId = (projectId: ProjectId) =>
   ScheduledTaskId.make(`heartbeat:${projectId}`);
@@ -1059,10 +1059,13 @@ export const layer = Layer.effect(
         };
 
         // Read now, so the run starts from what is in flight instead of asking for it.
-        const progressNote =
-          active.threadId === heartbeatThreadId(active.projectId) && Option.isSome(progress)
+        const progressNote = Option.isNone(progress)
+          ? null
+          : active.threadId === heartbeatThreadId(active.projectId)
             ? yield* progress.value.heartbeatNote(active.projectId)
-            : null;
+            : active.threadId === botRoutineThreadId(active.id)
+              ? yield* progress.value.routineNote(active.projectId)
+              : null;
 
         // A bound thread can move to another project (No project to a project) while
         // this fires. Follow it; one move needs at most two retries. Same ids replay safely.
@@ -1082,14 +1085,14 @@ export const layer = Layer.effect(
               ...(threadId === heartbeatThreadId(projectId)
                 ? { sessionRollover: { reason: "heartbeat" as const } }
                 : {}),
-              text:
-                threadId === botRoutineThreadId(active.id)
-                  ? `${prompt}\n\n${ROUTINE_THREAD_NOTE}`
-                  : threadId === heartbeatThreadId(projectId)
-                    ? [prompt, progressNote, HEARTBEAT_HOME_FEED_NOTE]
-                        .filter((part) => part !== null)
-                        .join("\n\n")
-                    : prompt,
+              text: (threadId === botRoutineThreadId(active.id)
+                ? [prompt, ROUTINE_THREAD_NOTE, progressNote]
+                : threadId === heartbeatThreadId(projectId)
+                  ? [prompt, progressNote, HEARTBEAT_HOME_FEED_NOTE]
+                  : [prompt]
+              )
+                .filter((part) => part !== null)
+                .join("\n\n"),
               attachments: [],
               mode: "queue",
               createdBy: active.createdBy,
