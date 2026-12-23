@@ -1,4 +1,4 @@
-import { sharedRowText } from "@t3tools/client-runtime/state/shared-content";
+import { sharedDay, sharedRowText } from "@t3tools/client-runtime/state/shared-content";
 import { faviconUrlForOrigin } from "@t3tools/shared/favicon";
 import { Image } from "expo-image";
 import { useState } from "react";
@@ -10,7 +10,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
 import type { MenuProps } from "../../components/ui/Menu.types";
 import { cn } from "../../lib/cn";
-import { sharedDay, type SharedRowItem } from "./sharedMedia";
+import type { SharedRowItem } from "./sharedMedia";
 
 export interface SharedItemAction {
   readonly id: string;

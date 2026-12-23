@@ -103,7 +103,7 @@ export function SharedContentPage(props: {
   const { environmentId, projectId, tab } = props;
   const project = useProject({ environmentId, projectId });
   const summary = useSharedContentSummary(environmentId, projectId);
-  const { artifacts, allowed } = useArtifacts(environmentId);
+  const { artifacts, allowed, loaded, error } = useArtifacts(environmentId);
   const navigate = useNavigate();
   const visit = useLocation({ select: (location) => location.state.__TSR_key ?? "" });
   const [keepPlace] = useState(() => keepScrollPlace(visit));
@@ -147,13 +147,13 @@ export function SharedContentPage(props: {
                 Shared with {project.title}
               </h1>
               <p className="mt-1 text-muted-foreground text-sm">
-                Everything you and {project.title} sent each other, across every conversation.
+                Photos, files, links and artifacts from all your conversations.
               </p>
             </div>
           </header>
           <SharedContentTabs
             selected={tab}
-            counts={sharedCounts(summary, allowed ? own.length : null)}
+            counts={sharedCounts(summary, allowed ? (loaded ? own.length : undefined) : null)}
             onSelect={(next) =>
               void navigate({
                 to: "/bots/$environmentId/$projectId/shared",
@@ -164,7 +164,13 @@ export function SharedContentPage(props: {
             }
           />
           {tab === "artifact" ? (
-            <SharedArtifacts environmentId={environmentId} artifacts={own} />
+            loaded ? (
+              <SharedArtifacts environmentId={environmentId} artifacts={own} />
+            ) : error === null ? (
+              <Loading />
+            ) : (
+              <LoadFailed />
+            )
           ) : (
             <SharedContentOfKind key={tab} project={project} kind={tab} />
           )}
@@ -186,10 +192,10 @@ const keepScrollPlace = (visit: string) => (content: HTMLElement | null) => {
   return () => viewport.removeEventListener("scroll", remember);
 };
 
-/** Counts by tab; null for a tab this connection may not see. */
+/** Counts by tab: undefined until known, null for a tab this connection may not see. */
 function sharedCounts(
   summary: SharedContentSummary | null,
-  artifacts: number | null,
+  artifacts: number | null | undefined,
 ): Readonly<Record<SharedContentTab, number | null | undefined>> {
   return {
     media: summary?.counts.media,
@@ -284,6 +290,7 @@ export function SharedContentList(props: {
                 <li key={item.id} className="min-w-0">
                   <SharedMediaTile
                     environmentId={environmentId}
+                    botName={botName}
                     item={item}
                     onOpen={() => setOpened(item)}
                   />
@@ -465,7 +472,7 @@ function Loading() {
   );
 }
 
-function LoadFailed(props: { readonly onRetry: () => void }) {
+function LoadFailed(props: { readonly onRetry?: () => void }) {
   return (
     <Empty size="compact">
       <EmptyHeader>
@@ -475,9 +482,11 @@ function LoadFailed(props: { readonly onRetry: () => void }) {
         <EmptyTitle>Could not load this</EmptyTitle>
         <EmptyDescription>Check that the bot’s machine is online.</EmptyDescription>
       </EmptyHeader>
-      <Button size="sm" variant="outline" onClick={props.onRetry}>
-        Try again
-      </Button>
+      {props.onRetry === undefined ? null : (
+        <Button size="sm" variant="outline" onClick={props.onRetry}>
+          Try again
+        </Button>
+      )}
     </Empty>
   );
 }

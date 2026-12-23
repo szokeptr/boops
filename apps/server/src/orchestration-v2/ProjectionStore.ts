@@ -2214,6 +2214,18 @@ const isInlineWorkOutput = (payloadJson: string) => {
   );
 };
 
+/** Whether the bot called `tell_user` in the run `alias` belongs to, so what it wrote is for the user. */
+export const toldUserCondition = (sql: SqlClient.SqlClient, alias: string) => {
+  const row = sql.literal(alias);
+  return sql`EXISTS (
+    SELECT 1 FROM orchestration_v2_projection_turn_items told
+    WHERE told.thread_id = ${row}.thread_id AND told.run_id = ${row}.run_id
+      AND told.type = 'dynamic_tool'
+      AND told.status = 'completed'
+      AND lower(substr(json_extract(told.payload_json, '$.toolName'), -9)) = 'tell_user'
+  )`;
+};
+
 export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> = Layer.effect(
   ProjectionStoreV2,
   Effect.gen(function* () {
@@ -7772,13 +7784,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
             WHERE steered.thread_id = ${run}.thread_id AND steered.run_id = ${run}.run_id
               AND steered.role = 'user'
               AND json_extract(steered.payload_json, '$.createdBy') = 'user'
-          ) AND NOT EXISTS (
-            SELECT 1 FROM orchestration_v2_projection_turn_items told
-            WHERE told.thread_id = ${run}.thread_id AND told.run_id = ${run}.run_id
-              AND told.type = 'dynamic_tool'
-              AND told.status = 'completed'
-              AND lower(substr(json_extract(told.payload_json, '$.toolName'), -9)) = 'tell_user'
-          )
+          ) AND NOT ${toldUserCondition(sql, alias)}
         ))
       )`;
     };

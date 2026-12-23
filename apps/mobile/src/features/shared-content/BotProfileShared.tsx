@@ -1,3 +1,4 @@
+import { sharedMediaLabel } from "@t3tools/client-runtime/state/shared-content";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { useState } from "react";
@@ -7,7 +8,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useSharedContentSummary } from "../../state/sharedContent";
 import { ListRow, ListSection } from "../projects/AddProjectScreen";
-import { isSharedMedia, sharedMediaLabel } from "./sharedMedia";
+import { isSharedMedia } from "./sharedMedia";
 import { SharedMediaThumbnail } from "./SharedMediaThumbnail";
 import { SharedMediaViewer } from "./SharedMediaViewer";
 import { useShowSharedMessage } from "./useShowSharedMessage";

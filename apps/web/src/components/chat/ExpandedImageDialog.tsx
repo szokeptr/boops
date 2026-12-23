@@ -35,6 +35,8 @@ interface ExpandedImageDialogProps {
   onClose: () => void;
   /** Lets a gallery that is still loading add to `preview.images` as its end comes near. */
   onIndexChange?: (index: number) => void;
+  /** For a gallery in order of time, whose last item so far is not followed by its first. */
+  stopAtEnds?: boolean;
 }
 
 const EXPANDED_MEDIA_STATE_CLASS_NAME =
@@ -128,6 +130,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
   preview,
   onClose,
   onIndexChange,
+  stopAtEnds = false,
 }: ExpandedImageDialogProps) {
   const [index, setIndex] = useState(preview.index);
   const [failedImageSrc, setFailedImageSrc] = useState<string | null>(null);
@@ -162,10 +165,15 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
       }
     : source;
 
+  const canStep = (from: number, direction: -1 | 1) =>
+    imageCount > 1 && (!stopAtEnds || preview.images[from + direction] !== undefined);
   const navigateImage = (direction: -1 | 1) => {
+    if (!canStep(index, direction)) return;
     const next = (index + direction + imageCount) % imageCount;
     setIndex(next);
     onIndexChange?.(next);
+    // The arrow just used goes away at an end, and the keys need focus inside the dialog.
+    if (!canStep(next, direction)) closeButtonRef.current?.focus();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -242,7 +250,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
         >
           <XIcon />
         </Button>
-        {preview.images.length > 1 && (
+        {canStep(index, -1) && (
           <Button
             type="button"
             size="icon"
@@ -340,7 +348,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
             </div>
           </div>
         </MediaActions>
-        {preview.images.length > 1 && (
+        {canStep(index, 1) && (
           <Button
             type="button"
             size="icon"

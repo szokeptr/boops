@@ -88,6 +88,19 @@ export async function loadCitedHistory(input: {
   }
 }
 
+/** Whether the row stands for the message: a call for the work done on it, a fold for its runs. */
+export function foldsMessage(row: MessagesTimelineRow, messageId: string): boolean {
+  if (row.kind === "message") {
+    return (
+      row.callWork?.some((entry) => entry.replies.some((reply) => reply.id === messageId)) ?? false
+    );
+  }
+  return (
+    row.kind === "routine-runs" &&
+    row.runs.some((run) => run.replies.some((reply) => reply.id === messageId))
+  );
+}
+
 /** Where the citation stands for the rows the timeline currently shows. */
 export function resolveCitationPhase(input: {
   readonly history: CitedHistory;
@@ -104,9 +117,10 @@ export function resolveCitationPhase(input: {
   if (!source) return { _tag: "loading" };
   if (source.kind !== "message" || source.message.role !== (input.role ?? "assistant"))
     return { _tag: "failed" };
-  const row = input.rows.find(
-    (candidate) => candidate.kind === "message" && candidate.message.id === input.messageId,
-  );
+  const row =
+    input.rows.find(
+      (candidate) => candidate.kind === "message" && candidate.message.id === input.messageId,
+    ) ?? input.rows.find((candidate) => foldsMessage(candidate, input.messageId));
   if (row) return { _tag: "ready", rowId: row.id };
   return { _tag: "expanding" };
 }

@@ -1,5 +1,9 @@
 import { MISSING_FILE_ACCESS_MESSAGE } from "@t3tools/client-runtime/state/assets";
-import { galleryItems, sharedContentResource } from "@t3tools/client-runtime/state/shared-content";
+import {
+  galleryItems,
+  sharedContentResource,
+  sharedMediaLabel,
+} from "@t3tools/client-runtime/state/shared-content";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { GlassView, isGlassEffectAPIAvailable } from "expo-glass-effect";
 import { Image } from "expo-image";
@@ -42,7 +46,6 @@ import {
   isSharedMedia,
   sharedActionsSource,
   sharedHeading,
-  sharedMediaLabel,
   type SharedMediaItem,
 } from "./sharedMedia";
 import { SharedMediaThumbnail } from "./SharedMediaThumbnail";

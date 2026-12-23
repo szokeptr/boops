@@ -62,6 +62,7 @@ import {
 import { GuestMessageName, guestBubbleClassName } from "./guestMessageStyle";
 import { MessageQuote } from "./AssistantCitationChip";
 import { AssistantCitationSource } from "./AssistantCitationSource";
+import { FoldedMessage, useCitedInFold } from "./CitedInFold";
 import {
   MESSAGE_BUBBLE_ACTIONS_CLASS_NAME,
   MESSAGE_BUBBLE_TIME_CLASS_NAME,
@@ -355,6 +356,7 @@ function CallRecapRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> 
   const ctx = use(TimelineRowCtx);
   const [expanded, setExpanded] = useState(false);
   const revealRef = findRevealRef(() => setExpanded(true));
+  const cited = useCitedInFold(row, () => setExpanded(true));
   const { text, call } = resolveUserMessagePresentation(row.message);
   const length = callLength(call?.durationSeconds);
   const requests = row.callWork?.length ?? 0;
@@ -410,6 +412,7 @@ function CallRecapRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> 
             !ctx.findActive && "max-h-96 overflow-auto",
           )}
           data-thread-find-text="true"
+          data-call-card=""
         >
           {lines.map((line) => (
             <p key={line.key} className="text-muted-foreground">
@@ -419,18 +422,31 @@ function CallRecapRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> 
               {line.text}
             </p>
           ))}
-          {row.callWork === undefined ? null : <CallWork work={row.callWork} />}
+          {row.callWork === undefined ? null : (
+            <CallWork work={row.callWork} rowId={row.id} cited={cited} />
+          )}
         </div>
       ) : null}
     </div>
   );
 }
 
+/** Brings the reply a jump looks for into view inside the call's own scrolling card. */
+const scrollCardTo = (reply: HTMLElement | null) => {
+  const card = reply?.closest<HTMLElement>("[data-call-card]");
+  if (!reply || !card) return;
+  card.scrollTop += reply.getBoundingClientRect().top - card.getBoundingClientRect().top - 12;
+};
+
 /** What the bot did on a call: each request with its full written replies. */
 function CallWork({
   work,
+  rowId,
+  cited,
 }: {
   work: NonNullable<Extract<TimelineRow, { kind: "message" }>["callWork"]>;
+  rowId: string;
+  cited: string | null;
 }) {
   const ctx = use(TimelineRowCtx);
   return (
@@ -442,19 +458,22 @@ function CallWork({
             {botCallRequestWords(entry.request.text)}
           </p>
           {entry.replies.map((reply) => (
-            <ChatMarkdown
-              key={reply.id}
-              text={reply.text}
-              cwd={ctx.markdownCwd}
-              threadRef={ctx.threadRef ?? undefined}
-              isStreaming={reply.streaming}
-              lineBreaks={shouldPreserveAssistantLineBreaks(reply.text)}
-              skills={ctx.skills}
-              headingLevelOffset={MESSAGE_HEADING_LEVEL}
-              onUseArtifactTemplate={ctx.onUseArtifactTemplate}
-              onRunShellCommand={ctx.onRunShellCommand}
-              onImageExpand={ctx.onImageExpand}
-            />
+            <div key={reply.id} ref={reply.id === cited ? scrollCardTo : undefined}>
+              <FoldedMessage messageId={reply.id} rowId={rowId}>
+                <ChatMarkdown
+                  text={reply.text}
+                  cwd={ctx.markdownCwd}
+                  threadRef={ctx.threadRef ?? undefined}
+                  isStreaming={reply.streaming}
+                  lineBreaks={shouldPreserveAssistantLineBreaks(reply.text)}
+                  skills={ctx.skills}
+                  headingLevelOffset={MESSAGE_HEADING_LEVEL}
+                  onUseArtifactTemplate={ctx.onUseArtifactTemplate}
+                  onRunShellCommand={ctx.onRunShellCommand}
+                  onImageExpand={ctx.onImageExpand}
+                />
+              </FoldedMessage>
+            </div>
           ))}
         </div>
       ))}

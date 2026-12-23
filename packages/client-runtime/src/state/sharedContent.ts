@@ -247,6 +247,25 @@ const decodeSafely = (value: string) => {
   }
 };
 
+const dayFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
+
+/** When something was shared, as a list row shows it. */
+export const sharedDay = (sharedAt: string) => dayFormat.format(new Date(sharedAt));
+
+/** What a photo or video is, for people who cannot see it; file names rarely say. */
+export function sharedMediaLabel(
+  item: Pick<SharedContentItem, "sender" | "sharedAt"> & {
+    readonly body: Extract<SharedContentBody, { readonly kind: "media" }>;
+  },
+  botName: string,
+): string {
+  const { body } = item;
+  const kind = body.mediaType === "video" ? "Video" : "Photo";
+  const from = sharedContentSenderName(item.sender, botName);
+  const about = `${kind} from ${from === "You" ? "you" : from}, ${sharedDay(item.sharedAt)}`;
+  return body.caption === null ? about : `${body.caption}. ${about}`;
+}
+
 /** A video's length as a clock, such as "1:07". */
 export function sharedVideoLength(durationMs: number): string {
   const seconds = Math.max(1, Math.round(durationMs / 1_000));

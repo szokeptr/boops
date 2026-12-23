@@ -25,6 +25,7 @@ export function SharedMediaDialog(props: {
   const items = galleryItems(opened, all.items.filter(isSharedMedia));
   return (
     <ExpandedImageDialog
+      stopAtEnds
       preview={{
         index: Math.max(
           0,

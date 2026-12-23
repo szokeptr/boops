@@ -28,6 +28,7 @@ import {
 } from "react";
 import * as DateTime from "effect/DateTime";
 import { Atom } from "effect/reactivity";
+import { messageReplyCitation } from "@t3tools/shared/assistantCitations";
 import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 
 import "~/index.css";
@@ -732,6 +733,33 @@ describe("MessagesTimeline citations", () => {
         document.querySelector("[data-message-bubble]")?.getAnimations().length,
       ).toBeGreaterThan(0),
     );
+  });
+
+  it("opens the call that folds the reply a jump looks for", async () => {
+    const runId = RunId.make("run-on-call");
+    const onCall = (kind: "request" | "recap") => ({
+      context: { version: 1 as const, call: { callId: "call-1", kind }, records: [] },
+    });
+    await using _screen = await renderTimeline(
+      [
+        message("Find a hotel", { runId, ...onCall("request") }, "asked"),
+        message("The one in Alfama", { role: "assistant", runId }, "cited"),
+        message("User: Find a hotel", onCall("recap"), "recap"),
+      ],
+      {
+        directMessage: true,
+        citationRequest: {
+          ...CITATION_REQUEST,
+          citation: messageReplyCitation({ ...CITATION_REQUEST.citation, markdown: "cited" })!,
+        },
+        citationHistory: { _tag: "found" },
+      },
+    );
+    await vi.waitFor(() => {
+      const card = document.querySelector("[data-call-card]");
+      expect(card?.textContent).toContain("The one in Alfama");
+      expect(card?.getAnimations({ subtree: true }).length).toBeGreaterThan(0);
+    });
   });
 
   it("opens the superseded attempt that folds the cited response", async () => {

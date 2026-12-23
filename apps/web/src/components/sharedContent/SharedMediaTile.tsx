@@ -1,5 +1,6 @@
 import {
   sharedContentResource,
+  sharedMediaLabel,
   sharedVideoLength,
 } from "@t3tools/client-runtime/state/shared-content";
 import type { EnvironmentId } from "@t3tools/contracts";
@@ -15,6 +16,7 @@ import type { SharedMediaItem } from "./sharedMedia";
 export function SharedMediaTile(props: {
   readonly environmentId: EnvironmentId;
   readonly item: SharedMediaItem;
+  readonly botName: string;
   readonly onOpen: () => void;
   readonly className?: string;
 }) {
@@ -37,11 +39,10 @@ export function SharedMediaTile(props: {
         : null;
   const failed =
     (src !== null && src === failedSrc) || (resource !== null && thumbnail._tag === "Failure");
-  const label = body.caption ?? body.name;
   return (
     <button
       type="button"
-      aria-label={`${video ? "Play" : "Open"} ${label}`}
+      aria-label={sharedMediaLabel(item, props.botName)}
       onClick={props.onOpen}
       className={cn(
         "group/tile relative block aspect-square w-full min-w-0 cursor-pointer overflow-hidden rounded-lg outline-none",
