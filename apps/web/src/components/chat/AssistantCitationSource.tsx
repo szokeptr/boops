@@ -187,10 +187,12 @@ function observeAssistantCitationSource({
     // A reply quotes the whole message, so its bubble answers instead of a passage in it.
     const whole = isWholeMessageCitation(request.citation);
     const bubble = whole ? root.closest<HTMLElement>("[data-message-bubble]") : null;
-    const range = whole ? null : resolveAssistantCitationRange(root, request.citation);
-    // A message of only pictures or files has no text to measure, but its row has a place.
-    const message = whole ? root.closest("[data-message-id]") : null;
-    const rect = (range ?? message ?? root).getBoundingClientRect();
+    const range = bubble ? null : resolveAssistantCitationRange(root, request.citation);
+    let rect = (range ?? root).getBoundingClientRect();
+    if (whole && rect.height <= 0) {
+      // A message of only pictures or files has no text to measure, but its row has a place.
+      rect = (root.closest("[data-message-id]") ?? root).getBoundingClientRect();
+    }
     if (rect.height <= 0 || scrollNode.clientHeight <= 0) {
       clear();
       return;
