@@ -228,6 +228,8 @@ function ViewerPages(props: SharedMediaViewerProps) {
             chromeStyle,
           ]}
         >
+          <Scrim edge="top" height={insets.top + TOP_BAR + 36} />
+          <Scrim edge="bottom" height={insets.bottom + BOTTOM_BAR + 72} />
           <ViewerTopBar
             key={current.id}
             environmentId={environmentId}
@@ -259,6 +261,23 @@ function ViewerPages(props: SharedMediaViewerProps) {
         </Animated.View>
       </Animated.View>
     </>
+  );
+}
+
+/** Keeps white text readable over a bright photo that fills the screen. */
+function Scrim(props: { readonly edge: "top" | "bottom"; readonly height: number }) {
+  return (
+    <View
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        left: 0,
+        right: 0,
+        [props.edge]: 0,
+        height: props.height,
+        experimental_backgroundImage: `linear-gradient(to ${props.edge}, rgba(0,0,0,0) 0%, rgba(0,0,0,0.42) 45%, rgba(0,0,0,0.62) 100%)`,
+      }}
+    />
   );
 }
 
