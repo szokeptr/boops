@@ -22,6 +22,7 @@ import { useChatThreadIds } from "../../state/chatChannels";
 import { useProject } from "../../state/entities";
 import { environmentThreadShells } from "../../state/threads";
 import { ListRow, ListSection } from "../projects/AddProjectScreen";
+import { BotProfileShared } from "../shared-content/BotProfileShared";
 import { useSelectWorkspaceDetail } from "../workspace/useSelectWorkspaceDetail";
 import { BotAvatarSlot } from "./BotAvatarSlot";
 import { BotProfileDetails } from "./BotProfileDetails";
@@ -199,6 +200,12 @@ export function BotProfileRouteScreen(props: BotProfileRouteScreenProps) {
                 onPress={startConversation}
               />
             </ListSection>
+            <BotProfileShared
+              environmentId={environmentId}
+              projectId={projectId}
+              botName={project.title}
+              artifactCount={artifactCount}
+            />
             <BotProfileDetails
               project={project}
               threadId={currentThreadId === null ? null : ThreadId.make(currentThreadId)}
@@ -232,34 +239,6 @@ export function BotProfileRouteScreen(props: BotProfileRouteScreenProps) {
                   )
                 }
               />
-              {artifacts.error !== null ? null : (
-                <ListRow
-                  title="Artifacts"
-                  titleWeight="regular"
-                  subtitle={artifactCount === 0 ? "Pages this bot keeps" : null}
-                  icon={<RowIcon name="doc.text" />}
-                  {...(artifactCount > 0
-                    ? {
-                        right: (
-                          <View className="flex-row items-center gap-2">
-                            <Text className="text-[15px] tabular-nums text-foreground-muted">
-                              {artifactCount}
-                            </Text>
-                            <Chevron />
-                          </View>
-                        ),
-                      }
-                    : {})}
-                  onPress={() =>
-                    navigation.dispatch(
-                      StackActions.push("BotArtifacts", {
-                        environmentId: String(environmentId),
-                        projectId: String(projectId),
-                      }),
-                    )
-                  }
-                />
-              )}
               <ListRow
                 title="Bot settings"
                 titleWeight="regular"

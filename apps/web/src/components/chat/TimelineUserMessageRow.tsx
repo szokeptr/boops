@@ -1172,6 +1172,14 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
           data-user-message-bubble=""
         >
           <MessageReactionBadges controller={reaction} corner="start" />
+          {/* A quote of your message is always of all of it, so this only marks the row. */}
+          <AssistantCitationSource
+            own
+            messageId={row.message.id}
+            itemKey={row.id}
+            request={ctx.citationRequest}
+            listRef={ctx.listRef}
+          />
           {/* Outside the fold so a collapsed message still has a heading to navigate to. */}
           {mediaAboveText ? null : (
             <MessageAuthorHeading>
@@ -1335,21 +1343,13 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
                 />
               ) : fileCardsOnly || audioOnly ? null : (
                 <div onCopyCapture={onBodyCopyCapture}>
-                  <AssistantCitationSource
-                    own
-                    messageId={row.message.id}
-                    itemKey={row.id}
-                    request={ctx.citationRequest}
-                    listRef={ctx.listRef}
-                  >
-                    <CollapsibleUserMessageBody
-                      text={resolvedContext.text}
-                      renderContextReference={renderContextReference}
-                      skills={ctx.skills}
-                      markdownCwd={ctx.markdownCwd}
-                      collapsible={!folded}
-                    />
-                  </AssistantCitationSource>
+                  <CollapsibleUserMessageBody
+                    text={resolvedContext.text}
+                    renderContextReference={renderContextReference}
+                    skills={ctx.skills}
+                    markdownCwd={ctx.markdownCwd}
+                    collapsible={!folded}
+                  />
                 </div>
               )}
             </div>

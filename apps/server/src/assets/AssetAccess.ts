@@ -63,6 +63,8 @@ import * as NativeAppIconResolver from "./NativeAppIconResolver.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import { extractIcnsPng } from "./icns.ts";
 import { openMediaFile, readMediaFileHeader, type OpenMediaFile } from "./MediaFile.ts";
+import * as MediaThumbnails from "./MediaThumbnails.ts";
+import { mediaKindFromPath } from "@t3tools/shared/mediaPreview";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 export const ASSET_ROUTE_PREFIX = "/api/assets";
@@ -124,6 +126,7 @@ const AssetClaimsSchema = Schema.Union([
     kind: Schema.Literal("media-file-exact"),
     filePath: Schema.String,
     download: Schema.optionalKey(Schema.Boolean),
+    thumbnail: Schema.optionalKey(Schema.Literal(true)),
     device: Schema.String,
     inode: Schema.String,
     expiresAt: Schema.Number,
@@ -133,6 +136,7 @@ const AssetClaimsSchema = Schema.Union([
     kind: Schema.Literal("attachment"),
     attachmentId: Schema.String,
     download: Schema.optionalKey(Schema.Boolean),
+    thumbnail: Schema.optionalKey(Schema.Literal(true)),
     fileName: Schema.optionalKey(Schema.String),
     mimeType: Schema.optionalKey(Schema.String),
     renderIntent: Schema.optionalKey(Schema.Literal("mcp-app")),
@@ -431,6 +435,9 @@ const finalizeAbsoluteMediaFileAsset = Effect.fn("AssetAccess.finalizeAbsoluteMe
         kind: "media-file-exact" as const,
         filePath: canonicalFile,
         ...(download ? { download: true } : {}),
+        ...(input.resource._tag === "media-file" && input.resource.thumbnail
+          ? { thumbnail: true as const }
+          : {}),
         ...opened.identity,
         expiresAt: input.expiresAt,
       },
@@ -675,6 +682,7 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
         version: 1,
         kind: "attachment",
         attachmentId: input.resource.attachmentId,
+        ...(input.resource.thumbnail ? { thumbnail: true as const } : {}),
         ...(isGenericFile && !isVideo && inlinePreviewMimeType === undefined
           ? { download: true }
           : {}),
@@ -891,6 +899,14 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
   };
 });
 
+/** An image without a thumbnail is served whole. A video without one has no still to show. */
+const thumbnailAsset = Effect.fn("AssetAccess.thumbnailAsset")(function* (filePath: string) {
+  const thumbnails = yield* MediaThumbnails.MediaThumbnails;
+  const still = yield* thumbnails.thumbnail(filePath);
+  if (still === null) return mediaKindFromPath(filePath) === "video" ? null : "original";
+  return { kind: "file", path: still } satisfies ResolvedAsset;
+});
+
 export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
   token: string,
   relativePath: string,
@@ -928,6 +944,10 @@ export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
       ),
       Effect.orElseSucceed(() => Option.none()),
     );
+    if (Option.isSome(info) && info.value.type === "File" && claims.thumbnail) {
+      const still = yield* thumbnailAsset(attachmentPath);
+      if (still !== "original") return still;
+    }
     return Option.isSome(info) && info.value.type === "File"
       ? ({
           kind: "file",
@@ -1029,6 +1049,10 @@ export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
       Effect.orElseSucceed(() => null),
     );
     if (canonicalFile !== claims.filePath) return null;
+    if (claims.thumbnail) {
+      const still = yield* thumbnailAsset(canonicalFile);
+      if (still !== "original") return still;
+    }
     const mimeType = claims.download
       ? "application/octet-stream"
       : hostPreviewMimeTypeFromExtension(path.extname(canonicalFile));

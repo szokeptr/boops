@@ -63,6 +63,17 @@ export function BotMenu(props: {
         >
           {activityCount > 0 ? `Activity (${activityCount})` : "Activity"}
         </MenuItem>
+        <MenuItem
+          onClick={() =>
+            void navigate({
+              to: "/bots/$environmentId/$projectId/shared",
+              params: { environmentId: project.environmentId, projectId: project.id },
+              search: { tab: "media" },
+            })
+          }
+        >
+          Shared content
+        </MenuItem>
         {props.onNewConversation ? (
           <MenuItem onClick={props.onNewConversation}>New conversation</MenuItem>
         ) : null}

@@ -191,6 +191,10 @@
       "types": "./src/state/progress.ts",
       "default": "./src/state/progress.ts"
     },
+    "./state/shared-content": {
+      "types": "./src/state/sharedContent.ts",
+      "default": "./src/state/sharedContent.ts"
+    },
     "./state/homeFeed": {
       "types": "./src/state/homeFeed.ts",
       "default": "./src/state/homeFeed.ts"

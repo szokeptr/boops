@@ -94,6 +94,7 @@ describe("V2 preview upgrade", () => {
         [112, "ChatChannels"],
         [113, "BotWidgets"],
         [114, "ProgressItems"],
+        [115, "SharedContent"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);
@@ -231,6 +232,7 @@ describe("V2 preview upgrade", () => {
         [112, "ChatChannels"],
         [113, "BotWidgets"],
         [114, "ProgressItems"],
+        [115, "SharedContent"],
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );

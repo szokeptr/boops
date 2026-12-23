@@ -185,11 +185,12 @@ function observeAssistantCitationSource({
     const index = state.indexByKey(itemKey);
     if (index === undefined || !(state.sizeAtIndex(index) > 0)) return;
     // A reply quotes the whole message, so its bubble answers instead of a passage in it.
-    const bubble = isWholeMessageCitation(request.citation)
-      ? root.closest<HTMLElement>("[data-message-bubble]")
-      : null;
-    const range = bubble ? null : resolveAssistantCitationRange(root, request.citation);
-    const rect = (range ?? root).getBoundingClientRect();
+    const whole = isWholeMessageCitation(request.citation);
+    const bubble = whole ? root.closest<HTMLElement>("[data-message-bubble]") : null;
+    const range = whole ? null : resolveAssistantCitationRange(root, request.citation);
+    // A message of only pictures or files has no text to measure, but its row has a place.
+    const message = whole ? root.closest("[data-message-id]") : null;
+    const rect = (range ?? message ?? root).getBoundingClientRect();
     if (rect.height <= 0 || scrollNode.clientHeight <= 0) {
       clear();
       return;
@@ -231,7 +232,7 @@ function observeAssistantCitationSource({
       request.onComplete();
       if (bubble) {
         flashBubble(bubble, reducedMotion);
-      } else if (!range) {
+      } else if (!range && !whole) {
         toastManager.add({
           type: "warning",
           title: "The quoted text has changed",
@@ -375,7 +376,7 @@ export function AssistantCitationSource({
   itemKey: string;
   request: AssistantCitationTarget | null;
   listRef: RefObject<LegendListRef | null>;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- observes this message's DOM for a citation reveal request and scrolls the LegendList to it

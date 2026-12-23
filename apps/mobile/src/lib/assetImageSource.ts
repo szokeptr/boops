@@ -18,7 +18,7 @@ export function assetImageCacheKey(
 ): string | undefined {
   switch (resource._tag) {
     case "attachment":
-      return `t3-attachment:${JSON.stringify([environmentId, resource.attachmentId])}`;
+      return `t3-attachment${resource.thumbnail ? "-still" : ""}:${JSON.stringify([environmentId, resource.attachmentId])}`;
     case SOURCE_CONTROL_MEDIA_ASSET: {
       const media = sourceControlClients.mediaUrl(resource.url);
       return media?.immutable
@@ -35,6 +35,7 @@ export function assetImageCacheKey(
             resource._tag === "draft-workspace-file" ? resource.cwd : resource.threadId,
             resource.path,
             fileRevision,
+            ...(resource._tag === "media-file" && resource.thumbnail ? ["still"] : []),
           ])}`;
     // A tool can replace the image at its index, and nothing cheap identifies its bytes.
     default:

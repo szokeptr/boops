@@ -31,6 +31,9 @@ export interface ExpandedImageItem {
   originalUrl?: string;
   srcFragment?: string;
   actionsSource?: MediaActionSource;
+  /** Who shared it and when, where the preview is not opened from its message. */
+  detail?: string;
+  onShowInConversation?: () => void;
 }
 
 export interface ExpandedImagePreview {

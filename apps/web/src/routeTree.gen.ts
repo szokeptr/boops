@@ -54,6 +54,7 @@ import { Route as ChatSettingsAboutRouteImport } from './routes/_chat.settings.a
 import { Route as ChatDraftDraftIdRouteImport } from './routes/_chat.draft.$draftId'
 import { Route as ChatEnvironmentIdThreadIdRouteImport } from './routes/_chat.$environmentId.$threadId'
 import { Route as ChatArtifactsEnvironmentIdArtifactIdRouteImport } from './routes/_chat.artifacts.$environmentId.$artifactId'
+import { Route as ChatBotsEnvironmentIdProjectIdSharedRouteImport } from './routes/_chat.bots.$environmentId.$projectId.shared'
 import { Route as ChatBotsEnvironmentIdProjectIdActivityRouteImport } from './routes/_chat.bots.$environmentId.$projectId.activity'
 
 const WelcomeRoute = WelcomeRouteImport.update({
@@ -287,6 +288,12 @@ const ChatArtifactsEnvironmentIdArtifactIdRoute =
     path: '/$environmentId/$artifactId',
     getParentRoute: () => ChatArtifactsRoute,
   } as any)
+const ChatBotsEnvironmentIdProjectIdSharedRoute =
+  ChatBotsEnvironmentIdProjectIdSharedRouteImport.update({
+    id: '/bots/$environmentId/$projectId/shared',
+    path: '/bots/$environmentId/$projectId/shared',
+    getParentRoute: () => ChatRoute,
+  } as any)
 const ChatBotsEnvironmentIdProjectIdActivityRoute =
   ChatBotsEnvironmentIdProjectIdActivityRouteImport.update({
     id: '/bots/$environmentId/$projectId/activity',
@@ -340,6 +347,7 @@ export interface FileRoutesByFullPath {
   '/artifacts/': typeof ChatArtifactsIndexRoute
   '/artifacts/$environmentId/$artifactId': typeof ChatArtifactsEnvironmentIdArtifactIdRoute
   '/bots/$environmentId/$projectId/activity': typeof ChatBotsEnvironmentIdProjectIdActivityRoute
+  '/bots/$environmentId/$projectId/shared': typeof ChatBotsEnvironmentIdProjectIdSharedRoute
 }
 export interface FileRoutesByTo {
   '/connect': typeof ConnectRoute
@@ -386,6 +394,7 @@ export interface FileRoutesByTo {
   '/artifacts': typeof ChatArtifactsIndexRoute
   '/artifacts/$environmentId/$artifactId': typeof ChatArtifactsEnvironmentIdArtifactIdRoute
   '/bots/$environmentId/$projectId/activity': typeof ChatBotsEnvironmentIdProjectIdActivityRoute
+  '/bots/$environmentId/$projectId/shared': typeof ChatBotsEnvironmentIdProjectIdSharedRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -435,6 +444,7 @@ export interface FileRoutesById {
   '/_chat/artifacts/': typeof ChatArtifactsIndexRoute
   '/_chat/artifacts/$environmentId/$artifactId': typeof ChatArtifactsEnvironmentIdArtifactIdRoute
   '/_chat/bots/$environmentId/$projectId/activity': typeof ChatBotsEnvironmentIdProjectIdActivityRoute
+  '/_chat/bots/$environmentId/$projectId/shared': typeof ChatBotsEnvironmentIdProjectIdSharedRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -484,6 +494,7 @@ export interface FileRouteTypes {
     | '/artifacts/'
     | '/artifacts/$environmentId/$artifactId'
     | '/bots/$environmentId/$projectId/activity'
+    | '/bots/$environmentId/$projectId/shared'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/connect'
@@ -530,6 +541,7 @@ export interface FileRouteTypes {
     | '/artifacts'
     | '/artifacts/$environmentId/$artifactId'
     | '/bots/$environmentId/$projectId/activity'
+    | '/bots/$environmentId/$projectId/shared'
   id:
     | '__root__'
     | '/_chat'
@@ -578,6 +590,7 @@ export interface FileRouteTypes {
     | '/_chat/artifacts/'
     | '/_chat/artifacts/$environmentId/$artifactId'
     | '/_chat/bots/$environmentId/$projectId/activity'
+    | '/_chat/bots/$environmentId/$projectId/shared'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -908,6 +921,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatArtifactsEnvironmentIdArtifactIdRouteImport
       parentRoute: typeof ChatArtifactsRoute
     }
+    '/_chat/bots/$environmentId/$projectId/shared': {
+      id: '/_chat/bots/$environmentId/$projectId/shared'
+      path: '/bots/$environmentId/$projectId/shared'
+      fullPath: '/bots/$environmentId/$projectId/shared'
+      preLoaderRoute: typeof ChatBotsEnvironmentIdProjectIdSharedRouteImport
+      parentRoute: typeof ChatRoute
+    }
     '/_chat/bots/$environmentId/$projectId/activity': {
       id: '/_chat/bots/$environmentId/$projectId/activity'
       path: '/bots/$environmentId/$projectId/activity'
@@ -1008,6 +1028,7 @@ interface ChatRouteChildren {
   ChatEnvironmentIdThreadIdRoute: typeof ChatEnvironmentIdThreadIdRoute
   ChatDraftDraftIdRoute: typeof ChatDraftDraftIdRoute
   ChatBotsEnvironmentIdProjectIdActivityRoute: typeof ChatBotsEnvironmentIdProjectIdActivityRoute
+  ChatBotsEnvironmentIdProjectIdSharedRoute: typeof ChatBotsEnvironmentIdProjectIdSharedRoute
 }
 
 const ChatRouteChildren: ChatRouteChildren = {
@@ -1020,6 +1041,8 @@ const ChatRouteChildren: ChatRouteChildren = {
   ChatDraftDraftIdRoute: ChatDraftDraftIdRoute,
   ChatBotsEnvironmentIdProjectIdActivityRoute:
     ChatBotsEnvironmentIdProjectIdActivityRoute,
+  ChatBotsEnvironmentIdProjectIdSharedRoute:
+    ChatBotsEnvironmentIdProjectIdSharedRoute,
 }
 
 const ChatRouteWithChildren = ChatRoute._addFileChildren(ChatRouteChildren)

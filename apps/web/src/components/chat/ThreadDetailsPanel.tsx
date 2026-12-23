@@ -13,6 +13,7 @@ import { ThreadProgressPanel } from "./ThreadProgressPanel";
 import { ThreadSourcesPanel } from "./ThreadSourcesPanel";
 import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 import { ThreadServersPanel } from "./ThreadServersPanel";
+import { ThreadSharedPanel } from "./ThreadSharedPanel";
 import {
   ThreadDetailsContext,
   ThreadDetailsUsage,
@@ -106,6 +107,10 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                   project={project}
                   threadRef={{ environmentId: props.environmentId, threadId: props.threadId }}
                 />
+              ) : null}
+
+              {density === "full" && project && visible.shared ? (
+                <ThreadSharedPanel project={project} />
               ) : null}
 
               {density === "full" && project && visible.automations ? (

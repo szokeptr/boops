@@ -72,6 +72,7 @@ import {
   SettingsIcon,
   MonitorIcon,
   HistoryIcon,
+  ImageIcon,
   PinIcon,
   PinOffIcon,
   SquarePenIcon,
@@ -1511,6 +1512,23 @@ function OpenCommandPaletteDialog(props: {
                     environmentId: targetProject.environmentId,
                     projectId: targetProject.id,
                   },
+                });
+              },
+            },
+            {
+              kind: "action" as const,
+              value: `action:bot-shared:${targetProject.environmentId}:${targetProject.id}`,
+              searchTerms: [group.displayName, "shared", "photos", "videos", "files", "links"],
+              title: `${group.displayName} shared content`,
+              icon: <ImageIcon className={ITEM_ICON_CLASS} />,
+              run: async () => {
+                await navigate({
+                  to: "/bots/$environmentId/$projectId/shared",
+                  params: {
+                    environmentId: targetProject.environmentId,
+                    projectId: targetProject.id,
+                  },
+                  search: { tab: "media" },
                 });
               },
             },

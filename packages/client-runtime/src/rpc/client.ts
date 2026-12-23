@@ -79,6 +79,7 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.furAvatarsSubscribe
   | typeof WS_METHODS.homeFeedSubscribe
   | typeof WS_METHODS.progressSubscribe
+  | typeof WS_METHODS.sharedContentSubscribeSummary
   | typeof WS_METHODS.botWidgetsSubscribe
   | typeof WS_METHODS.terminalAttach
   | typeof WS_METHODS.terminalObserve;

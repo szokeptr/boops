@@ -1,6 +1,6 @@
-import { memo, useRef, useState, type ReactNode, type KeyboardEvent } from "react";
+import { memo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { flushSync } from "react-dom";
-import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, MessageSquareIcon, XIcon } from "lucide-react";
 import { Image as ImageGlyph, Text as TextGlyph } from "lucide";
 import { Button } from "../ui/button";
 import { MorphIcon } from "~/components/MorphIcon";
@@ -17,6 +17,7 @@ import {
   SnapShotContentsButton,
   snapShotAccessibilityDetails,
 } from "./SnapShotAttachmentDetails";
+import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ZoomableImage, type ZoomableImageHandle } from "./ZoomableImage";
 import { composerFloatingLayerProps } from "./composerEventScope";
@@ -31,6 +32,8 @@ import { mediaMimeType, mediaMimeTypeFromExtension } from "@t3tools/shared/media
 interface ExpandedImageDialogProps {
   preview: ExpandedImagePreview;
   onClose: () => void;
+  /** Lets a gallery that is still loading add to `preview.images` as its end comes near. */
+  onIndexChange?: (index: number) => void;
 }
 
 const EXPANDED_MEDIA_STATE_CLASS_NAME =
@@ -79,11 +82,49 @@ function ExpandedVideo({ item }: { readonly item: ExpandedImageItem }) {
   );
 }
 
+/** An image from a gallery too long to sign up front; its URL is made once it is on screen. */
+function ExpandedAssetImage({
+  asset,
+  item,
+  ref,
+}: {
+  readonly asset: NonNullable<MediaActionSource["asset"]>;
+  readonly item: ExpandedImageItem;
+  readonly ref: Ref<ZoomableImageHandle>;
+}) {
+  const url = useAssetUrlState(asset.environmentId, asset.resource);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  if (url._tag === "Loading") {
+    return (
+      <div className={EXPANDED_MEDIA_STATE_CLASS_NAME}>
+        <Spinner aria-label="Loading image" className="size-5" />
+      </div>
+    );
+  }
+  if (url._tag === "Failure" || failedSrc === url.url) {
+    return (
+      <ExpandedMediaFailure>
+        <p>Image unavailable. The file may have been moved or deleted.</p>
+      </ExpandedMediaFailure>
+    );
+  }
+  return (
+    <ZoomableImage
+      ref={ref}
+      src={url.url}
+      name={item.name}
+      mimeType={itemMimeType(item)}
+      onError={() => setFailedSrc(url.url)}
+    />
+  );
+}
+
 export const ExpandedImageDialog = memo(function ExpandedImageDialog({
   preview,
   onClose,
+  onIndexChange,
 }: ExpandedImageDialogProps) {
-  const [imageOffset, setImageOffset] = useState(0);
+  const [index, setIndex] = useState(preview.index);
   const [failedImageSrc, setFailedImageSrc] = useState<string | null>(null);
   const [accessibilityDetailsSrc, setAccessibilityDetailsSrc] = useState<string | null>(null);
   const zoomableImageRef = useRef<ZoomableImageHandle>(null);
@@ -99,8 +140,6 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
   };
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const imageCount = preview.images.length;
-  const index =
-    imageCount > 0 ? (((preview.index + imageOffset) % imageCount) + imageCount) % imageCount : 0;
   const item = preview.images[index];
   const source: MediaActionSource = item?.actionsSource ?? {
     kind: item?.type === "video" ? "video" : "image",
@@ -119,7 +158,9 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
     : source;
 
   const navigateImage = (direction: -1 | 1) => {
-    setImageOffset((current) => current + direction);
+    const next = (index + direction + imageCount) % imageCount;
+    setIndex(next);
+    onIndexChange?.(next);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -219,6 +260,13 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
                   className="h-[min(var(--media-height),40rem)] w-[min(var(--media-width),42rem)] transition-opacity duration-140 ease-out starting:opacity-0 rounded-lg border border-border/70 bg-background p-4 text-xs leading-5 shadow-2xl motion-reduce:transition-none"
                 />
               ) : null
+            ) : item.src === null && item.actionsSource?.asset ? (
+              <ExpandedAssetImage
+                key={index}
+                ref={zoomableImageRef}
+                asset={item.actionsSource.asset}
+                item={item}
+              />
             ) : item.src === null || failedImageSrc === item.src ? (
               <ExpandedMediaFailure>
                 <p>
@@ -241,8 +289,23 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
             <div className="mt-2 flex max-w-[var(--media-width)] items-center justify-center gap-1.5 text-xs text-white/80 max-sm:px-10">
               <span className="truncate" aria-live="polite" aria-atomic="true">
                 {item.name}
-                {preview.images.length > 1 ? ` (${index + 1}/${preview.images.length})` : ""}
+                {item.detail !== undefined
+                  ? ` · ${item.detail}`
+                  : preview.images.length > 1
+                    ? ` (${index + 1}/${preview.images.length})`
+                    : ""}
               </span>
+              {item.onShowInConversation ? (
+                <Button
+                  size="xs"
+                  variant="overlay"
+                  className="ms-1.5 shrink-0"
+                  onClick={item.onShowInConversation}
+                >
+                  <MessageSquareIcon />
+                  Show in conversation
+                </Button>
+              ) : null}
               {accessibilityDetails && item.source ? (
                 <Tooltip>
                   <TooltipTrigger

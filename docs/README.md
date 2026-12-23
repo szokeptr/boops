@@ -24,6 +24,7 @@
 - [Messaging a bot from Siri and Shortcuts](./user/siri-shortcuts.md)
 - [Work in progress](./user/work-in-progress.md)
 - [Home Screen widgets from your bots](./user/bot-widgets.md)
+- [Photos, files and links shared with a bot](./user/shared-content.md)
 - [T3 Connect troubleshooting](./user/t3-connect-troubleshooting.md)
 - [Connectors](./user/connectors.md)
 - [Chat apps](./user/chat-apps.md)
