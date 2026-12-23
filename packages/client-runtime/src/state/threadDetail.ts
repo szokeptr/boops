@@ -10,6 +10,7 @@ import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import {
+  createWaitingMessageProjector,
   deriveThreadQueueWorkflowState,
   getUserQueuedThreadRuns,
   type ThreadQueueWorkflowState,
@@ -335,19 +336,23 @@ export function createEnvironmentThreadDetailAtoms<E>(
 
   const visibleTurnItemsAtomFamily = Atom.family((key: string) => {
     const projectQuestionHistory = createQuestionHistoryProjector();
+    const projectWaitingMessages = createWaitingMessageProjector();
     return Atom.make((get): OrchestrationV2ThreadProjection["visibleTurnItems"] => {
       const projection = Option.getOrNull(get(threadStateValueAtomFamily(key)).data);
-      return projection === null ? EMPTY_VISIBLE_TURN_ITEMS : projectQuestionHistory(projection);
+      return projection === null
+        ? EMPTY_VISIBLE_TURN_ITEMS
+        : projectWaitingMessages(projection, projectQuestionHistory(projection));
     }).pipe(Atom.setIdleTTL(0), Atom.withLabel(`environment-thread-visible-turn-items:${key}`));
   });
 
   const quietVisibleTurnItemsAtomFamily = Atom.family((key: string) => {
     const projectQuestionHistory = createQuestionHistoryProjector<ThreadStructureVisibleTurnItem>();
+    const projectWaitingMessages = createWaitingMessageProjector();
     return Atom.make((get) => {
       const thread = get(quietThreadAtomFamily(key));
       return thread === null
         ? EMPTY_THREAD_STRUCTURE_TURN_ITEMS
-        : projectQuestionHistory(thread.projection);
+        : projectWaitingMessages(thread.projection, projectQuestionHistory(thread.projection));
     }).pipe(
       Atom.setIdleTTL(0),
       Atom.withLabel(`environment-quiet-thread-visible-turn-items:${key}`),

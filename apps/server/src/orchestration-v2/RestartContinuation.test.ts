@@ -926,12 +926,12 @@ it.effect("does not cancel or resume a run that completes while shutdown intent 
   }),
 );
 
-const continuationDispatches = (
+const continuationCommands = (
   projection: OrchestrationV2ThreadProjection,
   sourceRunId: RunId = runId,
 ) =>
   Effect.gen(function* () {
-    const dispatches: Array<Extract<OrchestrationV2Command, { type: "message.dispatch" }>> = [];
+    const dispatches: Array<OrchestrationV2Command> = [];
     yield* continueRestartedRun({ threadId, sourceRunId }).pipe(
       Effect.provide(
         Layer.merge(
@@ -939,7 +939,7 @@ const continuationDispatches = (
             getThreadRecords: () => Effect.succeed(projection),
             recoverDelegatedTask: () => Effect.void,
             dispatch: (command) => {
-              if (command.type === "message.dispatch") dispatches.push(command);
+              dispatches.push(command as OrchestrationV2Command);
               return Effect.succeed({} as never);
             },
           }),
@@ -949,6 +949,13 @@ const continuationDispatches = (
     );
     return dispatches;
   });
+
+const continuationDispatches = (projection: OrchestrationV2ThreadProjection, sourceRunId?: RunId) =>
+  continuationCommands(projection, sourceRunId).pipe(
+    Effect.map((commands) =>
+      commands.flatMap((command) => (command.type === "message.dispatch" ? [command] : [])),
+    ),
+  );
 
 it.effect.each([
   [3, "running"],
@@ -1230,12 +1237,21 @@ it.effect("does not continue a run the user asked to stop before the restart", (
 
 it.effect("does not continue a cut /compact or /logout turn", () =>
   Effect.gen(function* () {
+    const cut = cutMidTurn();
     for (const text of ["/compact", " /LOGOUT "]) {
-      const texts = yield* continuationTexts({
-        ...cutMidTurn(),
-        messages: [{ id: MessageId.make("message:user"), text, attachments: [] }],
-      } as unknown as OrchestrationV2ThreadProjection);
-      assert.deepEqual(texts, [], text);
+      // Only a message the user saw as sent starts by itself.
+      for (const deliverWhenReady of [false, true]) {
+        const commands = yield* continuationCommands({
+          ...cut,
+          runs: [...cut.runs, { ...queuedFollowUp, deliverWhenReady }],
+          messages: [{ id: MessageId.make("message:user"), text, attachments: [] }],
+        } as unknown as OrchestrationV2ThreadProjection);
+        assert.deepEqual(
+          commands.map((command) => command.type),
+          deliverWhenReady ? ["queue.resume"] : [],
+          text,
+        );
+      }
     }
     const texts = yield* continuationTexts({
       ...cutMidTurn(),

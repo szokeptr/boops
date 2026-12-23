@@ -1303,6 +1303,7 @@ describe("planComposerTurn", () => {
   const base = {
     messageText: "hello",
     sendQueuesBehindSetup: false,
+    activeRunPreparing: false,
     isServerThread: false,
     activeMessageCount: 0,
     sendEnvMode: "worktree" as const,
@@ -1329,13 +1330,13 @@ describe("planComposerTurn", () => {
     });
   });
 
-  it("queues behind a compaction of a stale session, except for /compact itself", () => {
+  it("compacts a stale session before the message, except for /compact itself", () => {
     const stale = { ...base, resumeCompactionTokens: 120_000 };
     for (const messageText of ["hello", "/compactfoo"]) {
       expect(planComposerTurn({ ...stale, messageText })).toMatchObject({
         compactBeforeSend: true,
-        turnDispatchMode: "queue",
-        shouldQueueBehindActiveRun: true,
+        turnDispatchMode: "auto",
+        shouldQueueBehindActiveRun: false,
       });
     }
     for (const messageText of ["/COMPACT", "/compact keep the API notes", "/compact\n  tests"]) {
@@ -1361,6 +1362,18 @@ describe("planComposerTurn", () => {
       shouldQueueBehindActiveRun: false,
       baseBranchForWorktree: null,
     });
+    // A starting turn cannot be steered yet; the server delivers the message once it runs.
+    const starting = { ...running, phase: "connecting" as const, sendQueuesBehindSetup: true };
+    for (const [dispatchMode, activeRunPreparing, expected] of [
+      ["steer", false, "auto"],
+      ["queue", false, "queue"],
+      ["steer", true, "queue"],
+    ] as const) {
+      expect(planComposerTurn({ ...starting, dispatchMode, activeRunPreparing })).toMatchObject({
+        turnDispatchMode: expected,
+        shouldQueueBehindActiveRun: expected === "queue",
+      });
+    }
   });
 });
 

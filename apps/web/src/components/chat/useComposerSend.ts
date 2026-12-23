@@ -212,6 +212,7 @@ interface ComposerSendInput {
   readonly activeEnvironmentUnavailable: boolean;
   readonly isSendBusy: boolean;
   readonly sendQueuesBehindSetup: boolean;
+  readonly activeRunPreparing: boolean;
   readonly isDraftHeroState: boolean;
   readonly panelAnimationsActive: boolean;
   readonly panelAnimationDurationMs: number;
@@ -307,6 +308,7 @@ export function useComposerSend(input: ComposerSendInput) {
     activeEnvironmentUnavailable,
     isSendBusy,
     sendQueuesBehindSetup,
+    activeRunPreparing,
     isDraftHeroState,
     panelAnimationsActive,
     panelAnimationDurationMs,
@@ -913,6 +915,7 @@ export function useComposerSend(input: ComposerSendInput) {
     } = planComposerTurn({
       messageText: messageTextForSend,
       sendQueuesBehindSetup,
+      activeRunPreparing,
       isServerThread,
       activeMessageCount,
       sendEnvMode,

@@ -96,10 +96,8 @@ export function resolveMessageDispatchIntent(
 ): MessageDispatchMode {
   const mode = resolveDeliveryIntent(projection, requestedMode, deliveryIntent);
   if (mode.type !== "steer_active") return mode;
-  // Compaction and sign-out cannot accept steers; queue follow-ups.
   const target = projection.runs.find((run) => run.id === mode.targetRunId);
-  const targetMessage = projection.messages.find((message) => message.id === target?.userMessageId);
-  if (targetMessage !== undefined && isNativeMaintenanceCommand(targetMessage)) {
+  if (target !== undefined && runRefusesInput(projection, target)) {
     return { type: "queue_after_active" };
   }
   // A provider that can neither steer nor restart its turn takes the message after the turn.
@@ -113,6 +111,42 @@ export function resolveMessageDispatchIntent(
     turns.supportsQueuedMessages
     ? { type: "queue_after_active" }
     : mode;
+}
+
+/**
+ * Compaction and sign-out cannot accept steers. A session that is about to roll over could, but
+ * the fresh session would not know the message, so it waits for that one.
+ */
+export function runRefusesInput(
+  projection: Pick<OrchestrationV2ThreadProjection, "messages">,
+  run: OrchestrationV2Run,
+): boolean {
+  const message = projection.messages.find((candidate) => candidate.id === run.userMessageId);
+  return (
+    message !== undefined &&
+    (isNativeMaintenanceCommand(message) || message.sessionRollover !== undefined)
+  );
+}
+
+function providerTurnIsRunning(
+  projection: Pick<OrchestrationV2ThreadProjection, "providerTurns">,
+  run: OrchestrationV2Run,
+): boolean {
+  return (
+    run.status !== "preparing" &&
+    run.status !== "starting" &&
+    projection.providerTurns.some(
+      (turn) => turn.runAttemptId === run.activeAttemptId && turn.status === "running",
+    )
+  );
+}
+
+/** Whether a message sent now waits only for this run to reach a point where the agent listens. */
+export function inputWaitsForRun(
+  projection: Pick<OrchestrationV2ThreadProjection, "messages" | "providerTurns">,
+  run: OrchestrationV2Run,
+): boolean {
+  return runRefusesInput(projection, run) || !providerTurnIsRunning(projection, run);
 }
 
 /** A run that still owns the thread's provider turn. */
@@ -158,13 +192,7 @@ function resolveDeliveryIntent(
   }
   // A run can be active before its provider turn starts or after it finishes.
   // Queue automatic input in those gaps so steering cannot reject the message.
-  if (
-    activeRun.status === "preparing" ||
-    activeRun.status === "starting" ||
-    !projection.providerTurns.some(
-      (turn) => turn.runAttemptId === activeRun.activeAttemptId && turn.status === "running",
-    )
-  ) {
+  if (!providerTurnIsRunning(projection, activeRun)) {
     return { type: "queue_after_active" };
   }
 

@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+import type {
+  OrchestrationV2ProjectedTurnItem,
+  OrchestrationV2ThreadProjection,
+} from "@t3tools/contracts";
 
 import {
   canForkProjectedAssistantItem,
+  createWaitingMessageProjector,
   deriveThreadQueueWorkflowState,
   resolveLatestMergeBackRun,
   threadSupportsProviderHandoff,
@@ -209,6 +213,70 @@ describe("thread workflows", () => {
         status === "queued" ? ["Saved message"] : [],
       );
     }
+  });
+
+  it("shows messages that wait for the agent as sent, and a stopped queue's as queued", () => {
+    const run = (id: string, ordinal: number, fields: object) => ({
+      id,
+      status: "queued",
+      userMessageId: `message-${id}`,
+      ordinal,
+      ...fields,
+    });
+    const projection = {
+      thread: { id: "thread", activeProviderThreadId: null },
+      runs: [
+        { id: "compact", status: "running", userMessageId: "message-compact", ordinal: 1 },
+        run("second", 3, { queuePosition: 2, deliverWhenReady: true }),
+        run("first", 2, { queuePosition: 1, deliverWhenReady: true }),
+        run("queued", 4, { queuePosition: 3 }),
+        run("save-notes", 5, { queuePosition: 4 }),
+      ],
+      messages: [
+        { id: "message-compact", role: "user", text: "/compact", attachments: [] },
+        ...["first", "second", "queued"].map((id) => ({
+          id: `message-${id}`,
+          role: "user",
+          text: id,
+          attachments: [],
+        })),
+        {
+          id: "message-save-notes",
+          role: "user",
+          text: "Save your notes",
+          attachments: [],
+          createdBy: "system",
+          sessionRollover: { reason: "model_switch" },
+        },
+      ],
+      providerThreads: [],
+      providerTurns: [],
+      providerSessions: [],
+    };
+    const read = (runs: ReadonlyArray<object>) => {
+      const next = { ...projection, runs } as never;
+      return {
+        queued: deriveThreadQueueWorkflowState(next).queuedRuns.map(({ text }) => text),
+        sent: createWaitingMessageProjector()(next, []).map((row) =>
+          (row as OrchestrationV2ProjectedTurnItem).item.type === "user_message"
+            ? (row as { item: { text: string } }).item.text
+            : null,
+        ),
+      };
+    };
+
+    expect(read(projection.runs)).toEqual({ queued: ["queued"], sent: ["first", "second"] });
+    expect(read(projection.runs.map((each) => ({ ...each, queueHeld: true })))).toEqual({
+      queued: ["first", "second", "queued"],
+      sent: [],
+    });
+
+    // Text streaming above the waiting messages replaces the rows, not the messages.
+    const project = createWaitingMessageProjector();
+    const before = project(projection as never, [{ text: "He" }]);
+    const after = project(projection as never, [{ text: "Hello" }]);
+    expect(after[0]).not.toBe(before[0]);
+    expect(after[1]).toBe(before[1]);
   });
 
   it("hides automatic completion delivery from the visible queue", () => {

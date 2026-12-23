@@ -211,11 +211,15 @@ it("queues a steer for a provider that cannot steer either way", () => {
   );
 });
 
-it.each(["/compact", " /LOGOUT "])("queues a steer sent while %s runs", (text) => {
+it.each([
+  ["/compact", {}],
+  [" /LOGOUT ", {}],
+  ["the last turn of a session", { sessionRollover: { reason: "agent" } }],
+])("queues a steer sent while %s runs", (text, fields) => {
   const projection = dispatchProjection(baseCapabilities);
   const maintenance = {
     ...projection,
-    messages: [{ id: userMessageId, text, attachments: [] }],
+    messages: [{ id: userMessageId, text, attachments: [], ...fields }],
   } as unknown as OrchestrationV2ThreadProjection;
   for (const deliveryIntent of ["auto", "steer"] as const) {
     assert.deepEqual(

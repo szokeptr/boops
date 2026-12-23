@@ -309,7 +309,17 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
     const sourceMessage = (yield* threads.getThreadRecords(input.threadId, ["messages"], {
       messageIds: [source.userMessageId],
     })).messages.find((message) => message.id === source.userMessageId);
-    if (sourceMessage !== undefined && isNativeMaintenanceCommand(sourceMessage)) return;
+    if (sourceMessage !== undefined && isNativeMaintenanceCommand(sourceMessage)) {
+      // A cut compaction is not repeated, but the user sees what waited for it as sent.
+      if (!projection.runs.some((run) => run.status === "queued" && run.deliverWhenReady === true))
+        return;
+      yield* threads.dispatch({
+        type: "queue.resume",
+        commandId: CommandId.make(`command:restart-continuation:${input.sourceRunId}`),
+        threadId: input.threadId,
+      });
+      return;
+    }
     const note = restartContinuationNote(
       source,
       projection.runs,
