@@ -26,7 +26,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { MediaVideoPlayer } from "../../components/MediaVideoPlayer";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
@@ -49,8 +49,7 @@ const NEAR_END = 6;
 const TOP_BAR = 52;
 const BOTTOM_BAR = 64;
 
-/** Shared photos and videos full screen: swipe through them, pull down to close. */
-export function SharedMediaViewer(props: {
+interface SharedMediaViewerProps {
   readonly environmentId: EnvironmentId;
   readonly botName: string;
   readonly items: ReadonlyArray<SharedMediaItem>;
@@ -58,9 +57,31 @@ export function SharedMediaViewer(props: {
   readonly onNearEnd: () => void;
   readonly onShowInConversation: (item: SharedMediaItem) => void;
   readonly onClose: () => void;
-}) {
+}
+
+/** Shared photos and videos full screen: swipe through them, pull down to close. */
+export function SharedMediaViewer(props: SharedMediaViewerProps) {
+  usePreviewPresentation("shared-media", props.onClose);
+  return (
+    <Modal
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={props.onClose}
+    >
+      {/* The screen below counts its header as unsafe area; a full screen view has none. */}
+      <SafeAreaProvider>
+        <GestureHandlerRootView style={{ flex: 1 }}>
+          <ViewerPages {...props} />
+        </GestureHandlerRootView>
+      </SafeAreaProvider>
+    </Modal>
+  );
+}
+
+function ViewerPages(props: SharedMediaViewerProps) {
   const { environmentId, botName, onClose } = props;
-  usePreviewPresentation("shared-media", onClose);
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
@@ -138,112 +159,102 @@ export function SharedMediaViewer(props: {
 
   if (current === undefined) return null;
   return (
-    <Modal
-      transparent
-      animationType="fade"
-      statusBarTranslucent
-      navigationBarTranslucent
-      onRequestClose={onClose}
-    >
+    <>
       <StatusBar barStyle="light-content" hidden={!chrome} animated />
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        <Animated.View
-          style={[StyleSheet.absoluteFill, { backgroundColor: "#000" }, backdropStyle]}
-        />
-        <GestureDetector gesture={pull}>
-          <Animated.View style={[{ flex: 1 }, pagesStyle]}>
-            <FlatList
-              key={width}
-              horizontal
-              pagingEnabled
-              data={items}
-              keyExtractor={(item) => item.id}
-              initialScrollIndex={index}
-              getItemLayout={(_, at) => ({ length: width, offset: width * at, index: at })}
-              initialNumToRender={1}
-              maxToRenderPerBatch={2}
-              windowSize={3}
-              showsHorizontalScrollIndicator={false}
-              onMomentumScrollEnd={(event) =>
-                settleOn(Math.round(event.nativeEvent.contentOffset.x / width))
-              }
-              renderItem={({ item }) =>
-                item.body.mediaType === "video" ? (
-                  <VideoPage
-                    environmentId={environmentId}
-                    item={item}
-                    active={item.id === current.id}
-                    style={{
-                      width,
-                      height,
-                      paddingTop: insets.top + TOP_BAR,
-                      paddingBottom: insets.bottom + BOTTOM_BAR,
-                    }}
-                  />
-                ) : (
-                  <PhotoPage
-                    environmentId={environmentId}
-                    item={item}
-                    width={width}
-                    height={height}
-                    onZoomChange={(zoomed) => zoomedIn.set(zoomed)}
-                    onTap={() => setChrome((shown) => !shown)}
-                    onReady={(reset) => {
-                      zoomOut.current.set(item.id, reset);
-                      return () => zoomOut.current.delete(item.id);
-                    }}
-                  />
-                )
-              }
-            />
-          </Animated.View>
-        </GestureDetector>
-        <Animated.View
-          pointerEvents={chrome ? "box-none" : "none"}
-          style={[StyleSheet.absoluteFill, chromeDragStyle]}
-        >
-          <Animated.View
-            pointerEvents="box-none"
-            style={[
-              { flex: 1, justifyContent: "space-between", paddingTop: insets.top },
-              { paddingBottom: Math.max(insets.bottom, 14) },
-              chromeStyle,
-            ]}
-          >
-            <ViewerTopBar
-              key={current.id}
-              environmentId={environmentId}
-              botName={botName}
-              item={current}
-              onClose={onClose}
-            />
-            <View pointerEvents="box-none" className="items-center gap-3 px-5">
-              {current.body.caption === null || current.body.mediaType === "video" ? null : (
-                <Text
-                  numberOfLines={3}
-                  className="text-center text-[15px] leading-5 text-white"
-                  style={{ textShadowColor: "rgba(0,0,0,0.7)", textShadowRadius: 6 }}
-                >
-                  {current.body.caption}
-                </Text>
-              )}
-              <ViewerGlass style={{ borderRadius: 22 }}>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => props.onShowInConversation(current)}
-                  className="h-11 flex-row items-center gap-2 px-4 active:opacity-60"
-                >
-                  <SymbolView name="bubble.left" size={16} tintColor="#fff" type="monochrome" />
-                  <Text className="font-t3-medium text-[15px] text-white">
-                    Show in conversation
-                  </Text>
-                </Pressable>
-              </ViewerGlass>
-            </View>
-          </Animated.View>
+      <Animated.View
+        style={[StyleSheet.absoluteFill, { backgroundColor: "#000" }, backdropStyle]}
+      />
+      <GestureDetector gesture={pull}>
+        <Animated.View style={[{ flex: 1 }, pagesStyle]}>
+          <FlatList
+            key={width}
+            horizontal
+            pagingEnabled
+            data={items}
+            keyExtractor={(item) => item.id}
+            initialScrollIndex={index}
+            getItemLayout={(_, at) => ({ length: width, offset: width * at, index: at })}
+            initialNumToRender={1}
+            maxToRenderPerBatch={2}
+            windowSize={3}
+            showsHorizontalScrollIndicator={false}
+            onMomentumScrollEnd={(event) =>
+              settleOn(Math.round(event.nativeEvent.contentOffset.x / width))
+            }
+            renderItem={({ item }) =>
+              item.body.mediaType === "video" ? (
+                <VideoPage
+                  environmentId={environmentId}
+                  item={item}
+                  active={item.id === current.id}
+                  style={{
+                    width,
+                    height,
+                    paddingTop: insets.top + TOP_BAR,
+                    paddingBottom: insets.bottom + BOTTOM_BAR,
+                  }}
+                />
+              ) : (
+                <PhotoPage
+                  environmentId={environmentId}
+                  item={item}
+                  width={width}
+                  height={height}
+                  onZoomChange={(zoomed) => zoomedIn.set(zoomed)}
+                  onTap={() => setChrome((shown) => !shown)}
+                  onReady={(reset) => {
+                    zoomOut.current.set(item.id, reset);
+                    return () => zoomOut.current.delete(item.id);
+                  }}
+                />
+              )
+            }
+          />
         </Animated.View>
-      </GestureHandlerRootView>
-    </Modal>
+      </GestureDetector>
+      <Animated.View
+        pointerEvents={chrome ? "box-none" : "none"}
+        style={[StyleSheet.absoluteFill, chromeDragStyle]}
+      >
+        <Animated.View
+          pointerEvents="box-none"
+          style={[
+            { flex: 1, justifyContent: "space-between", paddingTop: insets.top },
+            { paddingBottom: Math.max(insets.bottom, 14) },
+            chromeStyle,
+          ]}
+        >
+          <ViewerTopBar
+            key={current.id}
+            environmentId={environmentId}
+            botName={botName}
+            item={current}
+            onClose={onClose}
+          />
+          <View pointerEvents="box-none" className="items-center gap-3 px-5">
+            {current.body.caption === null || current.body.mediaType === "video" ? null : (
+              <Text
+                numberOfLines={3}
+                className="text-center text-[15px] leading-5 text-white"
+                style={{ textShadowColor: "rgba(0,0,0,0.7)", textShadowRadius: 6 }}
+              >
+                {current.body.caption}
+              </Text>
+            )}
+            <ViewerGlass style={{ borderRadius: 22 }}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => props.onShowInConversation(current)}
+                className="h-11 flex-row items-center gap-2 px-4 active:opacity-60"
+              >
+                <SymbolView name="bubble.left" size={16} tintColor="#fff" type="monochrome" />
+                <Text className="font-t3-medium text-[15px] text-white">Show in conversation</Text>
+              </Pressable>
+            </ViewerGlass>
+          </View>
+        </Animated.View>
+      </Animated.View>
+    </>
   );
 }
 

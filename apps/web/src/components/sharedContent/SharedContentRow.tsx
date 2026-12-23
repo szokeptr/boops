@@ -4,6 +4,7 @@ import { GlobeIcon, MessageSquareIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { useTheme } from "../../hooks/useTheme";
+import { cn } from "../../lib/utils";
 import { PierreEntryIcon } from "../chat/PierreEntryIcon";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -27,13 +28,13 @@ export function SharedContentRow(props: {
   const { title, detail } = sharedRowText(item, props.botName);
   const content = (
     <>
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-foreground/5">
-        {body.kind === "link" ? (
-          <LinkIcon url={body.url} />
-        ) : (
+      {body.kind === "link" ? (
+        <LinkIcon url={body.url} />
+      ) : (
+        <span className={ICON_TILE_CLASS}>
           <PierreEntryIcon pathValue={body.name} kind="file" theme={resolvedTheme} />
-        )}
-      </span>
+        </span>
+      )}
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium text-sm">{title}</span>
         <span className="block truncate text-muted-foreground text-xs">{detail}</span>
@@ -85,25 +86,36 @@ function ShowInConversation(props: { readonly onClick: () => void }): ReactNode 
   );
 }
 
+const ICON_TILE_CLASS =
+  "flex size-10 shrink-0 items-center justify-center rounded-lg bg-foreground/5";
+
 const hostsWithoutIcon = new Set<string>();
 
 function LinkIcon(props: { readonly url: string }) {
   const { host } = new URL(props.url);
   const [failed, setFailed] = useState(() => hostsWithoutIcon.has(host));
   const src = failed ? null : faviconUrlForOrigin(props.url);
-  return src === null ? (
-    <GlobeIcon aria-hidden className="size-4.5 text-muted-foreground" />
-  ) : (
-    <img
-      src={src}
-      alt=""
-      loading="lazy"
-      draggable={false}
-      className="size-5 rounded-sm"
-      onError={() => {
-        hostsWithoutIcon.add(host);
-        setFailed(true);
-      }}
-    />
+  if (src === null) {
+    return (
+      <span className={ICON_TILE_CLASS}>
+        <GlobeIcon aria-hidden className="size-4.5 text-muted-foreground" />
+      </span>
+    );
+  }
+  return (
+    // Sites draw their icons for a white tab, so a dark one would vanish on a dark tile.
+    <span className={cn(ICON_TILE_CLASS, "bg-white ring-1 ring-border ring-inset")}>
+      <img
+        src={src}
+        alt=""
+        loading="lazy"
+        draggable={false}
+        className="size-5 rounded-sm"
+        onError={() => {
+          hostsWithoutIcon.add(host);
+          setFailed(true);
+        }}
+      />
+    </span>
   );
 }

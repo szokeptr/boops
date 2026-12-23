@@ -344,6 +344,7 @@ const ANDROID_ICON_BY_MATERIAL_NAME = {
   merge: IconGitMerge,
   psychology: IconBrain,
   public: IconWorld,
+  play_arrow: IconPlayerPlay,
   remove: IconMinus,
   smartphone: IconDeviceMobile,
   terminal: IconTerminal2,

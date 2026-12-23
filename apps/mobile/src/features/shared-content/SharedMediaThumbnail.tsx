@@ -13,6 +13,8 @@ import { assetImageCacheKey } from "../../lib/assetImageSource";
 import { useAssetUrlState } from "../../state/assets";
 import type { SharedMediaItem } from "./sharedMedia";
 
+const PLAY = { ios: "play.fill", android: "play_arrow" } as const;
+
 /** A small still of a shared photo or video, filling whatever square holds it. */
 export function SharedMediaThumbnail(props: {
   readonly environmentId: EnvironmentId;
@@ -67,7 +69,7 @@ export function SharedMediaThumbnail(props: {
       {video ? (
         <View className="absolute inset-x-0 bottom-0 flex-row items-center gap-1 px-1.5 pb-1.5">
           <View className="flex-row items-center gap-1 rounded-full bg-black/55 px-1.5 py-0.5">
-            <SymbolView name="play" size={9} tintColor="#ffffff" type="monochrome" />
+            <SymbolView name={PLAY} size={8} tintColor="#ffffff" type="monochrome" />
             {item.durationMs === null ? null : (
               <Text className="font-t3-medium text-[11px] tabular-nums text-white">
                 {sharedVideoLength(item.durationMs)}
