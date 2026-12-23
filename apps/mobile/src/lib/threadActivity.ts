@@ -2039,6 +2039,21 @@ function routineRunsRow({ routine, runs }: RoutineRunFold<ThreadFeedEntry>): Thr
   return row;
 }
 
+/** The disclosure of a call, or of a routine's earlier runs, that has the reply folded in it. */
+export function disclosureFoldingReply(
+  entry: ThreadFeedEntry | { readonly type: "guest-pending" },
+  messageId: string,
+): string | null {
+  const holds = (part: { readonly replies: ReadonlyArray<ThreadFeedMessage> }) =>
+    part.replies.some((reply) => reply.id === messageId);
+  if (entry.type === "message") {
+    return entry.callWork?.some(holds) ? callDisclosureId(entry.message.id) : null;
+  }
+  return entry.type === "routine-runs" && entry.runs.some(holds) ? entry.id : null;
+}
+
+export const callDisclosureId = (recapMessageId: string) => `call:${recapMessageId}`;
+
 /** A DM drops the work an answered question lives in and keeps the question and answer as a card. */
 function answeredQuestionMessages(activity: ThreadFeedActivity): ThreadFeedEntry[] {
   const answer = activity.workEntry.questionAnswer;

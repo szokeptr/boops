@@ -279,6 +279,8 @@ import {
   isSecretRequestActivityGroup,
   type ThreadFeedEntry,
   type ThreadFeedLatestRun,
+  callDisclosureId,
+  disclosureFoldingReply,
   messageFoldRunId,
 } from "../../lib/threadActivity";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
@@ -2553,7 +2555,7 @@ function renderFeedEntry(
       );
     }
     if (isUser && presentation.attribution === "call") {
-      const rowId = `call:${message.id}`;
+      const rowId = callDisclosureId(message.id);
       return (
         <BotCallRecapRow
           text={presentation.text}
@@ -3544,6 +3546,34 @@ function DisclosureRow(props: {
   );
 }
 
+const JUMP_FLASH_MS = 1_800;
+
+/** A wash behind the row a jump landed on, so it stands out among its neighbours. */
+function JumpFlash() {
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        top: -4,
+        bottom: 4,
+        left: -8,
+        right: -8,
+        animationName: {
+          "0%": { opacity: 0 },
+          "20%": { opacity: 1 },
+          "60%": { opacity: 1 },
+          "100%": { opacity: 0 },
+        },
+        animationDuration: JUMP_FLASH_MS,
+        animationFillMode: "both",
+      }}
+    >
+      <View className="flex-1 rounded-2xl bg-foreground/10" />
+    </Animated.View>
+  );
+}
+
 export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const { listRef, onIsAtEndChange, onHeaderMaterialVisibilityChange } = props;
   const workflowOpening = useWorkflowOpening(props.detailRef);
@@ -3610,6 +3640,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     expandedTurnIds: new Set(),
   });
   const { copiedRowId, expandedWorkGroups, expandedWorkRows, expandedTurnIds } = interactionState;
+  const [flashedRowId, setFlashedRowId] = useState<string | null>(null);
   const markdownLinkRequest = useRef<AbortController | null>(null);
   const onInlinePlaybackStart = () => {
     markdownLinkRequest.current?.abort();
@@ -4149,6 +4180,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     dispatchingMessageId: props.dispatchingMessageId,
     unsettledTurnId,
     copiedRowId,
+    flashedRowId,
     expandedWorkGroups,
     expandedWorkRows,
     workRowSizing,
@@ -4226,9 +4258,24 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     reportHeaderMaterialVisibility(event.nativeEvent.contentOffset.y + anchorTopInset > 6);
     handleMetricsChange();
   };
+  const jumpIndex = jumpReady
+    ? presentedFeed.findIndex(
+        (entry) =>
+          (entry.type === "message" && entry.id === jumpToMessageId) ||
+          disclosureFoldingReply(entry, jumpToMessageId) !== null,
+      )
+    : null;
+  const jumpEntry = jumpIndex === null ? undefined : presentedFeed[jumpIndex];
+  const jumpDisclosureId =
+    jumpToMessageId && jumpEntry ? disclosureFoldingReply(jumpEntry, jumpToMessageId) : null;
+  if (jumpDisclosureId !== null && !expandedWorkRows[jumpDisclosureId]) {
+    setInteractionState((current) => ({
+      ...current,
+      expandedWorkRows: { ...current.expandedWorkRows, [jumpDisclosureId]: true },
+    }));
+  }
   const jumpRunId =
-    jumpReady &&
-    !presentedFeed.some((entry) => entry.type === "message" && entry.id === jumpToMessageId)
+    jumpToMessageId && jumpIndex === -1
       ? messageFoldRunId(props.feed, jumpToMessageId, presentedFeed)
       : null;
   if (jumpRunId && !expandedTurnIds.has(jumpRunId)) {
@@ -4255,12 +4302,12 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     const bottom = contentInsetEndAdjustment.get();
     if (list && bottom > 0) list.reportContentInset({ bottom });
   };
-  const jumpIndex = jumpReady
-    ? presentedFeed.findIndex((entry) => entry.type === "message" && entry.id === jumpToMessageId)
-    : null;
   const landJump = useEffectEvent((index: number) => {
     if (index !== -1) {
-      void listRef.current?.scrollToIndex({ index, viewPosition: 0.2, animated: false });
+      const rowId = presentedFeed[index]?.id ?? null;
+      void listRef.current
+        ?.scrollToIndex({ index, viewPosition: 0.2, animated: false })
+        .then(() => setFlashedRowId(rowId));
     }
     props.onJumpedToMessage?.();
   });
@@ -4271,6 +4318,13 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     if (jumpIndex !== null) landJump(jumpIndex);
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Jumping to a different message whose row index is unchanged must still land the jump.
   }, [jumpToMessageId, jumpIndex]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a timer lets go of the row a jump landed on, so it does not flash again when it scrolls back in
+  useEffect(() => {
+    if (flashedRowId === null) return;
+    const timer = setTimeout(() => setFlashedRowId(null), JUMP_FLASH_MS);
+    return () => clearTimeout(timer);
+  }, [flashedRowId]);
 
   const handleViewportLayout = (event: LayoutChangeEvent) => {
     const nextWidth = Math.round(event.nativeEvent.layout.width);
@@ -4624,6 +4678,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       index={info.index}
       layout={disclosureLayout}
     >
+      {info.item.id === flashedRowId ? <JumpFlash /> : null}
       <MessageImageGalleryScope
         entry={info.item}
         environmentId={props.environmentId}

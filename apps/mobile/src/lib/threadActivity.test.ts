@@ -36,6 +36,8 @@ import {
   withMessageReactions,
   deriveThreadFeedPresentation,
   isConnectionRequestActivityGroup,
+  callDisclosureId,
+  disclosureFoldingReply,
   messageFoldRunId,
   type ThreadFeedCache,
   type ThreadFeedEntry,
@@ -2378,6 +2380,38 @@ describe("withTimeMarkers", () => {
       ["wake", true],
     ]);
     expect(withTimeMarkers([...entries, fold, wake]).at(-1)).toBe(marked.at(-1));
+  });
+
+  it("finds the disclosure that folds a reply", () => {
+    const say = (id: string): Extract<ThreadFeedEntry, { type: "message" }>["message"] => ({
+      id: MessageId.make(id),
+      role: "assistant",
+      text: "Done",
+      attachments: [],
+      visibility: "local",
+      sourceThreadId: ThreadId.make("thread"),
+      runId: null,
+      streaming: false,
+      createdAt: at(11, 5),
+      updatedAt: at(11, 5),
+    });
+    const call: ThreadFeedEntry = {
+      type: "message",
+      id: "recap",
+      createdAt: at(11, 5),
+      message: say("recap"),
+      callWork: [{ request: say("asked"), replies: [say("on-call")] }],
+    };
+    const runs: ThreadFeedEntry = {
+      type: "routine-runs",
+      id: "routine-runs:earlier",
+      createdAt: at(11, 5),
+      routine: { taskId: ScheduledTaskId.make("news"), name: "News", trigger: "interval" },
+      runs: [{ wake: say("wake"), replies: [say("on-run")] }],
+    };
+    expect(disclosureFoldingReply(call, "on-call")).toBe(callDisclosureId("recap"));
+    expect(disclosureFoldingReply(call, "recap")).toBeNull();
+    expect(disclosureFoldingReply(runs, "on-run")).toBe("routine-runs:earlier");
   });
 
   it("labels today, yesterday, this week by weekday, and older stretches by date", () => {

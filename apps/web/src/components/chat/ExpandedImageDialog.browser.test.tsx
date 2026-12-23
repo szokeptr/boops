@@ -56,6 +56,27 @@ describe("ExpandedImageDialog", () => {
     },
   );
 
+  it("stops at both ends of a gallery that is still loading, with the keys still working", async () => {
+    const images = ["Newest", "Older", "Oldest"].map((name) => ({ src: PIXEL, name }));
+    await using screen = await render(
+      <ExpandedImageDialog stopAtEnds preview={{ images, index: 0 }} onClose={vi.fn()} />,
+      // The dialog renders no links and reads no route.
+      { router: false },
+    );
+    const shows = (name: string) =>
+      expect.element(screen.getByRole("region", { name: `${name}, zoomable image` })).toBeVisible();
+
+    await userEvent.keyboard("{ArrowLeft}");
+    await shows("Newest");
+    await userEvent.click(screen.getByRole("button", { name: "Next media" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next media" }));
+    await shows("Oldest");
+    await userEvent.keyboard("{ArrowRight}");
+    await shows("Oldest");
+    await userEvent.keyboard("{ArrowLeft}");
+    await shows("Older");
+  });
+
   it("Escape closes a popup opened inside the dialog before the dialog", async () => {
     const onClose = vi.fn();
     await using screen = await render(

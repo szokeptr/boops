@@ -36,8 +36,6 @@ export interface SharingThread {
   readonly helper: boolean;
   /** Where relative paths in its messages point. */
   readonly cwd: string | undefined;
-  /** Whether the message answers another bot, which the user does not see as part of their chat. */
-  readonly answersAnotherBot: boolean;
   /** Whether another thread of the same bot sent the message here. */
   readonly sentByOwnThread: boolean;
 }
@@ -58,7 +56,7 @@ interface Sharer {
 function sharerOf(message: SharingMessage, thread: SharingThread): Sharer | null {
   const bot = { type: "bot" } as const;
   if (message.role === "assistant") {
-    return thread.answersAnotherBot ? null : { sender: bot, role: "assistant", speaks: true };
+    return { sender: bot, role: "assistant", speaks: true };
   }
   if (message.role !== "user" || message.routine !== undefined) return null;
   const { chat, guest } = message.context ?? {};
@@ -109,7 +107,8 @@ const isWebUrl = (value: string) => /^https?:\/\//i.test(value) && URL.canParse(
 
 function webThing(reference: MarkdownReference): SharedThing | null {
   const url = new URL(reference.destination);
-  if (url.href.length > MAX_URL_LENGTH) return null;
+  // What the bot's own machine serves opens nowhere else.
+  if (url.href.length > MAX_URL_LENGTH || isLocalLoopbackHost(url.hostname)) return null;
   const mimeType = mediaMimeType(url.href);
   if (reference.type === "image") {
     return {
@@ -121,8 +120,8 @@ function webThing(reference: MarkdownReference): SharedThing | null {
       }),
     };
   }
-  // A page on the bot's own machine opens nowhere else, and a conversation is not a web page.
-  if (isLocalLoopbackHost(url.hostname) || parseThreadLinkHref(url.href) !== null) return null;
+  // A conversation is not a web page.
+  if (parseThreadLinkHref(url.href) !== null) return null;
   const withoutScheme = (value: string) => value.replace(/^https?:\/\//i, "").replace(/\/$/, "");
   const address = withoutScheme(url.href);
   return {

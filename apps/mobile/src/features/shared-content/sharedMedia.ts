@@ -38,10 +38,6 @@ export function sharedActionsSource(
   return { ...common, environmentId, threadId, resource };
 }
 
-/** When something was shared, as a list row shows it. */
-export const sharedDay = (sharedAt: string) =>
-  new Date(sharedAt).toLocaleDateString([], { day: "numeric", month: "short" });
-
 /** Who shared it and when, for the viewer's title. */
 export function sharedHeading(item: SharedContentItem, botName: string) {
   return {
@@ -54,15 +50,6 @@ export function sharedHeading(item: SharedContentItem, botName: string) {
       minute: "2-digit",
     }),
   };
-}
-
-/** What a photo or video is, for people who cannot see it; file names rarely say. */
-export function sharedMediaLabel(item: SharedMediaItem, botName: string): string {
-  const { body } = item;
-  const kind = body.mediaType === "video" ? "Video" : "Photo";
-  const from = sharedContentSenderName(item.sender, botName);
-  const about = `${kind} from ${from === "You" ? "you" : from}, ${sharedDay(item.sharedAt)}`;
-  return body.caption === null ? about : `${body.caption}. ${about}`;
 }
 
 /** Opens the share sheet for a photo, video or file. */

@@ -1,4 +1,4 @@
-import { sharedRowText } from "@t3tools/client-runtime/state/shared-content";
+import { sharedDay, sharedRowText } from "@t3tools/client-runtime/state/shared-content";
 import { faviconUrlForOrigin } from "@t3tools/shared/favicon";
 import { GlobeIcon, MessageSquareIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -9,8 +9,6 @@ import { PierreEntryIcon } from "../chat/PierreEntryIcon";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import type { SharedRowItem } from "./sharedMedia";
-
-const dayFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
 
 const ROW_TARGET_CLASS =
   "flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-start outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset";
@@ -57,7 +55,7 @@ export function SharedContentRow(props: {
         dateTime={item.sharedAt}
         className="shrink-0 pe-1 text-end text-muted-foreground text-xs tabular-nums"
       >
-        {dayFormat.format(new Date(item.sharedAt))}
+        {sharedDay(item.sharedAt)}
       </time>
     </li>
   );

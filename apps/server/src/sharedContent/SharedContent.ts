@@ -33,6 +33,7 @@ import { resolveAttachmentPathById } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
 import { shownMessageCondition } from "../orchestration-v2/messageSearchIndex.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import { toldUserCondition } from "../orchestration-v2/ProjectionStore.ts";
 import { sharedContentOf } from "./sharedContentItems.ts";
 import { videoDurationMs } from "./videoDuration.ts";
 
@@ -57,6 +58,7 @@ const INDEX_BATCH = 100;
 /** Nine columns each, well under what one SQLite statement can bind. */
 const INSERT_ROWS = 500;
 const RECENT_MEDIA = 8;
+const MAX_READ = 500;
 const FILE_CHECKS = 16;
 const HANDED_OVER_SECONDS = 600;
 /** A reply that shares several things lands as several events. */
@@ -70,7 +72,6 @@ interface PendingRow {
   readonly payload: string | null;
   readonly helper: number;
   readonly cwd: string | null;
-  readonly answersAnotherBot: number;
   readonly sentByOwnThread: number;
 }
 
@@ -121,7 +122,6 @@ function indexedItems(row: PendingRow): ReadonlyArray<IndexedItem> {
     id: row.threadId,
     helper: row.helper === 1,
     cwd: row.cwd ?? undefined,
-    answersAnotherBot: row.answersAnotherBot === 1,
     sentByOwnThread: row.sentByOwnThread === 1,
   });
   if (shared === null) return [];
@@ -153,12 +153,6 @@ const make = Effect.gen(function* () {
       COALESCE(
         json_extract(threads.payload_json, '$.worktreePath'), projects.workspace_root
       ) AS cwd,
-      EXISTS (
-        SELECT 1 FROM orchestration_v2_projection_messages AS asks
-        WHERE asks.run_id = messages.run_id AND asks.role = 'user'
-          AND json_extract(asks.payload_json, '$.context.bot.relation')
-            IN ('parent', 'child', 'peer')
-      ) AS "answersAnotherBot",
       EXISTS (
         SELECT 1 FROM orchestration_v2_projection_threads AS sender
         WHERE sender.thread_id = json_extract(messages.payload_json, '$.senderThreadId')
@@ -209,11 +203,30 @@ const make = Effect.gen(function* () {
   const handedOverToo = sql`(
     items.dedupe_key LIKE 'path:%' AND EXISTS (
       SELECT 1 FROM shared_content_items AS sent
+      INNER JOIN orchestration_v2_projection_messages AS messages
+        ON messages.message_id = sent.message_id
       WHERE sent.thread_id = items.thread_id AND sent.kind = items.kind
         AND sent.dedupe_key LIKE 'attachment:%'
+        AND json_extract(sent.sender_json, '$.type') = 'bot'
         AND json_extract(sent.body_json, '$.name') = json_extract(items.body_json, '$.name')
         AND abs(unixepoch(sent.shared_at) - unixepoch(items.shared_at)) < ${HANDED_OVER_SECONDS}
+        AND ${shownMessageCondition(sql)}
     )
+  )`;
+
+  // The conversation folds away what a bot writes while another bot has the turn, unless it tells
+  // the user, or the user joins in. The bot can decide that after its reply, so this is asked late.
+  const answersAnotherBot = sql`(
+    messages.role = 'assistant' AND (
+      SELECT json_extract(asks.payload_json, '$.context.bot.relation') IS NOT NULL
+      FROM orchestration_v2_projection_messages AS asks
+      WHERE asks.run_id = messages.run_id AND asks.role = 'user'
+        AND asks.created_at <= messages.created_at
+        AND COALESCE(json_extract(asks.payload_json, '$.context.bot.relation'), 'peer')
+          IN ('parent', 'child', 'peer')
+      ORDER BY asks.created_at DESC, asks.message_id DESC
+      LIMIT 1
+    ) IS 1 AND NOT ${toldUserCondition(sql, "messages")}
   )`;
 
   // Each link or file once, at its last mention.
@@ -234,6 +247,7 @@ const make = Effect.gen(function* () {
         AND ${kind === null ? sql`TRUE` : sql`items.kind = ${kind}`}
         AND ${shownMessageCondition(sql)}
         AND NOT ${handedOverToo}
+        AND NOT ${answersAnotherBot}
     )
     WHERE mention = 1
   `;
@@ -306,12 +320,12 @@ const make = Effect.gen(function* () {
   }) {
     const items: SharedContentItem[] = [];
     let before = input.before;
-    // Files that are gone leave a page short, so read on until it is full.
-    for (;;) {
+    // Files that are gone leave a page short, so read on until it is full, more at a time.
+    for (let batch = input.limit; ; batch = Math.min(batch * 4, MAX_READ)) {
       const rows = yield* NodeSqliteClient.readOnly(
-        loadItems({ ...input, before, limit: input.limit + 1 }),
+        loadItems({ ...input, before, limit: batch + 1 }),
       );
-      const loaded = yield* Effect.forEach(rows.slice(0, input.limit), toItem, {
+      const loaded = yield* Effect.forEach(rows.slice(0, batch), toItem, {
         concurrency: FILE_CHECKS,
       });
       for (const [index, item] of loaded.entries()) {
@@ -324,7 +338,7 @@ const make = Effect.gen(function* () {
           return { items, nextCursor: more ? encodeCursor(before) : null };
         }
       }
-      if (rows.length <= input.limit) return { items, nextCursor: null };
+      if (rows.length <= batch) return { items, nextCursor: null };
     }
   });
 
@@ -373,6 +387,12 @@ const make = Effect.gen(function* () {
     }).pipe(Effect.mapError((cause) => new SharedContentError({ operation: "summarize", cause })));
   });
 
+  const isThreadOf = (projectId: ProjectId, threadId: ThreadId) =>
+    sql`
+      SELECT 1 FROM orchestration_v2_projection_threads
+      WHERE thread_id = ${threadId} AND project_id = ${projectId}
+    `.pipe(Effect.map((rows) => rows.length > 0));
+
   const subscribeSummary = (projectId: ProjectId) =>
     orchestrator.streamDomainEvents.pipe(
       Stream.filter(
@@ -382,6 +402,7 @@ const make = Effect.gen(function* () {
             (event.payload.status === "rolled_back" || event.payload.status === "cancelled")) ||
           event.type === "thread.deleted",
       ),
+      Stream.filterEffect((event) => isThreadOf(projectId, event.threadId)),
       Stream.debounce(CHANGE_SETTLE),
       Stream.mapError((cause) => new SharedContentError({ operation: "summarize", cause })),
       Stream.map(() => undefined),

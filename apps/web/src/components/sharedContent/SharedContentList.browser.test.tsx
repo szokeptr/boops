@@ -78,7 +78,7 @@ describe("SharedContentList", () => {
     // The end of a short list is already in view, so the next page is on its way.
     await vi.waitFor(() => expect(photos.loadMore).toHaveBeenCalled());
 
-    await userEvent.click(screen.getByRole("button", { name: "Open Sunset" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Sunset\. Photo from Scout/ }));
     await expect.element(page.getByText(/^Sunset · Scout, /)).toBeVisible();
     await userEvent.keyboard("{ArrowRight}");
     await expect.element(page.getByText(/^Harbour · Scout, /)).toBeVisible();

@@ -317,7 +317,7 @@ it.effect("leaves out what was not put in front of the user", () =>
       message(
         "code",
         5,
-        `\`https://code.example.com\`, http://localhost:3000/preview, ${hostedThreadLink({ environmentId: EnvironmentId.make("home"), threadId: routine })}`,
+        `\`https://code.example.com\`, http://localhost:3000/preview, ![Shot](http://localhost:3000/a.png), ${hostedThreadLink({ environmentId: EnvironmentId.make("home"), threadId: routine })}`,
       ),
       message("reference", 6, `Look at [chart.ts](${home}/chart.ts:12) and [home](${home})`),
       message("gone", 7, `![Deleted](${home}/deleted.png)`),
@@ -343,6 +343,52 @@ it.effect("leaves out what was not put in front of the user", () =>
     assert.deepEqual(yield* labels("link"), []);
     const shared = yield* SharedContent.SharedContent;
     assert.deepEqual((yield* shared.summarize(bot)).counts, { media: 0, file: 0, link: 0 });
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("counts what the bot tells the user while another bot asked for the turn", () =>
+  Effect.gen(function* () {
+    yield* setUp([]);
+    const told = RunId.make("run:told");
+    const joined = RunId.make("run:joined");
+    const asks = (id: string, minute: number, runId: RunId) =>
+      message(id, minute, "Any news?", {
+        by: "agent",
+        runId,
+        context: {
+          version: 1,
+          bot: { projectId: ProjectId.make("other"), name: "Other", relation: "parent" },
+          records: [],
+        },
+      });
+    yield* apply(
+      asks("asks-1", 1, told),
+      message("answers-1", 2, "https://told.example.com", { runId: told }),
+      asks("asks-2", 3, joined),
+      message("before", 4, "https://before.example.com", { runId: joined }),
+      message("user-joins", 5, "And for me?", { by: "user", runId: joined }),
+      message("after", 6, "https://after.example.com", { runId: joined }),
+    );
+    assert.deepEqual(yield* labels("link"), ["https://after.example.com/"]);
+
+    // The bot decides to tell the user after its reply was indexed.
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_turn_items ${sql.insert({
+        turn_item_id: "tell",
+        thread_id: main,
+        run_id: told,
+        ordinal: 1,
+        type: "dynamic_tool",
+        status: "completed",
+        updated_at: DateTime.formatIso(at(7)),
+        payload_json: '{"toolName":"mcp__t3-code__tell_user"}',
+      })}
+    `;
+    assert.deepEqual(yield* labels("link"), [
+      "https://after.example.com/",
+      "https://told.example.com/",
+    ]);
   }).pipe(Effect.provide(layerTest)),
 );
 
@@ -395,6 +441,26 @@ it.effect("lists a file once when the bot hands it over and links its own copy",
     // Linked again much later, it is worth finding there too.
     yield* apply(message("later", 40, `Still current: [plan.pdf](${home}/plan.pdf)`));
     assert.deepEqual(yield* labels("file"), ["plan.pdf", "other.pdf", "plan.pdf"]);
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("lists the bot's version of a file beside the one the user sent", () =>
+  Effect.gen(function* () {
+    const draft = { ...document(1, "pdf", "application/pdf"), name: "plan.pdf" };
+    const home = yield* setUp(["plan.pdf"], [draft]);
+    yield* apply(
+      message("draft", 1, "Fix this", { by: "user", attachments: [draft] }),
+      message("fixed", 5, `[plan.pdf](${home}/plan.pdf)`),
+    );
+    const shared = yield* SharedContent.SharedContent;
+    const { items } = yield* shared.list({ projectId: bot, kind: "file", limit: 50 });
+    assert.deepEqual(
+      items.map((item) => [label(item), item.sender.type]),
+      [
+        ["plan.pdf", "bot"],
+        ["plan.pdf", "user"],
+      ],
+    );
   }).pipe(Effect.provide(layerTest)),
 );
 

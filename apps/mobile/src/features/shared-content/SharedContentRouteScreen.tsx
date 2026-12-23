@@ -2,6 +2,7 @@ import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
   sharedContentResource,
   sharedContentRows,
+  sharedMediaLabel,
   type SharedContentRow as MonthRow,
 } from "@t3tools/client-runtime/state/shared-content";
 import {
@@ -11,6 +12,7 @@ import {
   type SharedContentItem,
   type SharedContentKind,
 } from "@t3tools/contracts";
+import { filePreviewKind } from "@t3tools/shared/filePreview";
 import { workspaceRelativeFilePath } from "@t3tools/shared/path";
 import { LegendList } from "@legendapp/list/react-native";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
@@ -36,13 +38,7 @@ import { useSharedContent } from "../../state/sharedContent";
 import { ArtifactCard } from "../artifacts/ArtifactGrid";
 import { useWorkspaceSettledContentWidth } from "../layout/workspace-content-width";
 import { SharedContentRow, type SharedItemAction, SharedItemMenu } from "./SharedContentRows";
-import {
-  isSharedMedia,
-  isSharedRow,
-  sharedMediaLabel,
-  type SharedMediaItem,
-  shareSharedItem,
-} from "./sharedMedia";
+import { isSharedMedia, isSharedRow, type SharedMediaItem, shareSharedItem } from "./sharedMedia";
 import { SharedMediaThumbnail } from "./SharedMediaThumbnail";
 import { SharedMediaViewer } from "./SharedMediaViewer";
 import { useShowSharedMessage } from "./useShowSharedMessage";
@@ -213,14 +209,17 @@ function SharedItems(
       });
       return;
     }
+    // What the app cannot show itself, such as a spreadsheet, goes to the system's viewer.
     const inHome =
-      body.source.type === "path"
+      body.source.type === "path" &&
+      filePreviewKind(body, { richDocuments: false }) !== "unsupported"
         ? workspaceRelativeFilePath(body.source.path, props.workspaceRoot)
         : null;
-    if (inHome !== null) {
+    if (inHome !== null && props.workspaceRoot !== null) {
       navigation.navigate("ThreadFile", {
         environmentId: String(environmentId),
         threadId: String(threadId),
+        cwd: props.workspaceRoot,
         path: inHome.split("/"),
       });
       return;

@@ -6,6 +6,7 @@ import { cn } from "~/lib/utils";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import ChatMarkdown from "../ChatMarkdown";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
+import { FoldedMessage, useCitedInFold } from "./CitedInFold";
 import { findRevealRef } from "./markdownFindContext";
 import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
 import { TimelineRowCtx, type TimelineRow } from "./timelineRowContext";
@@ -26,6 +27,7 @@ export function RoutineRunsTimelineRow({
     else ctx.workGroupViewState.expandedEntries.delete(row.id);
     setExpanded(open);
   };
+  useCitedInFold(row, () => setExpanded(true));
   const count = row.runs.length;
   // Base UI only listens for `beforematch` on a panel mounted at its first render.
   const revealRef = findRevealRef(() => toggle(true));
@@ -59,18 +61,20 @@ export function RoutineRunsTimelineRow({
               {run.replies.map((reply) => (
                 // Find matches the reply's own entry, which has no row while folded here.
                 <div key={reply.id} data-thread-find-text="true" data-thread-find-entry={reply.id}>
-                  <ChatMarkdown
-                    text={reply.text}
-                    cwd={ctx.markdownCwd}
-                    threadRef={ctx.threadRef ?? undefined}
-                    isStreaming={false}
-                    lineBreaks={shouldPreserveAssistantLineBreaks(reply.text)}
-                    skills={ctx.skills}
-                    headingLevelOffset={MESSAGE_HEADING_LEVEL}
-                    onUseArtifactTemplate={ctx.onUseArtifactTemplate}
-                    onRunShellCommand={ctx.onRunShellCommand}
-                    onImageExpand={ctx.onImageExpand}
-                  />
+                  <FoldedMessage messageId={reply.id} rowId={row.id}>
+                    <ChatMarkdown
+                      text={reply.text}
+                      cwd={ctx.markdownCwd}
+                      threadRef={ctx.threadRef ?? undefined}
+                      isStreaming={false}
+                      lineBreaks={shouldPreserveAssistantLineBreaks(reply.text)}
+                      skills={ctx.skills}
+                      headingLevelOffset={MESSAGE_HEADING_LEVEL}
+                      onUseArtifactTemplate={ctx.onUseArtifactTemplate}
+                      onRunShellCommand={ctx.onRunShellCommand}
+                      onImageExpand={ctx.onImageExpand}
+                    />
+                  </FoldedMessage>
                 </div>
               ))}
             </li>

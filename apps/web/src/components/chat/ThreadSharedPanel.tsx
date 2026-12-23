@@ -47,6 +47,7 @@ export function ThreadSharedPanel(props: { readonly project: EnvironmentProject 
             <li key={item.id} className="min-w-0">
               <SharedMediaTile
                 environmentId={environmentId}
+                botName={project.title}
                 item={item}
                 onOpen={() => setOpenId(item.id)}
               />
