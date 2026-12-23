@@ -247,6 +247,27 @@ function makeClaudeTestTurnInput(input: {
   };
 }
 
+function claudeSdkFrame(frame: unknown): SDKMessage {
+  if (
+    typeof frame !== "object" ||
+    frame === null ||
+    typeof Reflect.get(frame, "type") !== "string"
+  ) {
+    throw new Error("Frame is not a Claude Agent SDK message.");
+  }
+  return frame as SDKMessage;
+}
+
+/** Claude begins to answer the latest prompt, after which a steer may stop it. */
+const answerStarted = (sessionId: string) =>
+  claudeSdkFrame({
+    type: "stream_event",
+    event: { type: "message_start", message: { id: "answer-started" } },
+    parent_tool_use_id: null,
+    uuid: "00000000-0000-4000-8000-000000000aaa",
+    session_id: sessionId,
+  });
+
 describe("ClaudeAdapterV2 runtime query policy", () => {
   it.each([
     "-- --thinking-display omitted",
@@ -2236,6 +2257,12 @@ describe("ClaudeAdapterV2 attachments", () => {
                           offeredMessages.push(message);
                           onQueued?.();
                         }).pipe(
+                          Effect.andThen(
+                            Queue.offer(
+                              messages,
+                              answerStarted("native-thread-claude-attachments"),
+                            ),
+                          ),
                           Effect.andThen(() =>
                             cancelAfterQueue
                               ? Deferred.succeed(queued, undefined).pipe(
@@ -3244,17 +3271,6 @@ describe("ClaudeAdapterV2 background wake turns", () => {
   const WAKE_SUMMARY = 'Background command "Background sleep test" completed (exit code 0)';
   const WAKE_ASSISTANT_TEXT = "WAKE_DONE";
   const WAKE_RESULT_TEXT = "WAKE_DONE";
-
-  function claudeSdkFrame(frame: unknown): SDKMessage {
-    if (
-      typeof frame !== "object" ||
-      frame === null ||
-      typeof Reflect.get(frame, "type") !== "string"
-    ) {
-      throw new Error("Frame is not a Claude Agent SDK message.");
-    }
-    return frame as SDKMessage;
-  }
 
   const wakeTaskStarted = claudeSdkFrame({
     type: "system",
@@ -5219,6 +5235,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           sizeBytes: 4,
         });
         const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        yield* harness.offerAndWait(answerStarted(WAKE_NATIVE_SESSION));
         yield* harness.runtime.steerTurn({
           threadId: harness.threadId,
           runId: input.runId,
@@ -6321,6 +6338,73 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       ),
   );
 
+  it.effect("steers only after Claude begins to answer the message before", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const harness = yield* makeWakeHarness;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const input = makeClaudeTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("attempt-steer-order"),
+          text: "first",
+          attachments: [],
+        });
+        const steer = (text: string) =>
+          harness.runtime
+            .steerTurn({
+              threadId: harness.threadId,
+              runId: input.runId,
+              providerThread: harness.providerThread,
+              providerTurnId: idAllocator.derive.providerTurn({
+                driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+                nativeTurnId: `turn:${input.attemptId}`,
+              }),
+              message: {
+                createdBy: "user",
+                creationSource: "web",
+                messageId: MessageId.make(`steer-order-${text}`),
+                text,
+                attachments: [],
+              },
+            })
+            .pipe(Effect.forkScoped);
+        const offered = () =>
+          harness.offeredMessages.map(({ message, priority }) => [
+            String(message.content).split("\n").at(-1),
+            priority,
+          ]);
+
+        yield* harness.runtime.startTurn(input);
+        const second = yield* steer("second");
+        yield* TestClock.adjust("1 second");
+        assert.deepEqual(offered(), [["first", undefined]]);
+        yield* harness.offerAndWait(answerStarted(WAKE_NATIVE_SESSION));
+        yield* Fiber.join(second);
+
+        // Claude has not taken "second" yet, so a steer that stops it would overtake it.
+        const third = yield* steer("third");
+        yield* TestClock.adjust("5 seconds");
+        yield* Fiber.join(third);
+        assert.deepEqual(offered(), [
+          ["first", undefined],
+          ["second", "now"],
+          ["third", "next"],
+        ]);
+      }),
+    ).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
   // regression: #34549 a model change sent with a steer was shown but never applied to the turn.
   it.effect("applies a model change sent with a steer to the running turn", () =>
     Effect.scoped(
@@ -6341,6 +6425,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           modelSelection: opus,
         });
         yield* harness.runtime.startTurn(input);
+        yield* harness.offerAndWait(answerStarted(WAKE_NATIVE_SESSION));
         yield* harness.runtime.steerTurn({
           threadId: harness.threadId,
           runId: input.runId,
@@ -6398,6 +6483,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           modelSelection: opus,
         });
         yield* harness.runtime.startTurn(input);
+        yield* harness.offerAndWait(answerStarted(WAKE_NATIVE_SESSION));
         duringFlags = harness
           .offerAndWait(turnOneResult)
           .pipe(Effect.andThen(Queue.take(harness.terminalReceipts)), Effect.asVoid);
@@ -6960,6 +7046,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         });
         yield* harness.runtime.startTurn(input);
         if (steered) {
+          yield* harness.offerAndWait(answerStarted(WAKE_NATIVE_SESSION));
           yield* harness.runtime.steerTurn({
             threadId: harness.threadId,
             runId: input.runId,
