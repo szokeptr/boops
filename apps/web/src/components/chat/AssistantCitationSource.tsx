@@ -232,9 +232,9 @@ function observeAssistantCitationSource({
       if (rect.bottom <= scrollRect.top || rect.top >= scrollRect.bottom) return;
       activation.scrolled = true;
       request.onComplete();
-      if (bubble || (whole && !range)) {
-        flashBubble(bubble ?? root, reducedMotion);
-      } else if (!range) {
+      if (bubble) {
+        flashBubble(bubble, reducedMotion);
+      } else if (!range && !whole) {
         toastManager.add({
           type: "warning",
           title: "The quoted text has changed",

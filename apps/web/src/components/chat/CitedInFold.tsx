@@ -27,14 +27,16 @@ export function FoldedMessage(props: {
 }) {
   const ctx = use(TimelineRowCtx);
   return (
-    <AssistantCitationSource
-      own
-      messageId={props.messageId}
-      itemKey={props.rowId}
-      request={ctx.citationRequest}
-      listRef={ctx.listRef}
-    >
-      {props.children}
-    </AssistantCitationSource>
+    <div data-message-bubble="" className="-mx-1.5 rounded-lg px-1.5 py-0.5">
+      <AssistantCitationSource
+        own
+        messageId={props.messageId}
+        itemKey={props.rowId}
+        request={ctx.citationRequest}
+        listRef={ctx.listRef}
+      >
+        {props.children}
+      </AssistantCitationSource>
+    </div>
   );
 }
