@@ -206,6 +206,19 @@ describe("workspace area focus", () => {
     expect(timeline.scrollTop).toBe(300);
   });
 
+  it("does not scroll a page back up to its heading", () => {
+    using fixture = setup();
+    const page = fixture.area("page", 1).element;
+    page.style.cssText = "height:100px;overflow:auto";
+    page.innerHTML =
+      '<h1 tabindex="-1" data-workspace-focus-default>Artifacts</h1><div style="height:900px"></div>';
+    page.scrollTop = 300;
+
+    fixture.controller.focus("page");
+    expect(document.activeElement).toBe(page.querySelector("h1"));
+    expect(page.scrollTop).toBe(300);
+  });
+
   it("returns focus to the area when its focused control disappears", async () => {
     using fixture = setup();
     const panel = fixture.area("panel", 3);

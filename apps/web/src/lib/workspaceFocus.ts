@@ -160,7 +160,9 @@ export function createWorkspaceFocusController(doc: Document) {
       const root = target.getRootNode();
       const active = root instanceof ShadowRoot ? root.activeElement : doc.activeElement;
       if (active === target || (active && target.contains(active))) {
-        if (target !== area && !isConversation) revealInScrollers(target);
+        // A page's heading is where focus lands, not a control to bring back: the page keeps its place.
+        const landing = target === area || target.matches("h1");
+        if (!landing && !isConversation) revealInScrollers(target);
         return true;
       }
     }
