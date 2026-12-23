@@ -1,9 +1,4 @@
-import {
-  sharedContentSenderName,
-  sharedFileDetail,
-  sharedLinkText,
-} from "@t3tools/client-runtime/state/shared-content";
-import type { SharedContentItem } from "@t3tools/contracts";
+import { sharedRowText } from "@t3tools/client-runtime/state/shared-content";
 import { faviconUrlForOrigin } from "@t3tools/shared/favicon";
 import { GlobeIcon, MessageSquareIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -12,6 +7,7 @@ import { useTheme } from "../../hooks/useTheme";
 import { PierreEntryIcon } from "../chat/PierreEntryIcon";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import type { SharedRowItem } from "./sharedMedia";
 
 const dayFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
 
@@ -20,19 +16,15 @@ const ROW_TARGET_CLASS =
 
 /** A shared file or link: open it, or go to the message it came from. */
 export function SharedContentRow(props: {
-  readonly item: SharedContentItem;
+  readonly item: SharedRowItem;
   readonly botName: string;
   readonly onOpenFile: () => void;
   readonly onShowInConversation: () => void;
 }) {
-  const { item, botName } = props;
+  const { item } = props;
   const { body } = item;
   const { resolvedTheme } = useTheme();
-  const sender = item.sender.type === "bot" ? null : sharedContentSenderName(item.sender, botName);
-  const text =
-    body.kind === "link"
-      ? sharedLinkText(body)
-      : { title: body.name, address: sharedFileDetail({ ...body, sizeBytes: item.sizeBytes }) };
+  const { title, detail } = sharedRowText(item, props.botName);
   const content = (
     <>
       <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-foreground/5">
@@ -43,11 +35,8 @@ export function SharedContentRow(props: {
         )}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium text-sm">{text.title}</span>
-        <span className="block truncate text-muted-foreground text-xs">
-          {sender === null ? null : `${sender} · `}
-          {text.address}
-        </span>
+        <span className="block truncate font-medium text-sm">{title}</span>
+        <span className="block truncate text-muted-foreground text-xs">{detail}</span>
       </span>
     </>
   );

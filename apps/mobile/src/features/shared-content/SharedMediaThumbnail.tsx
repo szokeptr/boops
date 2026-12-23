@@ -39,7 +39,11 @@ export function SharedMediaThumbnail(props: {
       : undefined;
   const failed = asset._tag === "Failure" || (uri !== null && uri === failedUri);
   return (
-    <View className="flex-1 items-center justify-center overflow-hidden bg-subtle">
+    <View
+      className="flex-1 items-center justify-center overflow-hidden bg-subtle"
+      // A video without a still would otherwise look like an empty box.
+      style={video ? { backgroundColor: "#262626" } : null}
+    >
       {failed && !video ? (
         <SymbolView
           name="photo"

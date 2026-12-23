@@ -35,7 +35,7 @@ import { useSharedContent } from "../../state/sharedContent";
 import { ArtifactCard } from "../artifacts/ArtifactGrid";
 import { useWorkspaceSettledContentWidth } from "../layout/workspace-content-width";
 import { SharedContentRow, type SharedItemAction, SharedItemMenu } from "./SharedContentRows";
-import { isSharedMedia, type SharedMediaItem } from "./sharedMedia";
+import { isSharedMedia, isSharedRow, type SharedMediaItem } from "./sharedMedia";
 import { SharedMediaThumbnail } from "./SharedMediaThumbnail";
 import { SharedMediaViewer } from "./SharedMediaViewer";
 import { useShowSharedMessage } from "./useShowSharedMessage";
@@ -239,16 +239,18 @@ function SharedItems(
               ))}
             </View>
           ) : (
-            items.map((item) => (
-              <SharedContentRow
-                key={item.id}
-                item={item}
-                botName={botName}
-                actions={actionsFor(item)}
-                onOpen={() => open(item)}
-                onShowInConversation={() => showMessage(item)}
-              />
-            ))
+            items
+              .filter(isSharedRow)
+              .map((item) => (
+                <SharedContentRow
+                  key={item.id}
+                  item={item}
+                  botName={botName}
+                  actions={actionsFor(item)}
+                  onOpen={() => open(item)}
+                  onShowInConversation={() => showMessage(item)}
+                />
+              ))
           )
         }
         footer={

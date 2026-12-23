@@ -62,6 +62,19 @@ const make = Effect.gen(function* () {
     return run("/usr/bin/sips", [...format, "-Z", String(THUMBNAIL_PIXELS), from, "--out", to]);
   };
 
+  const firstFrame = (from: string, to: string, kind: "image" | "video") => {
+    const seek = kind === "video" ? ["-ss", "0.1"] : [];
+    const fit = `scale=${THUMBNAIL_PIXELS}:${THUMBNAIL_PIXELS}:force_original_aspect_ratio=decrease`;
+    const still = ["-frames:v", "1", "-vf", fit, "-q:v", "4", to];
+    return run("ffmpeg", ["-v", "error", ...seek, "-i", from, ...still]);
+  };
+
+  const isFile = (filePath: string) =>
+    fileSystem.stat(filePath).pipe(
+      Effect.map((info) => info.type === "File" && Number(info.size) > 0),
+      Effect.orElseSucceed(() => false),
+    );
+
   const render = Effect.fn("MediaThumbnails.render")(function* (
     from: string,
     kind: "image" | "video",
@@ -69,26 +82,18 @@ const make = Effect.gen(function* () {
   ) {
     const to = path.join(scratch, "thumbnail.jpg");
     if (platform !== "darwin") {
-      const seek = kind === "video" ? ["-ss", "0.1"] : [];
-      const fit = `scale=${THUMBNAIL_PIXELS}:${THUMBNAIL_PIXELS}:force_original_aspect_ratio=decrease`;
-      const still = ["-frames:v", "1", "-vf", fit, "-q:v", "4", to];
-      yield* run("ffmpeg", ["-v", "error", ...seek, "-i", from, ...still]);
-      return to;
-    }
-    if (kind === "image") {
+      yield* firstFrame(from, to, kind);
+    } else if (kind === "image") {
       yield* shrink(from, to);
-      return to;
+    } else {
+      yield* run("/usr/bin/qlmanage", ["-t", "-s", String(THUMBNAIL_PIXELS), "-o", scratch, from]);
+      const poster = path.join(scratch, `${path.basename(from)}.png`);
+      // Quick Look cannot run where the server itself is sandboxed.
+      if (yield* isFile(poster)) yield* shrink(poster, to);
+      else yield* firstFrame(from, to, kind);
     }
-    yield* run("/usr/bin/qlmanage", ["-t", "-s", String(THUMBNAIL_PIXELS), "-o", scratch, from]);
-    yield* shrink(path.join(scratch, `${path.basename(from)}.png`), to);
     return to;
   });
-
-  const isFile = (filePath: string) =>
-    fileSystem.stat(filePath).pipe(
-      Effect.map((info) => info.type === "File" && Number(info.size) > 0),
-      Effect.orElseSucceed(() => false),
-    );
 
   const rendered = yield* Cache.makeWith(
     Effect.fnUntraced(function* (original: Original) {

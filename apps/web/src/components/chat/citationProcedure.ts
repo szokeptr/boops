@@ -38,6 +38,7 @@ type HistoryPageResult = AtomCommandSuccess<
 >;
 
 const MAX_CITATION_PAGES = 20;
+const SEARCH_NOTICE_DELAY_MS = 600;
 
 const COULD_NOT_LOAD = {
   _tag: "failed",
@@ -205,6 +206,12 @@ const citedHistoryAtom = Atom.family(
     );
     return Atom.make((get): CitedHistory => {
       const controller = new AbortController();
+      // Far back, this takes many pages, and the conversation shows its end meanwhile.
+      const slow = setTimeout(() => {
+        const searching = toastManager.add({ type: "loading", title: "Finding the message…" });
+        controller.signal.addEventListener("abort", () => toastManager.close(searching));
+      }, SEARCH_NOTICE_DELAY_MS);
+      controller.signal.addEventListener("abort", () => clearTimeout(slow));
       get.addFinalizer(() => controller.abort());
       void loadCitedHistory({
         signal: controller.signal,
@@ -222,6 +229,7 @@ const citedHistoryAtom = Atom.family(
         },
       }).then((outcome) => {
         if (outcome._tag === "aborted") return;
+        controller.abort();
         if (outcome._tag === "failed") {
           toastManager.add({
             type: "warning",

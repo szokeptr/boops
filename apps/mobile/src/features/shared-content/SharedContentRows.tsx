@@ -1,9 +1,4 @@
-import {
-  sharedContentSenderName,
-  sharedFileDetail,
-  sharedLinkText,
-} from "@t3tools/client-runtime/state/shared-content";
-import type { SharedContentItem } from "@t3tools/contracts";
+import { sharedRowText } from "@t3tools/client-runtime/state/shared-content";
 import { faviconUrlForOrigin } from "@t3tools/shared/favicon";
 import { Image } from "expo-image";
 import { useState } from "react";
@@ -14,7 +9,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
 import type { MenuProps } from "../../components/ui/Menu.types";
-import { sharedDay } from "./sharedMedia";
+import { sharedDay, type SharedRowItem } from "./sharedMedia";
 
 export interface SharedItemAction {
   readonly id: string;
@@ -43,7 +38,7 @@ export function SharedItemMenu(props: {
 
 /** A shared file or link: tap to open it, or go to the message it came from. */
 export function SharedContentRow(props: {
-  readonly item: SharedContentItem;
+  readonly item: SharedRowItem;
   readonly botName: string;
   readonly actions: ReadonlyArray<SharedItemAction>;
   readonly onOpen: () => void;
@@ -51,20 +46,14 @@ export function SharedContentRow(props: {
 }) {
   const { item } = props;
   const { body } = item;
-  const text =
-    body.kind === "link"
-      ? sharedLinkText(body)
-      : { title: body.name, address: sharedFileDetail({ ...body, sizeBytes: item.sizeBytes }) };
-  const sender =
-    item.sender.type === "bot" ? null : sharedContentSenderName(item.sender, props.botName);
-  const detail = [sender, text.address].filter((part) => part !== null).join(" · ");
+  const { title, detail } = sharedRowText(item, props.botName);
   return (
     <View className="flex-row items-center">
       <View className="min-w-0 flex-1">
         <SharedItemMenu actions={props.actions}>
           <Pressable
             accessibilityRole={body.kind === "link" ? "link" : "button"}
-            accessibilityLabel={`${text.title}, ${detail}, ${sharedDay(item.sharedAt)}`}
+            accessibilityLabel={`${title}, ${detail}, ${sharedDay(item.sharedAt)}`}
             onPress={props.onOpen}
             className="min-h-[60px] flex-row items-center gap-3 py-2 pl-4 active:opacity-60"
           >
@@ -84,7 +73,7 @@ export function SharedContentRow(props: {
                 ellipsizeMode={body.kind === "link" ? "tail" : "middle"}
                 className="font-t3-medium text-[16px] leading-5 text-foreground"
               >
-                {text.title}
+                {title}
               </Text>
               <Text
                 numberOfLines={1}
@@ -98,7 +87,7 @@ export function SharedContentRow(props: {
       </View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Show ${text.title} in conversation`}
+        accessibilityLabel={`Show ${title} in conversation`}
         onPress={props.onShowInConversation}
         className="size-12 items-center justify-center active:opacity-50"
       >

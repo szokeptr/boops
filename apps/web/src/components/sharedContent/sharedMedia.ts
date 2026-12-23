@@ -10,8 +10,15 @@ export type SharedMediaItem = SharedContentItem & {
   readonly body: Extract<SharedContentBody, { readonly kind: "media" }>;
 };
 
+export type SharedRowItem = SharedContentItem & {
+  readonly body: Exclude<SharedContentBody, { readonly kind: "media" }>;
+};
+
 export const isSharedMedia = (item: SharedContentItem): item is SharedMediaItem =>
   item.body.kind === "media";
+
+export const isSharedRow = (item: SharedContentItem): item is SharedRowItem =>
+  item.body.kind !== "media";
 
 const whenFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
