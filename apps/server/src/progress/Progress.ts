@@ -44,6 +44,7 @@ import {
   applyReport,
   isUnchanged,
   progressLeavesAt,
+  type ProgressCheck,
   type ProgressReport,
   sameFollows,
   TrackedProgress,
@@ -80,6 +81,8 @@ export class Progress extends Context.Service<
       readonly key?: ProgressKey | undefined;
       readonly follows?: ProgressFollows | undefined;
       readonly report: ProgressReport;
+      /** How Boops keeps it current from now on, and what that printed just now. */
+      readonly check?: (ProgressCheck & { readonly last: string }) | undefined;
       /** Names a new item when the report does not. */
       readonly fallbackTitle?: string | undefined;
     }) => Effect.Effect<
@@ -288,10 +291,12 @@ const make = Effect.gen(function* () {
   });
 
   const report: Progress["Service"]["report"] = Effect.fn("Progress.report")(function* (input) {
-    const { projectId, originThreadId, key, follows } = input;
+    const { projectId, originThreadId, key, check } = input;
+    const follows = check === undefined ? input.follows : ({ type: "script" } as const);
     const own = yield* select({ projectId });
     const byKey = own.find(({ item }) => item.key === key);
-    const byWork = follows && own.find(({ item }) => sameFollows(item.follows, follows));
+    const byWork =
+      input.follows && own.find(({ item }) => sameFollows(item.follows, input.follows!));
     const now = yield* nowIso;
     let current = byKey ?? byWork;
     if (current === undefined) {
@@ -330,6 +335,8 @@ const make = Effect.gen(function* () {
       },
       auto: false,
       hidden: isProgressOpen(current.item.state) && current.hidden,
+      // Work is looked at one way at a time.
+      ...(follows === undefined ? {} : { check: check && { ...check, error: null } }),
     };
     yield* sql
       .withTransaction(
@@ -338,7 +345,7 @@ const make = Effect.gen(function* () {
           for (const other of own) {
             const { item, auto } = other;
             if (item.id === saved.item.id) continue;
-            const same = follows !== undefined && sameFollows(item.follows, follows);
+            const same = input.follows !== undefined && sameFollows(item.follows, input.follows);
             const ownTurn =
               auto && item.follows?.type === "thread" && item.follows.threadId === originThreadId;
             if (same || ownTurn) yield* drop(item.id);
@@ -349,7 +356,9 @@ const make = Effect.gen(function* () {
       .pipe(Effect.mapError(failure("Could not save the work in progress.")));
     yield* notify;
     const { item } = saved;
-    if (item.follows !== null && item.follows.type !== "script") return { item, statusFile: null };
+    if (saved.check || (item.follows !== null && item.follows.type !== "script")) {
+      return { item, statusFile: null };
+    }
     const file = yield* statusFile(item);
     if (file !== null) {
       yield* fileSystem.makeDirectory(path.dirname(file), { recursive: true }).pipe(Effect.ignore);
@@ -439,15 +448,19 @@ const make = Effect.gen(function* () {
   const heartbeatNote: Progress["Service"]["heartbeatNote"] = Effect.fn("Progress.heartbeatNote")(
     function* (projectId) {
       const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
-      const open = (yield* listForBot(projectId)).filter((item) => isProgressOpen(item.state));
-      const lines = open.flatMap((item) => {
+      const open = (yield* select({ projectId })).filter(({ item }) => isProgressOpen(item.state));
+      const lines = open.flatMap(({ item, check }) => {
+        const broken = check?.error ?? null;
         const quiet = progressSilenceMs(item, nowMs) !== null;
         // Followed work that is moving needs nobody to look at it.
-        if (item.follows !== null && !quiet && item.state !== "needs-you") return [];
+        if (item.follows !== null && !quiet && item.state !== "needs-you" && broken === null) {
+          return [];
+        }
         const { flag, facts } = progressView(item, nowMs);
         const status = [flag?.label ?? "Working", ...facts].join(", ");
         const note = item.note === null ? "" : ` Last said: ${item.note}`;
-        return [`- ${item.key} "${item.title}": ${status}.${note}`];
+        const fails = broken === null ? "" : ` Its check fails: ${broken}`;
+        return [`- ${item.key} "${item.title}": ${status}.${note}${fails}`];
       });
       return lines.length === 0
         ? null

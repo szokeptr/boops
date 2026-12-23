@@ -4,6 +4,7 @@ import {
   isBotConversationThread,
   CommandId,
   HOME_FEED_TOOL_NAME,
+  PROGRESS_TOOL_NAME,
   MessageId,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   type ProjectId,
@@ -97,8 +98,7 @@ const LEGACY_HEARTBEAT_PROMPT =
 const HEARTBEAT_TITLE = "Heartbeat";
 /** Added to every heartbeat run, so the Home feed stays current whatever the routine's prompt says. */
 export const HEARTBEAT_HOME_FEED_NOTE = `Then keep your Home feed cards current: call ${HOME_FEED_TOOL_NAME} with action "list", remove cards that are handled or no longer true, and update ones whose facts changed. Post a new card only if this run turned up something timely. Usually change nothing.`;
-export const ROUTINE_THREAD_NOTE =
-  "This routine runs in its own background thread, which the user does not read. If nothing needs the user, end in one short line. If something does, call tell_main_conversation once with a short note of what needs them.";
+export const ROUTINE_THREAD_NOTE = `This routine runs in its own background thread, which the user does not read. If this run looked at work that is still going, such as a job on another machine, the user should see it in progress: call ${PROGRESS_TOOL_NAME} with action "list", and post the work if no item covers it. If nothing needs the user, end in one short line. If something does, call tell_main_conversation once with a short note of what needs them.`;
 
 export const heartbeatTaskId = (projectId: ProjectId) =>
   ScheduledTaskId.make(`heartbeat:${projectId}`);

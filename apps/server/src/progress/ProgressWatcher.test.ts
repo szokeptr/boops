@@ -22,9 +22,11 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Connectors from "../connectors/Connectors.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as ProcessRunner from "../processRunner.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as Progress from "./Progress.ts";
+import * as ProgressChecks from "./ProgressChecks.ts";
 import * as ProgressWatcher from "./ProgressWatcher.ts";
 
 const START = Date.parse("2026-12-10T12:00:00Z");
@@ -36,6 +38,8 @@ const remote = ThreadId.make("mcp:remote-1");
 interface World {
   /** What the other T3 server answers for the thread. */
   remote: { status: string; pending: number; text: string };
+  runtimeMode: string;
+  readonly home: string;
   readonly calls: Array<string>;
   readonly sent: Array<Extract<OrchestrationV2ServerCommand, { type: "message.dispatch" }>>;
   readonly answers: Array<ThreadManagementService.ThreadManagementSendInput>;
@@ -127,6 +131,7 @@ const run = <A, E>(
     E,
     | Progress.Progress
     | ProgressWatcher.ProgressWatcher
+    | ProgressChecks.ProgressChecks
     | SqlClient.SqlClient
     | FileSystem.FileSystem
   >,
@@ -137,6 +142,8 @@ const run = <A, E>(
     const home = yield* fileSystem.makeTempDirectoryScoped({ prefix: "progress-" });
     const world: World = {
       remote: { status: "running", pending: 0, text: "Reading the code" },
+      runtimeMode: "full-access",
+      home,
       calls: [],
       sent: [],
       answers: [],
@@ -158,9 +165,11 @@ const run = <A, E>(
     );
     const layerProgress = Progress.layer.pipe(Layer.provideMerge(layerBase));
     const layer = ProgressWatcher.layer.pipe(
+      Layer.provideMerge(ProgressChecks.layer),
       Layer.provideMerge(layerProgress),
       Layer.provide(
         Layer.mergeAll(
+          ProcessRunner.layer,
           Layer.mock(Scheduler.Scheduler)({}),
           Layer.mock(Connectors.Connectors)({
             catalog: [],
@@ -201,6 +210,7 @@ const run = <A, E>(
                         : {
                             ...JSON.parse(row.payload_json),
                             id: threadId,
+                            runtimeMode: world.runtimeMode,
                             projectId: bot,
                             archivedAt: null,
                             deletedAt: null,
@@ -475,6 +485,94 @@ it.effect("a heartbeat hears only about work that Boops cannot see for itself", 
       const note = yield* progress.heartbeatNote(bot);
       assert.include(note, 'parcel "Skis on their way": Waiting, was due');
       assert.notInclude(note, "Moving along");
+    }),
+  ),
+);
+
+it.effect(
+  "a check follows work anywhere with no turn, and only while the bot has full access",
+  () =>
+    run((world) =>
+      Effect.gen(function* () {
+        const progress = yield* Progress.Progress;
+        const checks = yield* ProgressChecks.ProgressChecks;
+        const fileSystem = yield* FileSystem.FileSystem;
+        yield* thread({ id: main, startedAt: at(0) });
+        const says = (json: string) => fileSystem.writeFileString(`${world.home}/build.json`, json);
+        const check = { command: "cat build.json", everyMinutes: 30 };
+        const post = (last: string) =>
+          progress.report({
+            projectId: bot,
+            originThreadId: main,
+            key: ProgressKey.make("release"),
+            check: { ...check, last },
+            report: { title: "Release build" },
+          });
+        const look = TestClock.adjust("30 minutes").pipe(
+          Effect.andThen(sweepRemote),
+          Effect.andThen(sweep),
+        );
+        const now = Effect.map(listed, ([item]) => [item?.state, item?.note]);
+
+        yield* says('{"status":"in_progress"}');
+        const refused = yield* Effect.flip(checks.run({ check, threadId: main, projectId: bot }));
+        assert.include(refused.message, "in_progress");
+
+        yield* says('{"state":"working","note":"Compiling","eta":"soon"}');
+        yield* post("");
+        yield* look;
+        assert.deepStrictEqual(yield* now, ["working", "Compiling"]);
+        assert.isNull((yield* listed)[0]?.eta);
+        yield* progress.report({
+          projectId: bot,
+          originThreadId: main,
+          key: ProgressKey.make("release"),
+          report: { note: "Waiting for a Mac" },
+        });
+        yield* look;
+        assert.deepStrictEqual(yield* now, ["working", "Waiting for a Mac"]);
+        // Alive between two looks, though they are further apart than followed work may be silent.
+        yield* TestClock.adjust("20 minutes");
+        yield* sweep;
+        assert.isNull(yield* progress.heartbeatNote(bot));
+
+        yield* says('{"state":"needs-you","note":"Approve the deploy"}');
+        yield* look;
+        yield* look;
+        assert.deepStrictEqual(yield* now, ["needs-you", "Approve the deploy"]);
+        assert.lengthOf(world.sent, 1);
+        assert.include(world.sent[0]?.text, "Approve the deploy");
+
+        yield* says('{"state":"done","note":"0.1.9 is out"}');
+        world.runtimeMode = "approval-required";
+        yield* look;
+        assert.deepStrictEqual(yield* now, ["needs-you", "Approve the deploy"]);
+        assert.include(yield* progress.heartbeatNote(bot), "needs full access");
+        world.runtimeMode = "full-access";
+        yield* look;
+        yield* sweep;
+        assert.deepStrictEqual(yield* now, ["done", "0.1.9 is out"]);
+        assert.lengthOf(world.sent, 2);
+        assert.include(world.sent[1]?.text, "0.1.9 is out");
+      }),
+    ),
+);
+
+it.effect("a check can read a connector's tool, which its command turns into a status", () =>
+  run((world) =>
+    Effect.gen(function* () {
+      const checks = yield* ProgressChecks.ProgressChecks;
+      const seen = yield* checks.run({
+        projectId: bot,
+        threadId: main,
+        check: {
+          command: `sed -E 's/.*"status":"([a-z]+)".*/{"note":"\\1"}/'`,
+          everyMinutes: 5,
+          tool: { server: "work_ab12", name: "t3_thread_read", arguments: { threadId: remote } },
+        },
+      });
+      assert.deepStrictEqual(seen.report, { note: "running" });
+      assert.deepStrictEqual(world.calls, ["work_ab12 t3_thread_read"]);
     }),
   ),
 );

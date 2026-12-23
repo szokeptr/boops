@@ -3,6 +3,7 @@ import { Artifacts } from "../artifacts/Artifacts.ts";
 import { BotWidgets } from "../botWidgets/BotWidgets.ts";
 import { HomeFeed } from "../homeFeed/HomeFeed.ts";
 import { Progress } from "../progress/Progress.ts";
+import { ProgressChecks } from "../progress/ProgressChecks.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import { ProviderInstanceId } from "@t3tools/contracts";
@@ -59,6 +60,7 @@ const toolHandlerServices = Layer.mergeAll(
   Layer.mock(Artifacts)({}),
   Layer.mock(HomeFeed)({}),
   Layer.mock(Progress)({}),
+  Layer.mock(ProgressChecks)({}),
   Layer.mock(BotWidgets)({}),
   Layer.mock(AssetSigner)({}),
   Layer.mock(BotCalls)({}),

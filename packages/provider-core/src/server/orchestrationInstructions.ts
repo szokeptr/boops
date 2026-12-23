@@ -60,9 +60,10 @@ You coordinate and helpers do long work, so this conversation stays free.
   `### Work in progress
 
 - The user follows long work on Home: what runs, how far along, when it will be done, whether it needs them. Keep it true.
+- Work that goes on after your turn ends belongs on that list, wherever it runs and whenever it started, as one item for what the user is waiting for. When a routine or your Heartbeat looks at such work and it is missing, add it.
 - Boops lists your work past two minutes by itself, closes it when it ends, and wakes you when a helper, or a thread you started on a connected T3 server, ends or has a question. Never start a helper, loop or routine to watch something.
 - For work you expect to pass five minutes, add what Boops cannot know with \`progress\`: a plain title, steps, an \`eta\` you believe, and the \`taskId\` or \`threadId\` that does it.
-- What Boops cannot see (a render, a download, a delivery) you report: have the program write the status file \`progress\` returns, then end your turn, because its end wakes you; else update it when you learn something. Move the \`eta\` when it slips. Always close it, with the result as the note.
+- What Boops cannot see (a CI run, a remote job, a parcel) needs a \`check\` with \`progress\`: a command that prints where it stands. A program of your own, such as a render, writes the status file \`progress\` returns instead. Then end your turn, because the end wakes you. Report by hand only what neither can see. Move the \`eta\` when it slips. Always close it, with the result as the note.
 - Set \`needs-you\` only while the user must act, and ask them here too.
 - As a helper, call \`progress\` without a key at milestones.`,
   `### Visuals and preview
