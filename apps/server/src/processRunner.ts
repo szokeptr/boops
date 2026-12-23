@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PlatformError from "effect/PlatformError";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
@@ -261,6 +262,9 @@ function finalizeRunProcess<R>(
   );
 }
 
+const closedItsStdin = ({ reason }: PlatformError.PlatformError) =>
+  Predicate.hasProperty(reason.cause, "code") && reason.cause.code === "EPIPE";
+
 const commandName = (command: string) => command.replace(/^.*[\\/]/, "");
 
 const runProcessCore = Effect.fn("processRunner.runProcessCore")(function* (
@@ -316,6 +320,8 @@ const runProcessCore = Effect.fn("processRunner.runProcessCore")(function* (
     stdin === undefined
       ? Effect.void
       : Stream.run(Stream.encodeText(Stream.make(stdin)), child.stdin).pipe(
+          // As in a shell pipe, a command may exit without reading its input; its exit code decides.
+          Effect.catchIf(closedItsStdin, () => Effect.void),
           Effect.mapError(
             (cause) =>
               new ProcessStdinError({
