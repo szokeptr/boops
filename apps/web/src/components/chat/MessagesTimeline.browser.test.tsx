@@ -699,6 +699,41 @@ describe("MessagesTimeline citations", () => {
     );
   });
 
+  it("lands on a message that is only a file", async () => {
+    await using _screen = await renderTimeline(
+      [
+        message(
+          "",
+          {
+            attachments: [
+              {
+                type: "file",
+                id: "report" as never,
+                name: "report.pdf",
+                mimeType: "application/pdf",
+                sizeBytes: 1_000,
+              },
+            ],
+          },
+          "cited",
+        ),
+      ],
+      {
+        citationRequest: {
+          ...CITATION_REQUEST,
+          citation: { ...CITATION_REQUEST.citation, role: "user" },
+        },
+        citationHistory: { _tag: "found" },
+      },
+    );
+    // Its bubble flashes once the list has scrolled to it.
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector("[data-message-bubble]")?.getAnimations().length,
+      ).toBeGreaterThan(0),
+    );
+  });
+
   it("opens the superseded attempt that folds the cited response", async () => {
     const runId = RunId.make("run-steered");
     const attempt = (id: string, ordinal: number, status: "superseded" | "running") => ({
