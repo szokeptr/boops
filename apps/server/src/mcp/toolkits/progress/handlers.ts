@@ -12,9 +12,10 @@ import * as Option from "effect/Option";
 
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as Progress from "../../../progress/Progress.ts";
+import * as ProgressChecks from "../../../progress/ProgressChecks.ts";
 import { assertNotLinked } from "../../linkOrigin.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
-import { loadCaller } from "../../threadAccess.ts";
+import { assertFullAccess, loadCaller } from "../../threadAccess.ts";
 import { ProgressToolkit } from "./tools.ts";
 
 const invalid = (message: string) =>
@@ -114,7 +115,31 @@ export const layer = McpToolAccess.toLayer(ProgressToolkit, {
             return yield* invalid("eta must be an ISO time with an offset.");
           }
           if (step !== undefined && step < 1) return yield* invalid("step counts from 1.");
+          if (input.check && (input.taskId ?? input.threadId) !== undefined) {
+            return yield* invalid("Pass check, or the taskId or threadId Boops follows by itself.");
+          }
           const follows = yield* followsOf(caller, input);
+          const check = input.check && {
+            command: input.check.command,
+            everyMinutes: input.check.everyMinutes ?? 5,
+            ...(input.check.tool && {
+              tool: { ...input.check.tool, arguments: input.check.tool.arguments ?? {} },
+            }),
+          };
+          if (check !== undefined) {
+            yield* assertFullAccess(
+              { caller, ...rest },
+              "A check runs with nobody there to approve it, so it needs full access. Leave it out and update the item yourself.",
+            );
+          }
+          // Run before anything is posted, so a check that cannot work is fixed now.
+          const seen =
+            check &&
+            (yield* (yield* ProgressChecks.ProgressChecks).run({
+              check,
+              threadId: caller.id,
+              projectId,
+            }));
           const helperTitle =
             follows?.type === "task" && follows.threadId === caller.id ? caller.title : undefined;
           const { item, statusFile } = yield* progress.report({
@@ -122,21 +147,27 @@ export const layer = McpToolAccess.toLayer(ProgressToolkit, {
             originThreadId: caller.id,
             key,
             follows,
+            check: check && seen && { ...check, last: seen.output },
             report: {
               title: title ?? undefined,
-              state,
-              note,
+              state: state ?? seen?.report.state,
+              note: note ?? seen?.report.note,
               choices,
               steps,
-              step,
-              done,
-              total,
-              eta,
+              step: step ?? seen?.report.step,
+              done: done ?? seen?.report.done,
+              total: total ?? seen?.report.total,
+              eta: eta ?? seen?.report.eta,
             },
             fallbackTitle: helperTitle,
           });
           if (!isProgressOpen(item.state)) {
             return { message: `Closed "${item.key}" as ${item.state}.` };
+          }
+          if (check !== undefined) {
+            return {
+              message: `The user sees "${item.key}". The check works: it printed ${seen?.output}. Boops runs it every ${check.everyMinutes} min, closes the item when it says so, and wakes you then or when it needs you. End your turn; never wait for it. Don't mention any of this unless asked.`,
+            };
           }
           return {
             ...(statusFile === null ? {} : { statusFile }),

@@ -6,9 +6,11 @@ import {
   ProgressItem,
   type ProgressState,
   ThreadId,
+  TrimmedNonEmptyString,
 } from "@t3tools/contracts";
 import { messagePreview } from "@t3tools/shared/messagePreview";
 import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 const MINUTE_MS = 60_000;
@@ -36,6 +38,21 @@ const Question = Schema.Struct({
   text: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
+/** How to look at work Boops cannot see: a command that prints a status, as in a status file. */
+export const ProgressCheck = Schema.Struct({
+  command: TrimmedNonEmptyString.check(Schema.isMaxLength(4_000)),
+  everyMinutes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1_440 })),
+  /** A connector's tool to call first; the command gets its result on stdin. */
+  tool: Schema.optional(
+    Schema.Struct({
+      server: TrimmedNonEmptyString,
+      name: TrimmedNonEmptyString,
+      arguments: Schema.Record(Schema.String, Schema.Unknown),
+    }),
+  ),
+});
+export type ProgressCheck = typeof ProgressCheck.Type;
+
 /** An item with what Boops needs to keep it honest, as stored. */
 export const TrackedProgress = Schema.Struct({
   item: ProgressItem,
@@ -56,6 +73,16 @@ export const TrackedProgress = Schema.Struct({
   reportAt: Schema.NullOr(Schema.Finite),
   /** The first count seen, from which the pace is measured. */
   paceFrom: Schema.NullOr(Schema.Struct({ done: Schema.Finite, at: IsoDateTime })),
+  /** How Boops looks at work it cannot see. Never sent to clients. */
+  check: Schema.optional(
+    Schema.Struct({
+      ...ProgressCheck.fields,
+      /** What it printed last, so only news changes the item. */
+      last: Schema.NullOr(Schema.String),
+      /** Why it fails now, if it does. */
+      error: Schema.NullOr(Schema.String),
+    }),
+  ),
 });
 export type TrackedProgress = typeof TrackedProgress.Type;
 
@@ -98,6 +125,33 @@ const seenActive = (last: string, at: string) =>
 
 export const progressNote = (text: string | null): string | null =>
   text === null ? null : (messagePreview(text)?.slice(0, NOTE_MAX) ?? null);
+
+export const STATUS_MAX_BYTES = 4_096;
+const Status = Schema.fromJsonString(
+  Schema.Struct({
+    state: Schema.optional(
+      Schema.Literals(["working", "waiting", "needs-you", "done", "failed", "stopped"]),
+    ),
+    note: Schema.optional(Schema.String),
+    step: Schema.optional(Schema.Int),
+    done: Schema.optional(Schema.Finite),
+    total: Schema.optional(Schema.Finite),
+    eta: Schema.optional(Schema.String),
+  }),
+);
+const decode = Schema.decodeUnknownOption(Status);
+
+/** What a program says of its work, or null when that is no status, or only half of one. */
+export const readStatus = (text: string): ProgressReport | null =>
+  Option.match(decode(text), {
+    onNone: () => null,
+    onSome: ({ step, note, eta, ...rest }) => ({
+      ...rest,
+      ...(eta === undefined || Option.isNone(DateTime.make(eta)) ? {} : { eta }),
+      ...(step === undefined || step < 1 ? {} : { step }),
+      ...(note === undefined ? {} : { note: progressNote(note) ?? "" }),
+    }),
+  });
 
 /** Answers that fit a button; one that does not is better typed. */
 const toChoices = (labels: ReadonlyArray<string> = []) =>
@@ -265,8 +319,41 @@ export function applyReport(
     wake: null,
     question: reopened ? null : tracked.question,
     paceFrom,
+    ...(reopened && tracked.check ? { check: { ...tracked.check, last: null } } : {}),
   };
 }
+
+/** One look by the item's check. */
+export function applyCheck(
+  tracked: TrackedProgress,
+  seen: { readonly output: string; readonly report: ProgressReport },
+  now: string,
+): TrackedProgress {
+  const { item, check } = tracked;
+  if (check === undefined || !isProgressOpen(item.state)) return tracked;
+  // The same answer again is no news, so it never talks over what the bot said since.
+  if (seen.output === check.last) return { ...tracked, check: { ...check, error: null } };
+  const state = seen.report.state ?? (isHeld(item.state) ? item.state : "working");
+  const next = applyReport(tracked, { ...seen.report, state }, now);
+  return {
+    ...next,
+    check: { ...check, last: seen.output, error: null },
+    wake: !isProgressOpen(state)
+      ? { kind: "ended", ref: now }
+      : state === "needs-you" && item.state !== "needs-you"
+        ? { kind: "question", ref: now }
+        : tracked.wake,
+  };
+}
+
+/** A check that works is a sign of life, however rarely it runs. */
+export const applyCheckAlive = (tracked: TrackedProgress, now: string): TrackedProgress =>
+  tracked.check === undefined || tracked.check.error !== null
+    ? tracked
+    : {
+        ...tracked,
+        item: { ...tracked.item, activeAt: seenActive(tracked.item.activeAt, now) },
+      };
 
 /** When the item leaves by itself, in epoch milliseconds; null while that depends on its work. */
 export function progressLeavesAt({ item, auto, wake }: TrackedProgress): number | null {
