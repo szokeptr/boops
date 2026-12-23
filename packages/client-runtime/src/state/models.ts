@@ -230,9 +230,9 @@ function shellRuntime(thread: OrchestrationV2ThreadShell): ThreadRuntimeSummary 
   const parkAtIdle =
     backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks ?? []) &&
     thread.status !== "failed";
-  if (thread.latestRunId === null && thread.activeProviderThreadId === null && !parkAtIdle) {
-    return null;
-  }
+  // Clients read an idle runtime as parked work. A thread whose runs the server all hides, such as
+  // an outside chat, has a provider thread but nothing parked.
+  if (thread.latestRunId === null && !parkAtIdle) return null;
   const status = parkAtIdle ? "idle" : (thread.activityRunStatus ?? thread.status);
   return {
     status,

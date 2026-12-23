@@ -6573,7 +6573,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       const activeRunLookups = plan.filter(
         (detail) => detail.startsWith("SEARCH r ") && detail.includes("(thread_id=?"),
       );
-      assert.lengthOf(activeRunLookups, 4);
+      assert.lengthOf(activeRunLookups, 5);
       for (const lookup of activeRunLookups) {
         assert.include(lookup, "orchestration_v2_projection_runs_thread_status_idx");
       }
@@ -7688,14 +7688,17 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             latestRunId: shell?.latestRunId ?? null,
             activeRunId: shell?.activeRunId ?? null,
             latestVisibleMessage: shell?.latestVisibleMessage?.text ?? null,
+            outsideChatReplying: shell?.outsideChatReplying ?? null,
           }));
         });
         const userTurn = {
           latestRunId: userRunId,
           activeRunId: null,
           latestVisibleMessage: "Yes, pay it tonight.",
+          outsideChatReplying: false,
         };
-        assert.deepStrictEqual(yield* presented, [userTurn, userTurn]);
+        const whileRunning = { ...userTurn, outsideChatReplying: origin === "an outside chat" };
+        assert.deepStrictEqual(yield* presented, [whileRunning, whileRunning]);
         // A finished turn waits on its checkpoint before it completes.
         yield* setBotRun("waiting");
         assert.deepStrictEqual(yield* presented, [userTurn, userTurn]);
@@ -7733,6 +7736,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           latestRunId: botRunId,
           activeRunId: null,
           latestVisibleMessage: "I'll tell Domino Chief.",
+          outsideChatReplying: false,
         };
         assert.deepStrictEqual(yield* presented, [toldUser, toldUser]);
 
@@ -7762,6 +7766,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           latestRunId: steeredRunId,
           activeRunId: null,
           latestVisibleMessage: "Yes, Domino has it.",
+          outsideChatReplying: false,
         };
         assert.deepStrictEqual(yield* presented, [steered, steered]);
       }),

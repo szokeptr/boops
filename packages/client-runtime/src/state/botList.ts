@@ -137,7 +137,8 @@ function botStatusOfThread(thread: EnvironmentThreadShell): BotThreadStatus {
     case "failed":
     case "limited":
     case "ready":
-      return "idle";
+      // Kept out of resolveThreadStatus, which notifications read: outside chats never notify.
+      return thread.source.outsideChatReplying === true ? "working" : "idle";
   }
 }
 

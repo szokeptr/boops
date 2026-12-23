@@ -4,6 +4,7 @@ import {
   EnvironmentId,
   MessageId,
   ProjectId,
+  ProviderThreadId,
   RunId,
   RuntimeRequestId,
   ThreadId,
@@ -123,7 +124,15 @@ describe("deriveBotList", () => {
       // Servers that record the persona: replies alone do not finish hatching.
       { ...project(laptop, "interviewing"), personaReady: false },
       { ...project(laptop, "hatched"), personaReady: true },
+      { ...project(laptop, "answered"), personaReady: true },
+      { ...project(laptop, "replying"), personaReady: true },
     ];
+    // The shell hides an outside chat's runs, so its thread has a provider thread but no run.
+    const chatThread = {
+      activeProviderThreadId: ProviderThreadId.make("provider-thread-chat"),
+      createdAt: at("2026-06-05T00:00:00.000Z"),
+      updatedAt: at("2026-06-11T00:00:00.000Z"),
+    };
     const lastWord = message("see you", "2026-06-10T00:00:00.000Z");
     const threads = [
       thread(laptop, "idle", "idle-main", {
@@ -151,6 +160,10 @@ describe("deriveBotList", () => {
         ...message("what should I call myself?", "2026-06-11T00:00:00.000Z"),
       }),
       thread(laptop, "hatched", "hatched-main", message("hi", "2026-06-11T00:00:00.000Z")),
+      thread(laptop, "answered", "answered-main", message("hi", "2026-06-11T00:00:00.000Z")),
+      thread(laptop, "answered", "answered-chat", { ...chatThread, outsideChatReplying: false }),
+      thread(laptop, "replying", "replying-main", message("hi", "2026-06-11T00:00:00.000Z")),
+      thread(laptop, "replying", "replying-chat", { ...chatThread, outsideChatReplying: true }),
       thread(laptop, "background", "background-run", {
         createdAt: at("2026-06-05T00:00:00.000Z"),
         ...pendingRequest("command"),
@@ -177,6 +190,8 @@ describe("deriveBotList", () => {
       dozing: "dozing",
       interviewing: "hatching",
       hatched: "idle",
+      answered: "idle",
+      replying: "working",
     });
   });
 
