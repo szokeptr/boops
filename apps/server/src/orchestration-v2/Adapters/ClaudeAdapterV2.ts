@@ -3626,13 +3626,14 @@ function isClaudeRootTurnFrame(message: SDKMessage): boolean {
   );
 }
 
-/** Claude has taken the prompt into the conversation: the model answers it, or its work runs. */
-function isClaudeAnswerFrame(message: SDKMessage): boolean {
-  return (
-    (message.type === "system" && message.subtype === "task_started") ||
-    ((message.type === "assistant" || message.type === "stream_event") &&
-      message.parent_tool_use_id == null)
-  );
+/** The root answer a frame belongs to, streamed or whole. */
+function claudeAnswerId(message: SDKMessage): string | undefined {
+  if (message.type === "assistant" && message.parent_tool_use_id == null) return message.message.id;
+  return message.type === "stream_event" &&
+    message.event.type === "message_start" &&
+    message.parent_tool_use_id == null
+    ? message.event.message.id
+    : undefined;
 }
 
 // The CLI answers a control request such as setModel with a replayed local-command user frame.
@@ -4917,6 +4918,7 @@ interface ActiveClaudeTurnContext {
   nativeWakeStarted: boolean;
   // Done once Claude answers the latest prompt or steer, or the turn ends.
   latestPromptAnswered: Deferred.Deferred<void>;
+  latestAnswerId: string | null;
   gatedFramesBeforeEcho: number;
   readonly heldRootFrames: Array<SDKMessage>;
 }
@@ -11465,12 +11467,14 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           ) {
             yield* completeProviderRetry(context, yield* DateTime.now);
           }
-          if (
-            context !== null &&
-            liveQuery?.query === input.query &&
-            isClaudeAnswerFrame(message)
-          ) {
-            yield* Deferred.succeed(context.latestPromptAnswered, undefined);
+          if (context !== null && liveQuery?.query === input.query) {
+            // The rest of an answer a steer stopped can still arrive, so only a new one counts.
+            const answerId = claudeAnswerId(message);
+            const answers = answerId !== undefined && answerId !== context.latestAnswerId;
+            if (answers) context.latestAnswerId = answerId;
+            if (answers || (message.type === "system" && message.subtype === "task_started")) {
+              yield* Deferred.succeed(context.latestPromptAnswered, undefined);
+            }
           }
           if (
             context?.promptUuid === null &&
@@ -12658,6 +12662,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               promptStarted: false,
               nativeWakeStarted: false,
               latestPromptAnswered: yield* Deferred.make<void>(),
+              latestAnswerId: null,
               gatedFramesBeforeEcho: 0,
               heldRootFrames: [],
             };
