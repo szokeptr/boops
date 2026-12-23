@@ -259,10 +259,10 @@ function claudeSdkFrame(frame: unknown): SDKMessage {
 }
 
 /** Claude begins to answer the latest prompt, after which a steer may stop it. */
-const answerStarted = (sessionId: string) =>
+const answerStarted = (sessionId: string, answerId: string = "answer-started") =>
   claudeSdkFrame({
     type: "stream_event",
-    event: { type: "message_start", message: { id: "answer-started" } },
+    event: { type: "message_start", message: { id: answerId } },
     parent_tool_use_id: null,
     uuid: "00000000-0000-4000-8000-000000000aaa",
     session_id: sessionId,
@@ -2260,7 +2260,10 @@ describe("ClaudeAdapterV2 attachments", () => {
                           Effect.andThen(
                             Queue.offer(
                               messages,
-                              answerStarted("native-thread-claude-attachments"),
+                              answerStarted(
+                                "native-thread-claude-attachments",
+                                `answer-${offeredMessages.length}`,
+                              ),
                             ),
                           ),
                           Effect.andThen(() =>
@@ -6383,8 +6386,20 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.offerAndWait(answerStarted(WAKE_NATIVE_SESSION));
         yield* Fiber.join(second);
 
-        // Claude has not taken "second" yet, so a steer that stops it would overtake it.
+        // Claude has not taken "second" yet, only sent the rest of the answer it stopped, so a
+        // steer that stops it now would overtake it.
         const third = yield* steer("third");
+        yield* harness.offerAndWait(
+          claudeSdkFrame({
+            type: "assistant",
+            message: { id: "answer-started", role: "assistant", content: [] },
+            parent_tool_use_id: null,
+            uuid: "00000000-0000-4000-8000-000000000aab",
+            session_id: WAKE_NATIVE_SESSION,
+          }),
+        );
+        yield* TestClock.adjust("1 second");
+        assert.lengthOf(offered(), 2);
         yield* TestClock.adjust("5 seconds");
         yield* Fiber.join(third);
         assert.deepEqual(offered(), [
