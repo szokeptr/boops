@@ -9,6 +9,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
 import type { MenuProps } from "../../components/ui/Menu.types";
+import { cn } from "../../lib/cn";
 import { sharedDay, type SharedRowItem } from "./sharedMedia";
 
 export interface SharedItemAction {
@@ -57,16 +58,13 @@ export function SharedContentRow(props: {
             onPress={props.onOpen}
             className="min-h-[60px] flex-row items-center gap-3 py-2 pl-4 active:opacity-60"
           >
-            <View
-              className="size-11 items-center justify-center rounded-[10px] bg-subtle"
-              style={{ borderCurve: "continuous" }}
-            >
-              {body.kind === "link" ? (
-                <LinkIcon url={body.url} />
-              ) : (
+            {body.kind === "link" ? (
+              <LinkIcon url={body.url} />
+            ) : (
+              <View className={ICON_TILE_CLASS} style={{ borderCurve: "continuous" }}>
                 <PierreEntryIcon path={body.name} kind="file" size={22} />
-              )}
-            </View>
+              </View>
+            )}
             <View className="min-w-0 flex-1 gap-0.5">
               <Text
                 numberOfLines={body.kind === "link" ? 2 : 1}
@@ -75,12 +73,18 @@ export function SharedContentRow(props: {
               >
                 {title}
               </Text>
-              <Text
-                numberOfLines={1}
-                className="text-[13px] leading-[17px] tabular-nums text-foreground-muted"
-              >
-                {detail} · {sharedDay(item.sharedAt)}
-              </Text>
+              {/* A long address gives way; the date stays. */}
+              <View className="flex-row">
+                <Text
+                  numberOfLines={1}
+                  className="shrink text-[13px] leading-[17px] tabular-nums text-foreground-muted"
+                >
+                  {detail}
+                </Text>
+                <Text className="text-[13px] leading-[17px] tabular-nums text-foreground-muted">
+                  {` · ${sharedDay(item.sharedAt)}`}
+                </Text>
+              </View>
             </View>
           </Pressable>
         </SharedItemMenu>
@@ -102,6 +106,8 @@ export function SharedContentRow(props: {
   );
 }
 
+const ICON_TILE_CLASS = "size-11 items-center justify-center rounded-[10px] bg-subtle";
+
 const hostsWithoutIcon = new Set<string>();
 
 function LinkIcon(props: { readonly url: string }) {
@@ -109,20 +115,36 @@ function LinkIcon(props: { readonly url: string }) {
   const [failedHost, setFailedHost] = useState<string | null>(null);
   const uri =
     failedHost === host || hostsWithoutIcon.has(host) ? null : faviconUrlForOrigin(props.url);
-  return uri === null ? (
-    <SymbolView name="globe" size={20} tintColorClassName="accent-icon-subtle" type="monochrome" />
-  ) : (
-    <Image
-      source={{ uri }}
-      recyclingKey={host}
-      cachePolicy="memory-disk"
-      contentFit="contain"
-      accessible={false}
-      onError={() => {
-        hostsWithoutIcon.add(host);
-        setFailedHost(host);
-      }}
-      style={{ width: 22, height: 22, borderRadius: 4 }}
-    />
+  if (uri === null) {
+    return (
+      <View className={ICON_TILE_CLASS} style={{ borderCurve: "continuous" }}>
+        <SymbolView
+          name="globe"
+          size={20}
+          tintColorClassName="accent-icon-subtle"
+          type="monochrome"
+        />
+      </View>
+    );
+  }
+  return (
+    // Sites draw their icons for a white tab, so a dark one would vanish on a dark tile.
+    <View
+      className={cn(ICON_TILE_CLASS, "border border-border-subtle")}
+      style={{ borderCurve: "continuous", backgroundColor: "#ffffff" }}
+    >
+      <Image
+        source={{ uri }}
+        recyclingKey={host}
+        cachePolicy="memory-disk"
+        contentFit="contain"
+        accessible={false}
+        onError={() => {
+          hostsWithoutIcon.add(host);
+          setFailedHost(host);
+        }}
+        style={{ width: 24, height: 24, borderRadius: 4 }}
+      />
+    </View>
   );
 }
