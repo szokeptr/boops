@@ -238,25 +238,6 @@ jobs:
             ~/.cache/electron-builder/7zip@*/7zip-linux-*.tar.gz
           key: electron-builder-linux-tools-${{ inputs.arch }}-${{ hashFiles('node_modules/.pnpm/app-builder-lib@*/node_modules/app-builder-lib/out/toolsets/linux.js', 'node_modules/.pnpm/app-builder-lib@*/node_modules/app-builder-lib/out/toolsets/7zip.js') }}
 
-      # Only Xcode 26's actool compiles the Icon Composer app icon, and the
-      # macos-15 image defaults to Xcode 16.4.
-      - name: Select Xcode
-        if: inputs.platform == 'mac'
-        shell: bash
-        env:
-          XCODE_VERSION: "26.3"
-        run: |
-          set -euo pipefail
-          app="/Applications/Xcode_$XCODE_VERSION.app"
-          if [[ ! -d "$app" ]]; then
-            echo "::error::Xcode $XCODE_VERSION is not on this runner image. Installed: $(ls -d /Applications/Xcode*.app | xargs)"
-            exit 1
-          fi
-          sudo xcode-select --switch "$app"
-          sw_vers
-          xcodebuild -version
-          actool --version
-
       - name: Ensure Rosetta for macOS x64 bytecode generation
         if: inputs.platform == 'mac' && inputs.arch == 'x64'
         shell: bash
