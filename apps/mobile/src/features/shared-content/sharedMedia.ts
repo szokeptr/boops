@@ -4,7 +4,10 @@ import {
 } from "@t3tools/client-runtime/state/shared-content";
 import type { EnvironmentId, SharedContentBody, SharedContentItem } from "@t3tools/contracts";
 
+import * as Dialog from "../../components/ui/Dialog";
+import { downloadAndShareAttachment } from "../../lib/attachmentDownload";
 import type { MediaActionsSource } from "../../lib/mediaActionsSource";
+import { refreshAssetUrl } from "../../state/assets";
 
 export type SharedMediaItem = SharedContentItem & {
   readonly body: Extract<SharedContentBody, { readonly kind: "media" }>;
@@ -51,4 +54,31 @@ export function sharedHeading(item: SharedContentItem, botName: string) {
       minute: "2-digit",
     }),
   };
+}
+
+/** What a photo or video is, for people who cannot see it; file names rarely say. */
+export function sharedMediaLabel(item: SharedMediaItem, botName: string): string {
+  const { body } = item;
+  const kind = body.mediaType === "video" ? "Video" : "Photo";
+  const from = sharedContentSenderName(item.sender, botName);
+  const about = `${kind} from ${from === "You" ? "you" : from}, ${sharedDay(item.sharedAt)}`;
+  return body.caption === null ? about : `${body.caption}. ${about}`;
+}
+
+/** Opens the share sheet for a photo, video or file. */
+export async function shareSharedItem(environmentId: EnvironmentId, item: SharedContentItem) {
+  const source = sharedActionsSource(environmentId, item);
+  if (source === undefined || "attachment" in source) return;
+  try {
+    const url =
+      "uri" in source ? source.uri : await refreshAssetUrl(environmentId, source.resource);
+    if (url === null) throw new Error("Reconnect to this environment and try again.");
+    await downloadAndShareAttachment({
+      url,
+      attachment: { name: source.name, mimeType: source.mimeType },
+      signal: new AbortController().signal,
+    });
+  } catch (error) {
+    Dialog.alert("Could not share file", error instanceof Error ? error.message : "Try again.");
+  }
 }

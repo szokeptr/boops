@@ -16,7 +16,7 @@ import { useChildThreadInputs, useThreadReportedModelSelection } from "../../sta
 import { setComposerReply, type ComposerReply } from "../../state/composer-reply";
 import { UsageLimitRecoveryCard } from "./UsageLimitRecoveryCard";
 import { ChatGptUsageLimitNotice } from "./ChatGptUsageLimitNotice";
-import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import { useFocusEffect, useNavigation, useIsFocused } from "@react-navigation/native";
 import {
   effectiveSnoozed,
   threadWokeAt,
@@ -614,9 +614,12 @@ function ThreadDetailBody(
   })();
   // A message picked elsewhere opens the thread at that message: earlier
   // history loads until the message is in the feed, which then scrolls to it.
-  const jumpMessageId = useSyncExternalStore(subscribeThreadMessageJump, () =>
+  // The same conversation can also sit further down the stack; only the one on screen may answer.
+  const focused = useIsFocused();
+  const pendingJump = useSyncExternalStore(subscribeThreadMessageJump, () =>
     pendingThreadMessageJump(selectedThreadKey),
   );
+  const jumpMessageId = focused ? pendingJump : null;
   const jumpMessageLoaded =
     jumpMessageId !== null &&
     props.selectedThreadFeed.some(
@@ -1005,6 +1008,7 @@ function ThreadDetailBody(
     if (historyForJump?.loading) return;
     if (!historyForJump?.hasMoreHistory || historyForJump.error !== null) {
       finishThreadMessageJump(selectedThreadKey);
+      Dialog.alert("Could not find that message", "It may have been removed.");
       return;
     }
     loadEarlierForJump();

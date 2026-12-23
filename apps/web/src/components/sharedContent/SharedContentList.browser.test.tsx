@@ -1,6 +1,7 @@
 import {
   EnvironmentId,
   MessageId,
+  ProjectId,
   type SharedContentBody,
   type SharedContentItem,
   ThreadId,
@@ -54,31 +55,33 @@ const list = (items: ReadonlyArray<SharedContentItem>, more = false) => ({
 });
 
 describe("SharedContentList", () => {
-  it("opens a photo full screen and steps to older ones, asking for more near the end", async () => {
+  it("opens a photo full screen and steps to older ones", async () => {
     const photos = list(
       [
         photo("Sunset", "2026-12-20T12:00:00.000Z"),
         photo("Harbour", "2026-12-19T12:00:00.000Z"),
         photo("Old town", "2026-11-02T12:00:00.000Z"),
       ],
-      false,
+      true,
     );
     await using screen = await render(
       <SharedContentList
         kind="media"
         environmentId={environmentId}
+        projectId={ProjectId.make("scout")}
         botName="Scout"
         list={photos}
       />,
     );
     // A month to a section, newest first.
     await expect.element(screen.getByRole("heading")).toHaveLength(2);
+    // The end of a short list is already in view, so the next page is on its way.
+    await vi.waitFor(() => expect(photos.loadMore).toHaveBeenCalled());
 
     await userEvent.click(screen.getByRole("button", { name: "Open Sunset" }));
     await expect.element(page.getByText(/^Sunset · Scout, /)).toBeVisible();
     await userEvent.keyboard("{ArrowRight}");
     await expect.element(page.getByText(/^Harbour · Scout, /)).toBeVisible();
-    expect(photos.loadMore).toHaveBeenCalled();
   });
 
   it("opens links on their site and shows any item in its conversation", async () => {
@@ -86,6 +89,7 @@ describe("SharedContentList", () => {
       <SharedContentList
         kind="link"
         environmentId={environmentId}
+        projectId={ProjectId.make("scout")}
         botName="Scout"
         list={list([
           item(

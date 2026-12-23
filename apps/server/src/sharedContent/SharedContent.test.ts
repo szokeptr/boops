@@ -3,6 +3,7 @@ import { assert, it } from "@effect/vitest";
 import {
   type ChatAttachment,
   ChatAttachmentId,
+  EnvironmentId,
   EventId,
   MessageId,
   type OrchestrationMessageContext,
@@ -14,6 +15,7 @@ import {
   type SharedContentKind,
   ThreadId,
 } from "@t3tools/contracts";
+import { hostedThreadLink } from "@t3tools/shared/threadLinks";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -312,7 +314,11 @@ it.effect("leaves out what was not put in front of the user", () =>
         },
       }),
       message("to-other-bot", 4, "Sent https://answer.example.com", { runId: asked }),
-      message("code", 5, "`https://code.example.com` and http://localhost:3000/preview"),
+      message(
+        "code",
+        5,
+        `\`https://code.example.com\`, http://localhost:3000/preview, ${hostedThreadLink({ environmentId: EnvironmentId.make("home"), threadId: routine })}`,
+      ),
       message("reference", 6, `Look at [chart.ts](${home}/chart.ts:12) and [home](${home})`),
       message("gone", 7, `![Deleted](${home}/deleted.png)`),
       message("error", 8, 'API Error: 524 {"type":"https://errors.example.com/524"}'),
@@ -374,6 +380,21 @@ it.effect("pages through everything once, showing a repeated link at its latest 
         `https://example.com/a${index}`,
       ]),
     ]);
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("lists a file once when the bot hands it over and links its own copy", () =>
+  Effect.gen(function* () {
+    const plan = { ...document(1, "pdf", "application/pdf"), name: "plan.pdf" };
+    const home = yield* setUp(["plan.pdf", "other.pdf"], [plan]);
+    yield* apply(
+      message("hand-over", 1, "", { by: "agent", senderThreadId: main, attachments: [plan] }),
+      message("link", 2, `[plan.pdf](${home}/plan.pdf) and [other.pdf](${home}/other.pdf)`),
+    );
+    assert.deepEqual(yield* labels("file"), ["other.pdf", "plan.pdf"]);
+    // Linked again much later, it is worth finding there too.
+    yield* apply(message("later", 40, `Still current: [plan.pdf](${home}/plan.pdf)`));
+    assert.deepEqual(yield* labels("file"), ["plan.pdf", "other.pdf", "plan.pdf"]);
   }).pipe(Effect.provide(layerTest)),
 );
 

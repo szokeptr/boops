@@ -7,7 +7,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useSharedContentSummary } from "../../state/sharedContent";
 import { ListRow, ListSection } from "../projects/AddProjectScreen";
-import { isSharedMedia } from "./sharedMedia";
+import { isSharedMedia, sharedMediaLabel } from "./sharedMedia";
 import { SharedMediaThumbnail } from "./SharedMediaThumbnail";
 import { SharedMediaViewer } from "./SharedMediaViewer";
 import { useShowSharedMessage } from "./useShowSharedMessage";
@@ -78,7 +78,7 @@ export function BotProfileShared(props: {
               <Pressable
                 key={item.id}
                 accessibilityRole="imagebutton"
-                accessibilityLabel={item.body.caption ?? item.body.name}
+                accessibilityLabel={sharedMediaLabel(item, props.botName)}
                 onPress={() => setOpenMediaId(item.id)}
                 className="aspect-square flex-1 overflow-hidden rounded-xl active:opacity-75"
                 style={{ borderCurve: "continuous" }}
@@ -92,10 +92,10 @@ export function BotProfileShared(props: {
       {openMediaId === null ? null : (
         <SharedMediaViewer
           environmentId={environmentId}
+          projectId={projectId}
           botName={props.botName}
           items={media}
           initialId={openMediaId}
-          onNearEnd={() => undefined}
           onShowInConversation={(item) => {
             setOpenMediaId(null);
             showMessage(item);

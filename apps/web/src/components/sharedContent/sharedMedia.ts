@@ -23,7 +23,7 @@ export const isSharedRow = (item: SharedContentItem): item is SharedRowItem =>
 const whenFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /** Who shared something and when, such as "You, 12 Dec 2026, 14:20". */
-function sharedDetail(item: SharedContentItem, botName: string): string {
+export function sharedDetail(item: SharedContentItem, botName: string): string {
   return `${sharedContentSenderName(item.sender, botName)}, ${whenFormat.format(new Date(item.sharedAt))}`;
 }
 

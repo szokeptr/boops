@@ -58,6 +58,7 @@ const INDEX_BATCH = 100;
 const INSERT_ROWS = 500;
 const RECENT_MEDIA = 8;
 const FILE_CHECKS = 16;
+const HANDED_OVER_SECONDS = 600;
 /** A reply that shares several things lands as several events. */
 const CHANGE_SETTLE = "400 millis";
 
@@ -204,6 +205,17 @@ const make = Effect.gen(function* () {
     Effect.mapError((cause) => new SharedContentError({ operation: "index", cause })),
   );
 
+  // A bot often hands a file over and links its own copy beside it; the one handed over stays.
+  const handedOverToo = sql`(
+    items.dedupe_key LIKE 'path:%' AND EXISTS (
+      SELECT 1 FROM shared_content_items AS sent
+      WHERE sent.thread_id = items.thread_id AND sent.kind = items.kind
+        AND sent.dedupe_key LIKE 'attachment:%'
+        AND json_extract(sent.body_json, '$.name') = json_extract(items.body_json, '$.name')
+        AND abs(unixepoch(sent.shared_at) - unixepoch(items.shared_at)) < ${HANDED_OVER_SECONDS}
+    )
+  )`;
+
   // Each link or file once, at its last mention.
   const latestItems = (projectId: ProjectId, kind: SharedContentKind | null) => sql`
     SELECT * FROM (
@@ -221,6 +233,7 @@ const make = Effect.gen(function* () {
         AND threads.deleted_at IS NULL
         AND ${kind === null ? sql`TRUE` : sql`items.kind = ${kind}`}
         AND ${shownMessageCondition(sql)}
+        AND NOT ${handedOverToo}
     )
     WHERE mention = 1
   `;
@@ -295,19 +308,23 @@ const make = Effect.gen(function* () {
     let before = input.before;
     // Files that are gone leave a page short, so read on until it is full.
     for (;;) {
-      const wanted = input.limit - items.length;
       const rows = yield* NodeSqliteClient.readOnly(
-        loadItems({ ...input, before, limit: wanted + 1 }),
+        loadItems({ ...input, before, limit: input.limit + 1 }),
       );
-      const page = rows.slice(0, wanted);
-      const loaded = yield* Effect.forEach(page, toItem, { concurrency: FILE_CHECKS });
-      for (const item of loaded) if (item !== null) items.push(item);
-      const last = page.at(-1);
-      const more = rows.length > wanted;
-      if (last !== undefined) before = [last.sharedAt, last.messageId, last.position];
-      if (!more || items.length >= input.limit) {
-        return { items, nextCursor: more && before !== null ? encodeCursor(before) : null };
+      const loaded = yield* Effect.forEach(rows.slice(0, input.limit), toItem, {
+        concurrency: FILE_CHECKS,
+      });
+      for (const [index, item] of loaded.entries()) {
+        const { sharedAt, messageId, position } = rows[index]!;
+        before = [sharedAt, messageId, position];
+        if (item === null) continue;
+        items.push(item);
+        if (items.length === input.limit) {
+          const more = index + 1 < rows.length;
+          return { items, nextCursor: more ? encodeCursor(before) : null };
+        }
       }
+      if (rows.length <= input.limit) return { items, nextCursor: null };
     }
   });
 
@@ -361,7 +378,8 @@ const make = Effect.gen(function* () {
       Stream.filter(
         (event) =>
           (event.type === "message.updated" && !event.payload.streaming) ||
-          event.type === "run.updated" ||
+          (event.type === "run.updated" &&
+            (event.payload.status === "rolled_back" || event.payload.status === "cancelled")) ||
           event.type === "thread.deleted",
       ),
       Stream.debounce(CHANGE_SETTLE),

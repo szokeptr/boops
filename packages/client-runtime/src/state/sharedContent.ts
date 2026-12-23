@@ -21,6 +21,7 @@ import {
 } from "./runtime.ts";
 
 const PAGE_SIZE = 60;
+const LIST_IDLE_TTL_MS = 10 * 60_000;
 
 export interface SharedContentTarget {
   readonly environmentId: EnvironmentId;
@@ -40,7 +41,7 @@ export function createSharedContentEnvironmentAtoms<R, E>(
     label: "environment-data:shared-content:page",
     tag: WS_METHODS.sharedContentList,
     staleTimeMs: 30_000,
-    // Only the newest page moves when something is shared; older ones hold what came before it.
+    // Something newly shared changes the newest page; the list below bridges what it pushes out.
     refreshTrigger: ({ environmentId, input }) =>
       input.cursor === undefined
         ? Atom.make((get) =>
@@ -68,9 +69,10 @@ export function createSharedContentEnvironmentAtoms<R, E>(
     ];
     return { environmentId, projectId, kind };
   };
-  // The pages asked for after the newest. Forgotten once nothing shows the list.
+  // The pages asked for after the newest, kept a while so that coming back finds the same place.
   const olderFamily = Atom.family((key: string) =>
     Atom.make<ReadonlyArray<string>>([]).pipe(
+      Atom.setIdleTTL(LIST_IDLE_TTL_MS),
       Atom.withLabel(`environment-data:shared-content:older:${key}`),
     ),
   );
@@ -78,8 +80,14 @@ export function createSharedContentEnvironmentAtoms<R, E>(
     const target = targetOf(key);
     return Atom.make((get): SharedContentList => {
       const older = get(olderFamily(key));
+      const newest = get(pageOf(target, undefined));
+      const next = AsyncResult.getOrElse(newest, () => null)?.nextCursor ?? null;
+      // What was shared since pushed items off the newest page, ahead of where the next one starts.
+      const bridge =
+        older.length > 0 && next !== null && next !== older[0] ? get(pageOf(target, next)) : null;
       return joinSharedContentPages(
-        [undefined, ...older].map((cursor) => get(pageOf(target, cursor))),
+        [newest, ...older.map((cursor) => get(pageOf(target, cursor)))],
+        bridge,
       );
     }).pipe(Atom.withLabel(`environment-data:shared-content:list:${key}`));
   });
@@ -117,8 +125,15 @@ export interface SharedContentList {
 }
 
 /** Pages as one list, newest first. Something shared again shows once, at its latest mention. */
-export function joinSharedContentPages(results: ReadonlyArray<PageResult>): SharedContentList {
+export function joinSharedContentPages(
+  results: ReadonlyArray<PageResult>,
+  /** The page right after the newest, where that is no longer where the second one starts. */
+  bridge: PageResult | null = null,
+): SharedContentList {
   const items = new Map<string, SharedContentItem>();
+  const add = (page: SharedContentPage | null) => {
+    for (const item of page?.items ?? []) if (!items.has(item.id)) items.set(item.id, item);
+  };
   let nextCursor: string | null = null;
   for (const [index, result] of results.entries()) {
     const page = AsyncResult.getOrElse(result, () => null);
@@ -132,7 +147,8 @@ export function joinSharedContentPages(results: ReadonlyArray<PageResult>): Shar
         failed,
       };
     }
-    for (const item of page.items) if (!items.has(item.id)) items.set(item.id, item);
+    add(page);
+    if (index === 0 && bridge !== null) add(AsyncResult.getOrElse(bridge, () => null));
     nextCursor = page.nextCursor;
   }
   return {
@@ -142,6 +158,23 @@ export function joinSharedContentPages(results: ReadonlyArray<PageResult>): Shar
     nextCursor,
     failed: false,
   };
+}
+
+/**
+ * What an open viewer steps through. Something shared meanwhile would move every item along, so
+ * only older ones join.
+ */
+export function galleryItems<Item extends Pick<SharedContentItem, "id" | "sharedAt">>(
+  opened: ReadonlyArray<Item>,
+  latest: ReadonlyArray<Item>,
+): ReadonlyArray<Item> {
+  const oldest = opened.at(-1);
+  if (oldest === undefined) return opened;
+  const ids = new Set(opened.map((item) => item.id));
+  return [
+    ...opened,
+    ...latest.filter((item) => !ids.has(item.id) && item.sharedAt <= oldest.sharedAt),
+  ];
 }
 
 /** The asset that opens a shared photo, video or file; null when it lives on another site. */

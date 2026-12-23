@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { AssistantCitation } from "@t3tools/contracts";
 import { type AtomCommandSuccess, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { isAgentSelfSentMessage } from "@t3tools/client-runtime/user-message";
+import { isWholeMessageCitation } from "@t3tools/shared/assistantCitations";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 import type { TimelineEntry } from "../../session-logic";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
@@ -148,8 +149,16 @@ export function citedThreadSnapshot(input: {
   };
 }
 
+/** A reply or a jump points at a message, so there is no quote to speak of. */
+const MESSAGE_NOT_FOUND = {
+  title: "Could not find that message",
+  description: "It may have been removed. Load earlier turns to look for it yourself.",
+};
+
 interface CitedHistoryKey {
   readonly key: string;
+  /** Whether the citation points at a whole message rather than a passage in one. */
+  readonly whole: boolean;
   readonly environmentId: AssistantCitationRequest["citation"]["environmentId"];
   readonly threadId: AssistantCitationRequest["citation"]["threadId"];
   readonly messageId: AssistantCitationRequest["citation"]["messageId"];
@@ -188,7 +197,7 @@ function waitForSettledThread(
  * Plain-object keys compare structurally, so one activation is one procedure.
  */
 const citedHistoryAtom = Atom.family(
-  ({ key, environmentId, threadId, messageId, role }: CitedHistoryKey) => {
+  ({ key, whole, environmentId, threadId, messageId, role }: CitedHistoryKey) => {
     const ref = { environmentId, threadId };
     const threadAtom = environmentThreadDetails.quietThreadAtom(ref);
     const historyAtom = environmentThreadDetails.historyAtom(ref);
@@ -233,8 +242,8 @@ const citedHistoryAtom = Atom.family(
         if (outcome._tag === "failed") {
           toastManager.add({
             type: "warning",
-            title: outcome.title,
-            description: outcome.description,
+            title: whole ? MESSAGE_NOT_FOUND.title : outcome.title,
+            description: whole ? MESSAGE_NOT_FOUND.description : outcome.description,
           });
         }
         get.setSelf({ _tag: outcome._tag });
@@ -252,6 +261,7 @@ export function useCitedHistory(request: AssistantCitationRequest | null): Cited
       ? NO_CITED_HISTORY_ATOM
       : citedHistoryAtom({
           key: request.key,
+          whole: isWholeMessageCitation(request.citation),
           environmentId: request.citation.environmentId,
           threadId: request.citation.threadId,
           messageId: request.citation.messageId,
