@@ -165,7 +165,6 @@ export function FloatingWorkingControl(props: {
     hasQueue ||
     (props.devicePreview !== null && props.browserPreview !== null);
   const statusInteractive =
-    props.status?.kind === "connection" ||
     props.status?.kind === "child-input" ||
     props.status?.kind === "background" ||
     props.status?.kind === "progress";
@@ -408,30 +407,6 @@ function FloatingStatusLabel(props: {
       >
         <SymbolView name="text.bubble" size={13} tintColorClassName="foreground" />
         <Text className="shrink font-t3-medium text-xs text-foreground" numberOfLines={1}>
-          {props.status.label}
-        </Text>
-      </StatusLabelRow>
-    );
-  }
-  if (props.status.kind === "connection") {
-    return (
-      <StatusLabelRow
-        key="connection"
-        accessibilityLabel={props.status.label}
-        accessibilityRole="button"
-        className="gap-2"
-        onLayout={props.onLayout}
-        onPress={props.status.onPress}
-      >
-        {props.status.tone === "reconnecting" ? (
-          <AppActivityIndicator size="small" colorClassName="accent-icon-muted" />
-        ) : (
-          <View className="h-2 w-2 rounded-full bg-red-500" />
-        )}
-        <Text
-          className="max-w-[260px] shrink font-t3-medium text-xs text-foreground"
-          numberOfLines={1}
-        >
           {props.status.label}
         </Text>
       </StatusLabelRow>
