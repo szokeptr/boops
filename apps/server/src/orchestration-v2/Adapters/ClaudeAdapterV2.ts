@@ -365,6 +365,9 @@ const WORKFLOW_MEMBER_TRANSCRIPT_FLUSH_MS = 500;
 // A steer waits at most this long, from its request, for its foreground
 // subagents to move to the background before it is sent.
 const BACKGROUND_MOVE_TIMEOUT_MS = 5_000;
+// Priority "now" stops what Claude is doing. A prompt it has not begun to answer goes back behind
+// the steer, so a steer waits at most this long for the answer and then takes its turn instead.
+const PROMPT_ANSWER_TIMEOUT_MS = 5_000;
 // How long a Stop waits for the CLI to exit before the user is offered Force stop.
 const CLAUDE_STOP_CONFIRM_TIMEOUT_MS = 10_000;
 // Matches the stderr tail the SDK keeps for a CLI it spawns itself.
@@ -3623,6 +3626,15 @@ function isClaudeRootTurnFrame(message: SDKMessage): boolean {
   );
 }
 
+/** Claude has taken the prompt into the conversation: the model answers it, or its work runs. */
+function isClaudeAnswerFrame(message: SDKMessage): boolean {
+  return (
+    (message.type === "system" && message.subtype === "task_started") ||
+    ((message.type === "assistant" || message.type === "stream_event") &&
+      message.parent_tool_use_id == null)
+  );
+}
+
 // The CLI answers a control request such as setModel with a replayed local-command user frame.
 // It belongs to no turn, so on an idle session it is not the start of a wake.
 function isClaudeLocalCommandEcho(message: SDKMessage): boolean {
@@ -4903,6 +4915,8 @@ interface ActiveClaudeTurnContext {
   promptEcho: "pending" | "confirmed";
   promptStarted: boolean;
   nativeWakeStarted: boolean;
+  // Done once Claude answers the latest prompt or steer, or the turn ends.
+  latestPromptAnswered: Deferred.Deferred<void>;
   gatedFramesBeforeEcho: number;
   readonly heldRootFrames: Array<SDKMessage>;
 }
@@ -8822,6 +8836,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           readonly threadDisposition?: "reusable" | "broken";
           readonly result?: SDKResultMessage;
         }) {
+          yield* Deferred.succeed(requested.context.latestPromptAnswered, undefined);
           // A turn stopped by the retry budget settles as failed with the retry's error.
           const retryBudgetFailure = requested.context.retryBudgetFailure;
           const input =
@@ -11451,6 +11466,13 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             yield* completeProviderRetry(context, yield* DateTime.now);
           }
           if (
+            context !== null &&
+            liveQuery?.query === input.query &&
+            isClaudeAnswerFrame(message)
+          ) {
+            yield* Deferred.succeed(context.latestPromptAnswered, undefined);
+          }
+          if (
             context?.promptUuid === null &&
             liveQuery?.query === input.query &&
             isClaudeRootTurnFrame(message)
@@ -12635,6 +12657,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               promptEcho: isClaudeProviderContinuationTurn(turnInput) ? "confirmed" : "pending",
               promptStarted: false,
               nativeWakeStarted: false,
+              latestPromptAnswered: yield* Deferred.make<void>(),
               gatedFramesBeforeEcho: 0,
               heldRootFrames: [],
             };
@@ -13025,11 +13048,6 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
 
         const steerTurn = Effect.fn("ClaudeAdapterV2.steerTurn")(
           function* (turnInput: ProviderAdapter.ProviderAdapterV2SteerInput) {
-            // Measured from the request, not from when the moves are forked:
-            // building the message and the moves can take clock time a timer
-            // started later would not count, and the steer would wait past it.
-            const backgroundDeadline =
-              (yield* Clock.currentTimeMillis) + BACKGROUND_MOVE_TIMEOUT_MS;
             const existing = yield* Ref.get(queryContext);
             if (existing === null) {
               return yield* new ProviderAdapter.ProviderAdapterProtocolError({
@@ -13044,6 +13062,12 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 detail: `Claude provider turn ${turnInput.providerTurnId} is not the active turn.`,
               });
             }
+            const answered = yield* Deferred.await(currentTurn.latestPromptAnswered).pipe(
+              Effect.timeoutOption(PROMPT_ANSWER_TIMEOUT_MS),
+            );
+            // Measured from here, so building the message and the moves count against it.
+            const backgroundDeadline =
+              (yield* Clock.currentTimeMillis) + BACKGROUND_MOVE_TIMEOUT_MS;
             const pdfReservation = yield* reserveClaudePdfBudget(
               pdfBudgets.get(existing.nativeThreadId) ??
                 makeClaudeAttachmentBudget({
@@ -13074,7 +13098,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 ).promptEffort,
               ),
               attachments: turnInput.message.attachments,
-              priority: "now",
+              priority: Option.isSome(answered) ? "now" : "next",
               attachmentsDir,
               fileSystem,
               pdfReservation,
@@ -13104,6 +13128,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               next.add(turnInput.providerTurnId);
               return next;
             });
+            const steerAnswered = yield* Deferred.make<void>();
+            currentTurn.latestPromptAnswered = steerAnswered;
             yield* Effect.uninterruptibleMask((restore) =>
               restore(
                 existing.query.offer(userMessage, () => {
@@ -13115,6 +13141,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                     pdfReservation.commit();
                   }),
                 ),
+                // Claude never got it, so nothing answers it.
+                Effect.tapCause(() => Deferred.succeed(steerAnswered, undefined)),
               ),
             );
           },
