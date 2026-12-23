@@ -1,6 +1,8 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as ThreadHistoryController from "./threadHistoryController.ts";
 
@@ -46,7 +48,23 @@ describe("ThreadHistoryController", () => {
       expect(older.calls).toBe(0);
 
       yield* controller.unregister(newerRegistration);
-      expect(yield* controller.loadEarlier(ENV, THREAD)).toEqual({ _tag: "noop" });
+      const unanswered = yield* controller.loadEarlier(ENV, THREAD).pipe(Effect.forkChild);
+      yield* TestClock.adjust("1 minute");
+      expect(yield* Fiber.join(unanswered)).toEqual({ _tag: "noop" });
+    }).pipe(Effect.provide(ThreadHistoryController.layer)),
+  );
+
+  it.effect("answers a request made while the thread is still opening", () =>
+    Effect.gen(function* () {
+      const controller = yield* ThreadHistoryController.ThreadHistoryController;
+      // A thread seen before shows from memory before its loader is ready.
+      const early = yield* controller
+        .loadEarlier(ENV, THREAD)
+        .pipe(Effect.forkChild({ startImmediately: true }));
+      const opened = handler("opened");
+      yield* controller.register(ENV, THREAD, opened);
+      expect(yield* Fiber.join(early)).toEqual({ _tag: "loaded" });
+      expect(opened.calls).toBe(1);
     }).pipe(Effect.provide(ThreadHistoryController.layer)),
   );
 });
