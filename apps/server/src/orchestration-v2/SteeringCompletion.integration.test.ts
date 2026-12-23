@@ -2087,3 +2087,118 @@ it.effect("a side chat that opens with /goal gets its context on the next questi
     }),
   ),
 );
+
+it.effect("delivers messages sent during a compaction to the next turn, in order", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { events, started, steered, layer, startFirstTurn, send, read } =
+        yield* goalHarness("sent-while-compacting");
+      yield* Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        const awaitEvent = (predicate: (event: OrchestrationV2DomainEvent) => boolean) =>
+          orchestrator.streamDomainEvents.pipe(
+            Stream.filter(predicate),
+            Stream.take(1),
+            Stream.runDrain,
+            Effect.forkScoped,
+          );
+        const threadId = yield* startFirstTurn;
+        // Ends the running turn, then runs the next queued message until its turn takes input.
+        const finishTurn = Effect.gen(function* () {
+          const current = started.at(-1)!;
+          const turn = (yield* orchestrator.getThreadProjection(threadId)).providerTurns.find(
+            (candidate) => candidate.runAttemptId === current.attemptId,
+          )!;
+          const next = yield* awaitEvent(
+            (event) => event.type === "run.updated" && event.payload.status === "starting",
+          );
+          const settled = yield* awaitEvent(
+            (event) =>
+              event.type === "run.updated" &&
+              event.payload.id === current.runId &&
+              event.payload.status === "waiting",
+          );
+          const running = yield* awaitEvent(
+            (event) =>
+              event.type === "provider-turn.updated" &&
+              event.payload.status === "running" &&
+              event.payload.id !== turn.id,
+          );
+          yield* Queue.offer(events, {
+            type: "provider_turn.updated",
+            driver,
+            providerTurn: { ...turn, status: "completed", completedAt: yield* DateTime.now },
+          });
+          yield* Queue.offer(events, {
+            type: "turn.terminal",
+            driver,
+            providerThreadId: turn.providerThreadId,
+            providerTurnId: turn.id,
+            runOrdinal: current.runOrdinal,
+            status: "completed",
+            failure: null,
+            threadDisposition: "reusable",
+          });
+          yield* Fiber.join(settled);
+          yield* worker.drain();
+          yield* Fiber.join(next);
+          yield* worker.drain();
+          yield* Fiber.join(running);
+        });
+        yield* send("compact", "/compact", "queue");
+        yield* finishTurn;
+
+        yield* send("a", "a", "auto");
+        yield* send("b", "b", "auto");
+        yield* send("queued", "queued", "queue");
+        yield* send("c", "c", "auto");
+        const waiting = yield* orchestrator.getThreadProjection(threadId);
+        assert.deepEqual(
+          waiting.runs
+            .filter((run) => run.status === "queued")
+            .map((run) => [run.userMessageId, run.deliverWhenReady ?? false]),
+          [
+            [MessageId.make("message:a"), true],
+            [MessageId.make("message:b"), true],
+            [MessageId.make("message:queued"), false],
+            [MessageId.make("message:c"), true],
+          ],
+        );
+        const sentAt = new Map(waiting.runs.map((run) => [run.userMessageId, run.requestedAt]));
+
+        yield* TestClock.adjust("1 minute");
+        const delivered = yield* awaitEvent(
+          (event) =>
+            event.type === "turn-item.updated" &&
+            event.payload.type === "user_message" &&
+            event.payload.messageId === MessageId.make("message:c"),
+        );
+        yield* finishTurn;
+        yield* Fiber.join(delivered);
+        yield* worker.drain();
+
+        const { started: turns, queue } = yield* read(threadId);
+        assert.deepEqual(turns, ["first", "/compact", "a"]);
+        assert.deepEqual(steered, ["b", "c"]);
+        // The user queued this one, so it still waits for the turn to end.
+        assert.deepEqual(queue, ["queued"]);
+        const projection = yield* orchestrator.getThreadProjection(threadId);
+        assert.deepEqual(
+          projection.turnItems
+            .toSorted((left, right) => left.ordinal - right.ordinal)
+            .flatMap((item) =>
+              item.type === "user_message" && item.runId === started[2]!.runId
+                ? [[item.text, item.inputIntent, item.startedAt]]
+                : [],
+            ),
+          [
+            ["a", "queued_turn", sentAt.get(MessageId.make("message:a"))!],
+            ["b", "steer", sentAt.get(MessageId.make("message:b"))!],
+            ["c", "steer", sentAt.get(MessageId.make("message:c"))!],
+          ],
+        );
+      }).pipe(Effect.provide(layer));
+    }),
+  ),
+);

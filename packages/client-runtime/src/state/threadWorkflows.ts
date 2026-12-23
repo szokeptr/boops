@@ -3,6 +3,7 @@ import {
   isCompactionCommandMessage,
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ProviderCapabilities,
+  TurnItemId,
 } from "@t3tools/contracts";
 import { copySorted } from "@t3tools/shared/Array";
 
@@ -112,20 +113,119 @@ export function threadSupportsProviderHandoff(projection: Projection | null | un
   );
 }
 
+/**
+ * A message the user sent that waits only for the agent to listen again, for example while it
+ * compacts. It reads as sent. A stopped queue delivers nothing by itself, so a held one does not.
+ */
+function runWaitsForDelivery(run: Run): boolean {
+  return run.status === "queued" && run.deliverWhenReady === true && run.queueHeld !== true;
+}
+
+function inQueueOrder(runs: ReadonlyArray<Run>): ReadonlyArray<Run> {
+  return copySorted(
+    runs,
+    (left, right) =>
+      (left.queuePosition ?? left.ordinal) - (right.queuePosition ?? right.ordinal) ||
+      left.ordinal - right.ordinal,
+  );
+}
+
 export function getUserQueuedThreadRuns(
   projection: Pick<Projection, "runs" | "messages">,
 ): ReadonlyArray<Run> {
-  const automaticCompletionMessageIds = new Set(
+  const internalMessageIds = new Set(
     projection.messages
       .filter(
         (message) =>
-          message.delegatedCompletion !== undefined || message.notification !== undefined,
+          message.delegatedCompletion !== undefined ||
+          message.notification !== undefined ||
+          (message.sessionRollover !== undefined && message.createdBy === "system"),
       )
       .map((message) => message.id),
   );
   return projection.runs.filter(
-    (run) => run.status === "queued" && !automaticCompletionMessageIds.has(run.userMessageId),
+    (run) =>
+      run.status === "queued" &&
+      !runWaitsForDelivery(run) &&
+      !internalMessageIds.has(run.userMessageId),
   );
+}
+
+const waitingMessageItems = new WeakMap<Message, OrchestrationV2ProjectedTurnItem["item"]>();
+
+function waitingMessageItem(run: Run, message: Message): OrchestrationV2ProjectedTurnItem["item"] {
+  const cached = waitingMessageItems.get(message);
+  if (cached !== undefined) return cached;
+  const item: OrchestrationV2ProjectedTurnItem["item"] = {
+    id: TurnItemId.make(`waiting-message:${message.id}`),
+    threadId: run.threadId,
+    runId: run.id,
+    nodeId: run.rootNodeId,
+    providerThreadId: run.providerThreadId,
+    providerTurnId: null,
+    nativeItemRef: null,
+    parentItemId: null,
+    ordinal: run.ordinal * 100,
+    status: "completed",
+    title: null,
+    startedAt: run.requestedAt,
+    completedAt: run.requestedAt,
+    updatedAt: run.requestedAt,
+    type: "user_message",
+    messageId: message.id,
+    inputIntent: "turn_start",
+    text: message.text,
+    attachments: message.attachments,
+    ...(message.context === undefined ? {} : { context: message.context }),
+    createdBy: message.createdBy,
+    creationSource: message.creationSource,
+  };
+  waitingMessageItems.set(message, item);
+  return item;
+}
+
+/** Ends the timeline with the messages that wait for the agent, as the sent messages they are. */
+export function createWaitingMessageProjector() {
+  let previous: {
+    readonly runs: Projection["runs"];
+    readonly messages: Projection["messages"];
+    readonly rows: ReadonlyArray<unknown>;
+    readonly result: ReadonlyArray<unknown>;
+  } | null = null;
+  return <Row>(
+    projection: Pick<Projection, "runs" | "messages">,
+    rows: ReadonlyArray<Row | OrchestrationV2ProjectedTurnItem>,
+  ): ReadonlyArray<Row | OrchestrationV2ProjectedTurnItem> => {
+    const waiting = projection.runs.filter(runWaitsForDelivery);
+    if (waiting.length === 0) {
+      previous = null;
+      return rows;
+    }
+    if (
+      previous !== null &&
+      previous.runs === projection.runs &&
+      previous.messages === projection.messages &&
+      previous.rows === rows
+    ) {
+      return previous.result as ReadonlyArray<Row | OrchestrationV2ProjectedTurnItem>;
+    }
+    const messages = new Map(projection.messages.map((message) => [message.id, message]));
+    const result = [...rows];
+    for (const run of inQueueOrder(waiting)) {
+      const message = messages.get(run.userMessageId);
+      if (message === undefined) continue;
+      const item = waitingMessageItem(run, message);
+      result.push({
+        position: result.length,
+        visibility: "local",
+        sourceThreadId: item.threadId,
+        sourceItemId: item.id,
+        item,
+      });
+    }
+    previous = { runs: projection.runs, messages: projection.messages, rows, result };
+    return result;
+  };
 }
 
 export function deriveThreadQueueWorkflowState(projection: Projection): ThreadQueueWorkflowState {
@@ -143,12 +243,7 @@ export function deriveThreadQueueWorkflowState(projection: Projection): ThreadQu
     projection.providerTurns.some(
       (turn) => turn.runAttemptId === activeRun.activeAttemptId && turn.status === "running",
     );
-  const queuedRuns = copySorted(
-    getUserQueuedThreadRuns(projection),
-    (left, right) =>
-      (left.queuePosition ?? left.ordinal) - (right.queuePosition ?? right.ordinal) ||
-      left.ordinal - right.ordinal,
-  ).map((run) => {
+  const queuedRuns = inQueueOrder(getUserQueuedThreadRuns(projection)).map((run) => {
     const message = projection.messages.find((candidate) => candidate.id === run.userMessageId);
     return {
       run,

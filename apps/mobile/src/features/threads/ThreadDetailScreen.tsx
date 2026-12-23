@@ -881,7 +881,7 @@ function ThreadDetailBody(
         },
       };
     }
-    if (props.isCompacting && contentPresentationKind === "ready") {
+    if (!directMessage && props.isCompacting && contentPresentationKind === "ready") {
       return { kind: "compacting" };
     }
     if (
