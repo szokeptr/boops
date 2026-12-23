@@ -319,9 +319,11 @@ export function applyReport(
     state === "done" || state === "failed" || state === "stopped" ? end(next, state, now) : next;
   return {
     ...tracked,
-    // Hearing of the same ending again does not make it recent.
+    // Hearing of the same result again does not make it recent; another failure is news.
     item:
-      state === item.state && item.endedAt !== null ? { ...ended, endedAt: item.endedAt } : ended,
+      state !== "failed" && state === item.state && item.endedAt !== null
+        ? { ...ended, endedAt: item.endedAt }
+        : ended,
     // The bot has the news once it writes about it.
     wake: null,
     question: reopened ? null : tracked.question,
@@ -398,13 +400,12 @@ export function progressLeavesAt(tracked: TrackedProgress): number | null {
 }
 
 /**
- * What every list shows: work under way and what ended moments ago, each job once. What a helper
- * runs or posts is part of the helper's own job, until it needs the user or outlives the helper.
+ * Whether an item only repeats a helper's row: what a helper runs or posts is part of its job,
+ * until it needs the user or outlives the helper.
  */
-export function shownProgress(
+export function helperParts(
   all: ReadonlyArray<TrackedProgress>,
-  nowMs: number,
-): ReadonlyArray<ProgressItem> {
+): (tracked: TrackedProgress) => boolean {
   const helpers = new Map(
     all.flatMap(({ item }) =>
       item.follows?.type === "task" && item.follows.threadId !== null
@@ -412,7 +413,7 @@ export function shownProgress(
         : [],
     ),
   );
-  const isPart = ({ item, originThreadId }: TrackedProgress) => {
+  return ({ item, originThreadId }) => {
     const helper = helpers.get(originThreadId);
     return (
       helper !== undefined &&
@@ -420,9 +421,18 @@ export function shownProgress(
       item.state !== "needs-you" &&
       // Followed for itself, with its own link; the helper that waits on it is hidden instead.
       item.follows?.type !== "remote-thread" &&
-      (isProgressOpen(helper.state) || !isProgressOpen(item.state))
+      (isProgressOpen(helper.state) ||
+        (!isProgressOpen(item.state) && endedMs(item) <= endedMs(helper)))
     );
   };
+}
+
+/** What every list shows: work under way and what ended moments ago, each job once. */
+export function shownProgress(
+  all: ReadonlyArray<TrackedProgress>,
+  nowMs: number,
+): ReadonlyArray<ProgressItem> {
+  const isPart = helperParts(all);
   return all.flatMap((tracked) =>
     !tracked.hidden &&
     (progressHidesAt(tracked) ?? Number.POSITIVE_INFINITY) > nowMs &&

@@ -1,5 +1,6 @@
 import type { BotRow } from "@t3tools/client-runtime/state/bot-list";
 import {
+  finishedLine,
   progressConversationId,
   type ProgressEntry,
   progressLink,
@@ -117,10 +118,12 @@ export function FinishedRows(props: {
   const [only] = entries;
   if (only === undefined) return null;
   if (entries.length === 1) return props.renderRow(only, true);
+  const { label, names } = finishedLine(entries);
   return (
     <>
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel={`${label}: ${names}`}
         accessibilityState={{ expanded }}
         className="flex-row items-start gap-3 px-5 py-2.5 active:opacity-70"
         onPress={() => setExpanded(!expanded)}
@@ -133,12 +136,10 @@ export function FinishedRows(props: {
           />
         </View>
         <View className="min-w-0 flex-1">
-          <Text className="font-t3-semibold leading-snug text-foreground/75">
-            {entries.length} finished
-          </Text>
+          <Text className="font-t3-semibold leading-snug text-foreground/75">{label}</Text>
           {expanded ? null : (
             <Text textRole="label" numberOfLines={1} className="mt-0.5 text-foreground-muted">
-              {entries.map(({ item }) => item.title).join(", ")}
+              {names}
             </Text>
           )}
         </View>

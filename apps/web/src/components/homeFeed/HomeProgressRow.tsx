@@ -1,5 +1,9 @@
 import type { BotRow } from "@t3tools/client-runtime/state/bot-list";
-import { progressConversationId, type ProgressEntry } from "@t3tools/client-runtime/state/progress";
+import {
+  finishedLine,
+  progressConversationId,
+  type ProgressEntry,
+} from "@t3tools/client-runtime/state/progress";
 import type { ProgressItem, ThreadId } from "@t3tools/contracts";
 import {
   type ProgressFlagTone,
@@ -103,6 +107,7 @@ export function HomeFinishedRows(props: {
   const [only] = entries;
   if (only === undefined) return null;
   if (entries.length === 1) return props.renderRow(only);
+  const { label, names } = finishedLine(entries);
   return (
     <>
       <li className={inPanel ? "mx-2.5" : "-mx-3"}>
@@ -126,12 +131,10 @@ export function HomeFinishedRows(props: {
           </span>
           <span className="min-w-0 flex-1">
             <span className="block font-semibold text-foreground/75 text-sm leading-5.5">
-              {entries.length} finished
+              {label}
             </span>
             {expanded ? null : (
-              <span className="block truncate text-muted-foreground text-xs">
-                {entries.map(({ item }) => item.title).join(", ")}
-              </span>
+              <span className="block truncate text-muted-foreground text-xs">{names}</span>
             )}
           </span>
           <ChevronDownIcon

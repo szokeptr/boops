@@ -47,6 +47,7 @@ import {
   applyCheckAlive,
   applyReport,
   applySighting,
+  helperParts,
   progressHidesAt,
   progressLeavesAt,
   progressNote,
@@ -510,15 +511,26 @@ const make = Effect.gen(function* () {
       );
       if (known === undefined || !isProgressOpen(known.item.state)) yield* progress.found(work);
     }
+    const isPart = helperParts(tracked);
+    const isDue = (time: number | null) => time !== null && time <= nowMs;
     for (const entry of tracked) {
       const { item } = entry;
-      const leavesAt = progressLeavesAt(entry);
-      if (leavesAt !== null && leavesAt <= nowMs) {
-        yield* progress.change(item.id, () => null);
+      // Each change looks again: the work may have gone on since this sweep read it.
+      if (isDue(progressLeavesAt(entry))) {
+        yield* progress.change(item.id, (current) =>
+          isDue(progressLeavesAt(current)) ? null : current,
+        );
         continue;
       }
-      if (!entry.hidden && (progressHidesAt(entry) ?? Number.POSITIVE_INFINITY) <= nowMs) {
-        yield* progress.change(item.id, (current) => ({ ...current, hidden: true }));
+      // A part that ended stays part of its helper, also once the helper's own item is gone.
+      const isOver =
+        !isProgressOpen(item.state) && (isPart(entry) || isDue(progressHidesAt(entry)));
+      if (isOver && !entry.hidden) {
+        yield* progress.change(item.id, (current) =>
+          current.item.endedAt === item.endedAt && current.item.state === item.state
+            ? { ...current, hidden: true }
+            : current,
+        );
       }
       const bot = bots.get(item.projectId);
       if (bot === undefined) continue;

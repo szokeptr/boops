@@ -8,12 +8,15 @@ import { connectionLabel, connectionStatusLabel } from "@t3tools/client-runtime/
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import {
   botProgress,
+  finishedLine,
   foldProgress,
   listProgress,
+  type ProgressEntry,
   progressEntryKey,
 } from "@t3tools/client-runtime/state/progress";
 import type { ThreadId } from "@t3tools/contracts";
 import { progressView } from "@t3tools/shared/progress";
+import { useState } from "react";
 import { Platform, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -72,8 +75,32 @@ export function BotProfileDetails(props: {
   const progress = listProgress(
     botProgress(useProgress(), { environmentId: project.environmentId, projectId: project.id }),
   );
+  const work = foldProgress(progress?.rows ?? []);
   const finished = progress?.finished ?? [];
-  const work = [...foldProgress(progress?.rows ?? []), ...(finished.length === 1 ? finished : [])];
+  const [allFinished, setAllFinished] = useState(false);
+  const progressRow = (entry: ProgressEntry, isFirst: boolean) => {
+    const { item } = entry;
+    const view = progressView(item, now);
+    const status = [view.flag?.label, ...view.facts].filter(Boolean).join(" · ");
+    return (
+      <ListRow
+        key={progressEntryKey(entry)}
+        title={item.title}
+        titleWeight="regular"
+        subtitle={item.note === null ? status : `${status}\n${item.note}`}
+        icon={
+          <ProgressMark
+            item={item}
+            part={view.part}
+            moving={view.moving}
+            size={ROW_ICON_SIZE + 3}
+          />
+        }
+        isFirst={isFirst}
+        right={null}
+      />
+    );
+  };
   const tasks = useEnvironmentQuery(
     serverEnvironment.scheduledTasksLive({ environmentId: project.environmentId, input: {} }),
   );
@@ -93,39 +120,29 @@ export function BotProfileDetails(props: {
         <View className="gap-2 pt-2">
           <SectionTitle>{progress.title}</SectionTitle>
           <ListSection>
-            {work.map((entry, index) => {
-              const { item } = entry;
-              const view = progressView(item, now);
-              const status = [view.flag?.label, ...view.facts].filter(Boolean).join(" · ");
-              return (
-                <ListRow
-                  key={progressEntryKey(entry)}
-                  title={item.title}
-                  titleWeight="regular"
-                  subtitle={item.note === null ? status : `${status}\n${item.note}`}
-                  icon={
-                    <ProgressMark
-                      item={item}
-                      part={view.part}
-                      moving={view.moving}
-                      size={ROW_ICON_SIZE + 3}
-                    />
-                  }
-                  isFirst={index === 0}
-                  right={null}
-                />
-              );
-            })}
+            {work.map((entry, index) => progressRow(entry, index === 0))}
             {finished.length > 1 ? (
               <ListRow
-                title={`${finished.length} finished`}
+                title={finishedLine(finished).label}
                 titleWeight="regular"
-                subtitle={finished.map(({ item }) => item.title).join(", ")}
+                subtitle={allFinished ? undefined : finishedLine(finished).names}
                 icon={<RowIcon name="checkmark.circle" />}
                 isFirst={work.length === 0}
-                right={null}
+                onPress={() => setAllFinished(!allFinished)}
+                right={
+                  <SymbolView
+                    name={allFinished ? "chevron.up" : "chevron.down"}
+                    size={13}
+                    tintColorClassName="accent-icon-subtle"
+                  />
+                }
               />
             ) : null}
+            {finished.length === 1 || allFinished
+              ? finished.map((entry, index) =>
+                  progressRow(entry, finished.length === 1 && work.length + index === 0),
+                )
+              : null}
           </ListSection>
         </View>
       ) : null}

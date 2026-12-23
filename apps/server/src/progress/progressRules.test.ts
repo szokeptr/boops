@@ -162,7 +162,9 @@ describe("applyReport", () => {
     // Saying more about a result later does not make it fresh again.
     const retold = applyReport(done, { state: "done", note: "Booked for two" }, at(20));
     expect(retold.item).toMatchObject({ note: "Booked for two", endedAt: at(2) });
-    expect(applyReport(done, { state: "failed" }, at(20)).item.endedAt).toBe(at(20));
+    const failed = applyReport(done, { state: "failed" }, at(20));
+    expect(failed.item.endedAt).toBe(at(20));
+    expect(applyReport(failed, { state: "failed" }, at(40)).item.endedAt).toBe(at(40));
     const reopened = applyReport(done, { note: "Changing the date" }, at(30));
     expect(reopened.item).toMatchObject({
       state: "working",
@@ -241,6 +243,9 @@ describe("shownProgress", () => {
     const ended = work("Clean up photos", { ...done, follows: task });
     expect(shown(61, ended, ...parts)).toEqual(["Clean up photos", "Move 2019", ...own]);
     expect(shown(61, { ...ended, hidden: true }, ...parts)).toEqual(["Move 2019", ...own]);
+    // What went on after the helper says how it ended, too.
+    const late = work("Move 2019", { state: "failed", endedAt: at(90) }, part);
+    expect(shown(91, ended, late)).toEqual(["Move 2019"]);
   });
 
   it("keeps a thread elsewhere listed for itself when a helper started it", () => {
