@@ -33,7 +33,7 @@ import { ScrollArea } from "../ui/scroll-area";
 import { Spinner } from "../ui/spinner";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { SharedContentRow } from "./SharedContentRow";
-import { expandedSharedMedia, isSharedMedia } from "./sharedMedia";
+import { expandedSharedMedia, isSharedMedia, isSharedRow } from "./sharedMedia";
 import { SharedMediaTile } from "./SharedMediaTile";
 import { useShowSharedMessage } from "./useShowSharedMessage";
 
@@ -266,7 +266,7 @@ export function SharedContentList(props: {
             </ul>
           ) : (
             <ul className="-mx-2 flex list-none flex-col">
-              {items.map((item) => (
+              {items.filter(isSharedRow).map((item) => (
                 <SharedContentRow
                   key={item.id}
                   item={item}

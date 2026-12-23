@@ -182,17 +182,28 @@ export function sharedContentSenderName(sender: SharedContentSender, botName: st
   }
 }
 
-/** A link's two lines: what it is called, and where it goes. */
-export function sharedLinkText(link: { readonly url: string; readonly title: string | null }): {
-  readonly title: string;
-  readonly address: string;
-} {
-  const url = new URL(link.url);
-  const host = url.host.replace(/^www\./, "");
+/** A file or link as a row's two lines: what it is, then where it goes or who shared it. */
+export function sharedRowText(
+  item: Pick<SharedContentItem, "sender" | "sizeBytes"> & {
+    readonly body: Exclude<SharedContentBody, { readonly kind: "media" }>;
+  },
+  botName: string,
+): { readonly title: string; readonly detail: string } {
+  const { body, sender } = item;
+  const sharedBy = sharedContentSenderName(sender, botName);
+  // The bot shares most of it, so only others are named, unless there is nothing else to say.
+  const by = sender.type === "bot" ? [] : [sharedBy];
+  if (body.kind === "file") {
+    const extension = /\.([a-z0-9]{1,8})$/i.exec(body.name)?.[1]?.toUpperCase() ?? "File";
+    const size = item.sizeBytes === null ? [] : [formatAttachmentSize(item.sizeBytes)];
+    return { title: body.name, detail: [...by, extension, ...size].join(" · ") };
+  }
+  const url = new URL(body.url);
   const path = decodeSafely(`${url.pathname}${url.search}${url.hash}`).replace(/\/$/, "");
-  return link.title === null
-    ? { title: `${host}${path}`, address: host }
-    : { title: link.title, address: `${host}${path}` };
+  const address = `${url.host.replace(/^www\./, "")}${path}`;
+  return body.title === null
+    ? { title: address, detail: sharedBy }
+    : { title: body.title, detail: [...by, address].join(" · ") };
 }
 
 const decodeSafely = (value: string) => {
@@ -202,17 +213,6 @@ const decodeSafely = (value: string) => {
     return value;
   }
 };
-
-/** A file's kind and size, such as "PDF · 1.2 MB". */
-export function sharedFileDetail(file: {
-  readonly name: string;
-  readonly sizeBytes: number | null;
-}): string {
-  const extension = /\.([a-z0-9]{1,8})$/i.exec(file.name)?.[1]?.toUpperCase() ?? "File";
-  return file.sizeBytes === null
-    ? extension
-    : `${extension} · ${formatAttachmentSize(file.sizeBytes)}`;
-}
 
 /** A video's length as a clock, such as "1:07". */
 export function sharedVideoLength(durationMs: number): string {

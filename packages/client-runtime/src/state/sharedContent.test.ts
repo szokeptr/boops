@@ -7,7 +7,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   joinSharedContentPages,
   sharedContentRows,
-  sharedLinkText,
+  sharedRowText,
   sharedVideoLength,
 } from "./sharedContent.ts";
 
@@ -78,22 +78,41 @@ describe("sharedContentRows", () => {
   });
 });
 
+const bot = { type: "bot" } as const;
+const user = { type: "user" } as const;
+
 it.each([
   [
-    { url: "https://www.example.com/caf%C3%A9/?q=1", title: "Menu" },
-    { title: "Menu", address: "example.com/café/?q=1" },
+    "a named link by its text",
+    user,
+    { kind: "link", url: "https://www.example.com/caf%C3%A9/?q=1", title: "Menu" },
+    { title: "Menu", detail: "You · example.com/café/?q=1" },
   ],
   [
-    { url: "https://github.com/org/repo/pull/12/", title: null },
-    { title: "github.com/org/repo/pull/12", address: "github.com" },
+    "a bare link by its address",
+    bot,
+    { kind: "link", url: "https://github.com/org/repo/pull/12/", title: null },
+    { title: "github.com/org/repo/pull/12", detail: "Scout" },
   ],
-  // Not valid percent encoding, so it shows as written.
   [
-    { url: "https://example.com/100%", title: null },
-    { title: "example.com/100%", address: "example.com" },
+    "a link whose percent encoding is broken as written",
+    bot,
+    { kind: "link", url: "https://example.com/100%", title: null },
+    { title: "example.com/100%", detail: "Scout" },
   ],
-])("names a link by its text, else its address: %o", (input, expected) => {
-  expect(sharedLinkText(input)).toEqual(expected);
+  [
+    "a file by its name, kind and size",
+    user,
+    {
+      kind: "file",
+      name: "plan.v2.pdf",
+      mimeType: "application/pdf",
+      source: { type: "path", path: "/bots/scout/plan.v2.pdf" },
+    },
+    { title: "plan.v2.pdf", detail: "You · PDF · 2 KB" },
+  ],
+] as const)("describes %s", (_name, sender, body, expected) => {
+  expect(sharedRowText({ sender, body, sizeBytes: 2_000 }, "Scout")).toEqual(expected);
 });
 
 it.each([

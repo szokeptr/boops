@@ -612,7 +612,21 @@ function ThreadDetailBody(
         return null;
     }
   })();
-  const threadSyncLabel = useDelayedStatus(selectedThreadKey, realThreadSyncLabel);
+  // A message picked elsewhere opens the thread at that message: earlier
+  // history loads until the message is in the feed, which then scrolls to it.
+  const jumpMessageId = useSyncExternalStore(subscribeThreadMessageJump, () =>
+    pendingThreadMessageJump(selectedThreadKey),
+  );
+  const jumpMessageLoaded =
+    jumpMessageId !== null &&
+    props.selectedThreadFeed.some(
+      (entry) => entry.type === "message" && entry.id === jumpMessageId,
+    );
+  const threadSyncLabel = useDelayedStatus(
+    selectedThreadKey,
+    realThreadSyncLabel ??
+      (jumpMessageId !== null && !jumpMessageLoaded ? "Finding message…" : null),
+  );
   const connectionRetrying =
     props.connectionStateLabel === "connecting" || props.connectionStateLabel === "reconnecting";
   const retryError = connectionRetrying ? props.connectionError : null;
@@ -979,14 +993,6 @@ function ThreadDetailBody(
           (entry) => "acknowledged" in entry && entry.acknowledged === true,
         )));
   const selectedThreadFeed = props.selectedThreadFeed;
-  // A palette message result opens the thread at that message: earlier
-  // history loads until the message is in the feed, which then scrolls to it.
-  const jumpMessageId = useSyncExternalStore(subscribeThreadMessageJump, () =>
-    pendingThreadMessageJump(selectedThreadKey),
-  );
-  const jumpMessageLoaded =
-    jumpMessageId !== null &&
-    selectedThreadFeed.some((entry) => entry.type === "message" && entry.id === jumpMessageId);
   const historyForJump = props.historyControls;
   // History down to the message in one request; another page if it is not
   // there yet.
