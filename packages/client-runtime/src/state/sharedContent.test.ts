@@ -5,6 +5,7 @@ import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  galleryItems,
   joinSharedContentPages,
   sharedContentRows,
   sharedRowText,
@@ -33,6 +34,14 @@ describe("joinSharedContentPages", () => {
     expect(list).toMatchObject({ loaded: true, nextCursor: null });
   });
 
+  it("keeps what a new item pushed off the newest page", () => {
+    // "c" ended the newest page until "new" arrived, and the second page still starts after it.
+    const newest = page(["new", "a", "b"], "after-b");
+    const second = page(["d", "e"], null);
+    const list = joinSharedContentPages([newest, second], page(["c", "d", "e"], null));
+    expect(list.items.map((item) => item.id)).toEqual(["new", "a", "b", "c", "d", "e"]);
+  });
+
   it.each([
     ["on its way", AsyncResult.initial<never, never>(true), true, false],
     ["failed", AsyncResult.failure<never, Error>(Cause.fail(new Error("offline"))), false, true],
@@ -52,6 +61,13 @@ describe("joinSharedContentPages", () => {
       loaded: false,
     });
   });
+});
+
+it("lets only older items join a viewer that is open", () => {
+  const at = (day: number) => `2026-12-${String(day).padStart(2, "0")}T12:00:00.000Z`;
+  const opened = [link("b", at(20)), link("c", at(19))];
+  const latest = [link("new", at(21)), ...opened, link("d", at(18))];
+  expect(galleryItems(opened, latest).map((item) => item.id)).toEqual(["b", "c", "d"]);
 });
 
 describe("sharedContentRows", () => {

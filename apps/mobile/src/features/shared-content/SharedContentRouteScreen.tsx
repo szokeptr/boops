@@ -16,6 +16,7 @@ import { LegendList } from "@legendapp/list/react-native";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { useState } from "react";
 import { Platform, Pressable, useWindowDimensions, View } from "react-native";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { FilePreviewModal, type FilePreviewSource } from "../../components/FilePreviewModal";
@@ -35,7 +36,13 @@ import { useSharedContent } from "../../state/sharedContent";
 import { ArtifactCard } from "../artifacts/ArtifactGrid";
 import { useWorkspaceSettledContentWidth } from "../layout/workspace-content-width";
 import { SharedContentRow, type SharedItemAction, SharedItemMenu } from "./SharedContentRows";
-import { isSharedMedia, isSharedRow, type SharedMediaItem } from "./sharedMedia";
+import {
+  isSharedMedia,
+  isSharedRow,
+  sharedMediaLabel,
+  type SharedMediaItem,
+  shareSharedItem,
+} from "./sharedMedia";
 import { SharedMediaThumbnail } from "./SharedMediaThumbnail";
 import { SharedMediaViewer } from "./SharedMediaViewer";
 import { useShowSharedMessage } from "./useShowSharedMessage";
@@ -87,9 +94,14 @@ const TABS: ReadonlyArray<{
   },
 ];
 
+/** The back button beside the tabs, and the margins around both. */
+const BAR_BUTTON_ROOM = 92;
+const MAX_TABS_WIDTH = 400;
 const TILE_GAP = 2;
 const MIN_TILE = 118;
 const MIN_ARTIFACT = 170;
+/** Once the first month heading is out of view, a chip names the month instead. */
+const MONTH_CHIP_AFTER = 48;
 
 /** Everything shared with a bot, by kind and month. */
 export function SharedContentRouteScreen(props: SharedContentRouteScreenProps) {
@@ -99,17 +111,36 @@ export function SharedContentRouteScreen(props: SharedContentRouteScreenProps) {
   const projectId = ProjectId.make(params.projectId);
   const project = useProject(scopeProjectRef(environmentId, projectId));
   const [tab, setTab] = useState<SharedContentTab>(params.tab ?? "media");
-  const header = (
-    <View className="px-4 pt-1 pb-1">
-      <SegmentedControl options={TABS} selected={tab} onSelect={setTab} role="tab" />
-    </View>
-  );
-  const shared = { environmentId, projectId, botName: project?.title ?? "Bot", header };
+  const { width } = useWindowDimensions();
+  // In the bar, so the kinds stay at hand however far the list has scrolled.
+  const inBar = Platform.OS === "ios";
+  const shared = {
+    environmentId,
+    projectId,
+    botName: project?.title ?? "Bot",
+    header: inBar ? null : (
+      <View className="px-4 pt-1 pb-1">
+        <SharedContentTabs tab={tab} onSelect={setTab} />
+      </View>
+    ),
+  };
   return (
     <View className="flex-1 bg-screen">
       <AppBar
         title={project === null ? "Shared" : `Shared with ${project.title}`}
         {...(navigation.canGoBack() ? { onBack: () => navigation.goBack() } : {})}
+        {...(inBar
+          ? {
+              optionsVersion: [tab, width],
+              options: {
+                headerTitle: tabsTitle({
+                  tab,
+                  onSelect: setTab,
+                  width: Math.min(width - BAR_BUTTON_ROOM, MAX_TABS_WIDTH),
+                }),
+              },
+            }
+          : {})}
       />
       <ScreenContent surface="screen">
         {tab === "artifact" ? (
@@ -127,11 +158,29 @@ export function SharedContentRouteScreen(props: SharedContentRouteScreenProps) {
   );
 }
 
+interface SharedContentTabsProps {
+  readonly tab: SharedContentTab;
+  readonly onSelect: (tab: SharedContentTab) => void;
+}
+
+function SharedContentTabs(props: SharedContentTabsProps) {
+  return (
+    <SegmentedControl options={TABS} selected={props.tab} onSelect={props.onSelect} role="tab" />
+  );
+}
+
+/** The tabs as a navigation bar title, which sizes itself only from an explicit width. */
+const tabsTitle = (props: SharedContentTabsProps & { readonly width: number }) => () => (
+  <View style={{ width: props.width }}>
+    <SharedContentTabs tab={props.tab} onSelect={props.onSelect} />
+  </View>
+);
+
 interface SharedTabProps {
   readonly environmentId: EnvironmentId;
   readonly projectId: ProjectId;
   readonly botName: string;
-  readonly header: React.ReactElement;
+  readonly header: React.ReactElement | null;
 }
 
 function SharedItems(
@@ -200,6 +249,16 @@ function SharedItems(
         image: "bubble.left",
         run: () => showMessage(item),
       },
+      ...(body.kind !== "link"
+        ? [
+            {
+              id: "share",
+              title: "Save or share",
+              image: "square.and.arrow.up",
+              run: () => void shareSharedItem(environmentId, item),
+            },
+          ]
+        : []),
       ...(body.kind === "link"
         ? [
             {
@@ -231,6 +290,7 @@ function SharedItems(
                 <SharedItemMenu key={item.id} actions={actionsFor(item)}>
                   <MediaTile
                     environmentId={environmentId}
+                    botName={botName}
                     item={item}
                     size={tile}
                     onOpen={() => open(item)}
@@ -283,10 +343,10 @@ function SharedItems(
       {openMediaId === null ? null : (
         <SharedMediaViewer
           environmentId={environmentId}
+          projectId={projectId}
           botName={botName}
           items={media}
           initialId={openMediaId}
-          onNearEnd={list.loadMore}
           onShowInConversation={(item) => {
             setOpenMediaId(null);
             showMessage(item);
@@ -301,16 +361,16 @@ function SharedItems(
 
 function MediaTile(props: {
   readonly environmentId: EnvironmentId;
+  readonly botName: string;
   readonly item: SharedMediaItem;
   readonly size: number;
   readonly onOpen: () => void;
 }) {
   const { item } = props;
-  const { body } = item;
   return (
     <Pressable
       accessibilityRole="imagebutton"
-      accessibilityLabel={`${body.mediaType === "video" ? "Video" : "Photo"}, ${body.caption ?? body.name}`}
+      accessibilityLabel={sharedMediaLabel(item, props.botName)}
       accessibilityHint="Touch and hold for more"
       onPress={props.onOpen}
       className="active:opacity-75"
@@ -377,7 +437,7 @@ function MonthList<Item>(props: {
   readonly at: (item: Item) => string;
   readonly keyOf: (item: Item) => string;
   readonly estimatedRowSize: number;
-  readonly header: React.ReactElement;
+  readonly header: React.ReactElement | null;
   readonly footer?: React.ReactElement | null;
   readonly empty: React.ReactElement | null;
   readonly onEndReached?: () => void;
@@ -391,36 +451,73 @@ function MonthList<Item>(props: {
     at: props.at,
     key: props.keyOf,
   });
+  const months = monthOfEachRow(rows);
+  // Rows the translucent bar covers are on screen, but the month to name is the one below it.
+  const covered = Math.round(insets.top / props.estimatedRowSize);
+  const [topRow, setTopRow] = useState(0);
+  const [scrolled, setScrolled] = useState(false);
+  const month = months[Math.min(topRow + covered, months.length - 1)];
   return (
-    <LegendList
-      key={props.columns}
-      renderScrollComponent={Platform.OS === "ios" ? NativeScrollView : undefined}
-      data={rows}
-      keyExtractor={(row) => `${row.type}:${row.key}`}
-      getItemType={(row) => row.type}
-      renderItem={({ item: row }: { item: MonthRow<Item> }) =>
-        row.type === "month" ? (
-          <Text
-            accessibilityRole="header"
-            className="px-4 pt-5 pb-2 font-t3-bold text-[17px] text-foreground"
-          >
-            {row.title}
-          </Text>
-        ) : (
-          <>{props.renderRow(row.items)}</>
-        )
-      }
-      estimatedItemSize={props.estimatedRowSize}
-      onEndReached={props.onEndReached}
-      onEndReachedThreshold={1.5}
-      contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={{ paddingTop: 4, paddingBottom: Math.max(insets.bottom, 16) + 16 }}
-      style={{ flex: 1 }}
-      ListHeaderComponent={props.header}
-      ListFooterComponent={props.footer ?? null}
-      ListEmptyComponent={props.empty}
-    />
+    <>
+      <LegendList
+        key={props.columns}
+        renderScrollComponent={Platform.OS === "ios" ? NativeScrollView : undefined}
+        data={rows}
+        keyExtractor={(row) => `${row.type}:${row.key}`}
+        getItemType={(row) => row.type}
+        renderItem={({ item: row }: { item: MonthRow<Item> }) =>
+          row.type === "month" ? (
+            <Text
+              accessibilityRole="header"
+              className="px-4 pt-5 pb-2 font-t3-bold text-[17px] text-foreground"
+            >
+              {row.title}
+            </Text>
+          ) : (
+            <>{props.renderRow(row.items)}</>
+          )
+        }
+        estimatedItemSize={props.estimatedRowSize}
+        onViewableItemsChanged={({ viewableItems }) => {
+          const first = Math.min(...viewableItems.map(({ index }) => index));
+          if (Number.isFinite(first)) setTopRow(first);
+        }}
+        onScroll={(event) =>
+          setScrolled(event.nativeEvent.contentOffset.y + insets.top > MONTH_CHIP_AFTER)
+        }
+        scrollEventThrottle={32}
+        onEndReached={props.onEndReached}
+        onEndReachedThreshold={1.5}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{ paddingTop: 4, paddingBottom: Math.max(insets.bottom, 16) + 16 }}
+        style={{ flex: 1 }}
+        ListHeaderComponent={props.header ?? undefined}
+        ListFooterComponent={props.footer ?? null}
+        ListEmptyComponent={props.empty}
+      />
+      {scrolled && month !== undefined ? (
+        <Animated.View
+          pointerEvents="none"
+          entering={FadeIn.duration(140)}
+          exiting={FadeOut.duration(140)}
+          className="absolute inset-x-0 items-center"
+          style={{ top: insets.top + 8 }}
+        >
+          <View className="rounded-full bg-black/55 px-3 py-1">
+            <Text className="font-t3-bold text-[13px] text-white">{month}</Text>
+          </View>
+        </Animated.View>
+      ) : null}
+    </>
   );
+}
+
+function monthOfEachRow<Item>(rows: ReadonlyArray<MonthRow<Item>>): ReadonlyArray<string> {
+  let title = "";
+  return rows.map((row) => {
+    if (row.type === "month") title = row.title;
+    return title;
+  });
 }
 
 function useContentWidth(): number {

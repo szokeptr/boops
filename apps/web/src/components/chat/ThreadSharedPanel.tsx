@@ -5,10 +5,10 @@ import { useState } from "react";
 
 import { useSharedContentSummary } from "../../state/sharedContent";
 import type { SharedContentTab } from "../sharedContent/SharedContentPage";
-import { expandedSharedMedia, isSharedMedia } from "../sharedContent/sharedMedia";
+import { isSharedMedia } from "../sharedContent/sharedMedia";
+import { SharedMediaDialog } from "../sharedContent/SharedMediaDialog";
 import { SharedMediaTile } from "../sharedContent/SharedMediaTile";
 import { useShowSharedMessage } from "../sharedContent/useShowSharedMessage";
-import { ExpandedImageDialog } from "./ExpandedImageDialog";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { THREAD_DETAILS_PANEL_ICON_CLASS } from "./threadDetailsPanelStyles";
@@ -39,7 +39,6 @@ export function ThreadSharedPanel(props: { readonly project: EnvironmentProject 
       params: { environmentId, projectId: project.id },
       search: { tab },
     });
-  const openIndex = media.findIndex((item) => item.id === openId);
   return (
     <ThreadDetailsSection headingId="thread-details-shared-heading" title="Shared">
       {media.length > 0 ? (
@@ -65,24 +64,20 @@ export function ThreadSharedPanel(props: { readonly project: EnvironmentProject 
           </ThreadDetailsControl>
         ))}
       </div>
-      {openIndex >= 0 ? (
-        <ExpandedImageDialog
-          preview={{
-            index: openIndex,
-            images: media.map((item) =>
-              expandedSharedMedia(item, {
-                environmentId,
-                botName: project.title,
-                onShowInConversation: () => {
-                  setOpenId(null);
-                  showMessage(item);
-                },
-              }),
-            ),
+      {openId === null ? null : (
+        <SharedMediaDialog
+          environmentId={environmentId}
+          projectId={project.id}
+          botName={project.title}
+          items={media}
+          initialId={openId}
+          onShowInConversation={(item) => {
+            setOpenId(null);
+            showMessage(item);
           }}
           onClose={() => setOpenId(null)}
         />
-      ) : null}
+      )}
     </ThreadDetailsSection>
   );
 }

@@ -11,8 +11,16 @@ import type {
   SharedContentKind,
   SharedContentSummary,
 } from "@t3tools/contracts";
-import { useNavigate } from "@tanstack/react-router";
-import { AppWindowIcon, FileIcon, ImageIcon, LinkIcon, type LucideIcon, XIcon } from "lucide-react";
+import { useLocation, useNavigate } from "@tanstack/react-router";
+import {
+  AppWindowIcon,
+  FileIcon,
+  ImageIcon,
+  LinkIcon,
+  type LucideIcon,
+  MessageSquareIcon,
+  XIcon,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { useNowMinute } from "~/hooks/useNowMinute";
@@ -24,7 +32,6 @@ import { useSharedContent, useSharedContentSummary } from "~/state/sharedContent
 import { isElectron } from "../../env";
 import { ArtifactTile } from "../artifacts/ArtifactTile";
 import { BotAvatar } from "../bots/BotAvatar";
-import { ExpandedImageDialog } from "../chat/ExpandedImageDialog";
 import { AttachmentFilePreview } from "../files/AttachmentFilePreview";
 import { Button } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
@@ -33,7 +40,8 @@ import { ScrollArea } from "../ui/scroll-area";
 import { Spinner } from "../ui/spinner";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { SharedContentRow } from "./SharedContentRow";
-import { expandedSharedMedia, isSharedMedia, isSharedRow } from "./sharedMedia";
+import { isSharedMedia, isSharedRow, sharedDetail } from "./sharedMedia";
+import { SharedMediaDialog } from "./SharedMediaDialog";
 import { SharedMediaTile } from "./SharedMediaTile";
 import { useShowSharedMessage } from "./useShowSharedMessage";
 
@@ -97,6 +105,8 @@ export function SharedContentPage(props: {
   const summary = useSharedContentSummary(environmentId, projectId);
   const { artifacts, allowed } = useArtifacts(environmentId);
   const navigate = useNavigate();
+  const visit = useLocation({ select: (location) => location.state.__TSR_key ?? "" });
+  const [keepPlace] = useState(() => keepScrollPlace(visit));
   if (project === null) {
     return (
       <>
@@ -117,7 +127,10 @@ export function SharedContentPage(props: {
     <>
       <WorkspacePageHeader electron={isElectron} />
       <ScrollArea className="min-h-0 flex-1">
-        <div className="mx-auto flex w-full max-w-5xl flex-col px-5 pt-1 pb-20 sm:px-8">
+        <div
+          ref={keepPlace}
+          className="mx-auto flex w-full max-w-5xl flex-col px-5 pt-1 pb-20 sm:px-8"
+        >
           <header data-bot-greets="" className="flex items-center gap-4">
             <BotAvatar
               avatar={project.avatar ?? null}
@@ -160,6 +173,18 @@ export function SharedContentPage(props: {
     </>
   );
 }
+
+const placeByVisit = new Map<string, number>();
+
+/** Back from a jump to a message lands where the list was; a new visit starts at the top. */
+const keepScrollPlace = (visit: string) => (content: HTMLElement | null) => {
+  const viewport = content?.closest<HTMLElement>("[data-slot=scroll-area-viewport]");
+  if (!viewport) return;
+  viewport.scrollTop = placeByVisit.get(visit) ?? 0;
+  const remember = () => placeByVisit.set(visit, viewport.scrollTop);
+  viewport.addEventListener("scroll", remember, { passive: true });
+  return () => viewport.removeEventListener("scroll", remember);
+};
 
 /** Counts by tab; null for a tab this connection may not see. */
 function sharedCounts(
@@ -225,6 +250,7 @@ function SharedContentOfKind(props: {
     <SharedContentList
       kind={kind}
       environmentId={project.environmentId}
+      projectId={project.id}
       botName={project.title}
       list={list}
     />
@@ -234,20 +260,20 @@ function SharedContentOfKind(props: {
 export function SharedContentList(props: {
   readonly kind: SharedContentKind;
   readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
   readonly botName: string;
   readonly list: ReturnType<typeof useSharedContent>;
 }) {
-  const { kind, environmentId, botName, list } = props;
-  const [openId, setOpenId] = useState<string | null>(null);
+  const { kind, environmentId, projectId, botName, list } = props;
+  const [opened, setOpened] = useState<SharedContentItem | null>(null);
   const showMessage = useShowSharedMessage(environmentId);
   if (!list.loaded) {
     return list.failed ? <LoadFailed onRetry={list.retry} /> : <Loading />;
   }
   if (list.items.length === 0) return <NothingShared tab={kind} />;
 
-  const media = list.items.filter(isSharedMedia);
-  const openMedia = media.findIndex((item) => item.id === openId);
-  const openFile = list.items.find((item) => item.id === openId && item.body.kind === "file");
+  const openedMedia = opened?.body.kind === "media" ? opened.id : undefined;
+  const openFile = opened?.body.kind === "file" ? opened : null;
   return (
     <>
       <ByMonth items={list.items} at={(item) => item.sharedAt} keyOf={(item) => item.id}>
@@ -259,7 +285,7 @@ export function SharedContentList(props: {
                   <SharedMediaTile
                     environmentId={environmentId}
                     item={item}
-                    onOpen={() => setOpenId(item.id)}
+                    onOpen={() => setOpened(item)}
                   />
                 </li>
               ))}
@@ -271,7 +297,7 @@ export function SharedContentList(props: {
                   key={item.id}
                   item={item}
                   botName={botName}
-                  onOpenFile={() => setOpenId(item.id)}
+                  onOpenFile={() => setOpened(item)}
                   onShowInConversation={() => showMessage(item)}
                 />
               ))}
@@ -286,36 +312,29 @@ export function SharedContentList(props: {
           <Loading />
         </div>
       ) : null}
-      {openMedia >= 0 ? (
-        <ExpandedImageDialog
-          preview={{
-            index: openMedia,
-            images: media.map((item) =>
-              expandedSharedMedia(item, {
-                environmentId,
-                botName,
-                onShowInConversation: () => showMessage(item),
-              }),
-            ),
-          }}
-          onIndexChange={(index) => {
-            if (index >= media.length - NEAR_END) list.loadMore();
-          }}
-          onClose={() => setOpenId(null)}
+      {openedMedia === undefined ? null : (
+        <SharedMediaDialog
+          environmentId={environmentId}
+          projectId={projectId}
+          botName={botName}
+          items={list.items.filter(isSharedMedia)}
+          initialId={openedMedia}
+          onShowInConversation={showMessage}
+          onClose={() => setOpened(null)}
         />
-      ) : null}
+      )}
       {openFile ? (
         <SharedFileDialog
           environmentId={environmentId}
           item={openFile}
-          onClose={() => setOpenId(null)}
+          botName={botName}
+          onShowInConversation={() => showMessage(openFile)}
+          onClose={() => setOpened(null)}
         />
       ) : null}
     </>
   );
 }
-
-const NEAR_END = 6;
 
 /** A ref that calls back once its element comes within a screen of view. */
 const whenNear = (reach: () => void) => (element: HTMLElement | null) => {
@@ -392,6 +411,8 @@ function SharedArtifacts(props: {
 function SharedFileDialog(props: {
   readonly environmentId: EnvironmentId;
   readonly item: SharedContentItem;
+  readonly botName: string;
+  readonly onShowInConversation: () => void;
   readonly onClose: () => void;
 }) {
   const { environmentId, item } = props;
@@ -424,6 +445,13 @@ function SharedFileDialog(props: {
           }
           onClose={props.onClose}
         />
+        <div className="flex shrink-0 items-center justify-between gap-3 border-t px-4 py-2 text-muted-foreground text-xs">
+          <span className="min-w-0 truncate">{sharedDetail(item, props.botName)}</span>
+          <Button size="xs" variant="ghost" onClick={props.onShowInConversation}>
+            <MessageSquareIcon />
+            Show in conversation
+          </Button>
+        </div>
       </DialogPopup>
     </Dialog>
   );

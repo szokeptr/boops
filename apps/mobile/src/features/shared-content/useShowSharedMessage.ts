@@ -1,17 +1,19 @@
 import type { EnvironmentId, SharedContentItem } from "@t3tools/contracts";
+import { StackActions, useNavigation } from "@react-navigation/native";
 
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { requestThreadMessageJump } from "../threads/threadMessageJump";
-import { useSelectWorkspaceDetail } from "../workspace/useSelectWorkspaceDetail";
 
-/** Opens the conversation at the message something was shared in. */
+/** Opens the conversation at the message something was shared in; Back returns to the list. */
 export function useShowSharedMessage(environmentId: EnvironmentId) {
-  const selectDetail = useSelectWorkspaceDetail();
+  const navigation = useNavigation();
   return (item: Pick<SharedContentItem, "threadId" | "messageId">) => {
     requestThreadMessageJump(scopedThreadKey(environmentId, item.threadId), item.messageId);
-    selectDetail({
-      name: "Thread",
-      params: { environmentId: String(environmentId), threadId: String(item.threadId) },
-    });
+    navigation.dispatch(
+      StackActions.push("Thread", {
+        environmentId: String(environmentId),
+        threadId: String(item.threadId),
+      }),
+    );
   };
 }

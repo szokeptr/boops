@@ -11,6 +11,7 @@ import { resolveMarkdownFileLinkTarget } from "@t3tools/shared/markdownLinks";
 import { type MarkdownReference, markdownReferences } from "@t3tools/shared/markdownReferences";
 import { mediaMimeType } from "@t3tools/shared/mediaPreview";
 import { fileBasename, isNetworkPath } from "@t3tools/shared/path";
+import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 import { videoMimeType } from "@t3tools/shared/video";
 
 export interface SharedThing {
@@ -120,8 +121,8 @@ function webThing(reference: MarkdownReference): SharedThing | null {
       }),
     };
   }
-  // A page on the bot's own machine opens nowhere else.
-  if (isLocalLoopbackHost(url.hostname)) return null;
+  // A page on the bot's own machine opens nowhere else, and a conversation is not a web page.
+  if (isLocalLoopbackHost(url.hostname) || parseThreadLinkHref(url.href) !== null) return null;
   const withoutScheme = (value: string) => value.replace(/^https?:\/\//i, "").replace(/\/$/, "");
   const address = withoutScheme(url.href);
   return {

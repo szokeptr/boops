@@ -26,6 +26,7 @@ import { Atom } from "effect/reactivity";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { expandedImageKey } from "./ExpandedImagePreview";
 import { registerThreadOverlay } from "./threadOverlayRetention";
+import { MISSING_FILE_ACCESS_MESSAGE } from "@t3tools/client-runtime/state/assets";
 import { mediaReferenceFileName } from "@t3tools/client-runtime/media-reference";
 import { mediaMimeType, mediaMimeTypeFromExtension } from "@t3tools/shared/mediaPreview";
 
@@ -104,7 +105,11 @@ function ExpandedAssetImage({
   if (url._tag === "Failure" || failedSrc === url.url) {
     return (
       <ExpandedMediaFailure>
-        <p>Image unavailable. The file may have been moved or deleted.</p>
+        <p>
+          {url._tag === "Failure" && url.reason === "missing-file-access"
+            ? MISSING_FILE_ACCESS_MESSAGE
+            : "Image unavailable. The file may have been moved or deleted."}
+        </p>
       </ExpandedMediaFailure>
     );
   }

@@ -1,5 +1,6 @@
-import { sharedContentResource } from "@t3tools/client-runtime/state/shared-content";
-import type { EnvironmentId } from "@t3tools/contracts";
+import { MISSING_FILE_ACCESS_MESSAGE } from "@t3tools/client-runtime/state/assets";
+import { galleryItems, sharedContentResource } from "@t3tools/client-runtime/state/shared-content";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { GlassView, isGlassEffectAPIAvailable } from "expo-glass-effect";
 import { Image } from "expo-image";
 import { useEffectEvent, useRef, useState, type ReactNode } from "react";
@@ -36,7 +37,14 @@ import { assetImageCacheKey } from "../../lib/assetImageSource";
 import { usePreviewPresentation } from "../../lib/previewPresentation";
 import { useAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
 import { useMediaActions } from "../../state/mediaActions";
-import { sharedActionsSource, sharedHeading, type SharedMediaItem } from "./sharedMedia";
+import { useSharedContent } from "../../state/sharedContent";
+import {
+  isSharedMedia,
+  sharedActionsSource,
+  sharedHeading,
+  sharedMediaLabel,
+  type SharedMediaItem,
+} from "./sharedMedia";
 import { SharedMediaThumbnail } from "./SharedMediaThumbnail";
 
 const MAX_ZOOM = 5;
@@ -51,10 +59,11 @@ const BOTTOM_BAR = 64;
 
 interface SharedMediaViewerProps {
   readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
   readonly botName: string;
+  /** What was on screen when one was picked; everything older follows. */
   readonly items: ReadonlyArray<SharedMediaItem>;
   readonly initialId: string;
-  readonly onNearEnd: () => void;
   readonly onShowInConversation: (item: SharedMediaItem) => void;
   readonly onClose: () => void;
 }
@@ -85,16 +94,9 @@ function ViewerPages(props: SharedMediaViewerProps) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
-  // Something shared while this is open would push every page over; only older ones may join.
   const [opened] = useState(props.items);
-  const openedIds = new Set(opened.map((item) => item.id));
-  const oldest = opened.at(-1);
-  const items = [
-    ...opened,
-    ...props.items.filter(
-      (item) => !openedIds.has(item.id) && oldest !== undefined && item.sharedAt <= oldest.sharedAt,
-    ),
-  ];
+  const all = useSharedContent({ environmentId, projectId: props.projectId, kind: "media" });
+  const items = galleryItems(opened, all.items.filter(isSharedMedia));
   const [index, setIndex] = useState(() =>
     Math.max(
       0,
@@ -110,6 +112,7 @@ function ViewerPages(props: SharedMediaViewerProps) {
   const close = useEffectEvent(onClose);
   const [pull] = useState(() =>
     Gesture.Pan()
+      .maxPointers(1)
       .activeOffsetY(14)
       .failOffsetX([-14, 14])
       .onTouchesDown((_event, manager) => {
@@ -154,7 +157,7 @@ function ViewerPages(props: SharedMediaViewerProps) {
     setIndex(next);
     // A video's own controls need the bars around it.
     if (items[next].body.mediaType === "video") setChrome(true);
-    if (next >= items.length - NEAR_END) props.onNearEnd();
+    if (next >= items.length - NEAR_END) all.loadMore();
   };
 
   if (current === undefined) return null;
@@ -197,6 +200,7 @@ function ViewerPages(props: SharedMediaViewerProps) {
               ) : (
                 <PhotoPage
                   environmentId={environmentId}
+                  botName={botName}
                   item={item}
                   width={width}
                   height={height}
@@ -330,6 +334,7 @@ function ViewerGlass(props: {
 
 function PhotoPage(props: {
   readonly environmentId: EnvironmentId;
+  readonly botName: string;
   readonly item: SharedMediaItem;
   readonly width: number;
   readonly height: number;
@@ -393,16 +398,18 @@ function PhotoPage(props: {
         })
       }
       collapsable={false}
-      accessible
+      accessible={!failed}
       accessibilityRole="image"
-      accessibilityLabel={body.caption ?? body.name}
+      accessibilityLabel={sharedMediaLabel(item, props.botName)}
       style={{ width, height }}
     >
       {failed ? (
         <View className="flex-1 items-center justify-center gap-3 px-10">
           <SymbolView name="photo" size={34} tintColor="#8e8e93" type="monochrome" />
           <Text className="text-center text-[15px] text-white/70">
-            This photo could not be loaded. It may have been moved or deleted.
+            {asset._tag === "Failure" && asset.reason === "missing-file-access"
+              ? MISSING_FILE_ACCESS_MESSAGE
+              : "This photo could not be loaded. It may have been moved or deleted."}
           </Text>
         </View>
       ) : (
@@ -467,27 +474,32 @@ function VideoPage(props: {
   const refresh = useRefreshAssetUrl(environmentId, resource);
   const direct = body.source.type === "url" ? body.source.url : null;
   const uri = direct ?? (asset._tag === "Success" ? asset.url : null);
+  const [started, setStarted] = useState(false);
+  if (!active && started) setStarted(false);
   return (
     <View style={props.style}>
-      {active ? (
-        <MediaVideoPlayer
-          uri={uri}
-          {...(direct === null ? { resolvePlaybackUri: refresh } : {})}
-          name={body.name}
-          thumbnailKey={`shared-video:${environmentId}:${item.id}`}
-          unavailable={asset._tag === "Failure"}
-          expanded
-          autoPlay
-          visible
-          borderRadius={0}
-        />
-      ) : (
-        <View className="flex-1 justify-center">
-          <View className="aspect-video">
-            <SharedMediaThumbnail environmentId={environmentId} item={item} />
+      <View className="flex-1">
+        {active ? (
+          <MediaVideoPlayer
+            uri={uri}
+            {...(direct === null ? { resolvePlaybackUri: refresh } : {})}
+            name={body.name}
+            thumbnailKey={`shared-video:${environmentId}:${item.id}`}
+            unavailable={asset._tag === "Failure"}
+            expanded
+            autoPlay
+            visible
+            borderRadius={0}
+            onPlaybackStart={() => setStarted(true)}
+          />
+        ) : null}
+        {started || asset._tag === "Failure" ? null : (
+          // Until it plays, so a swipe never lands on a black screen.
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            <SharedMediaThumbnail environmentId={environmentId} item={item} fit="contain" />
           </View>
-        </View>
-      )}
+        )}
+      </View>
     </View>
   );
 }
