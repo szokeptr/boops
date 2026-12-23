@@ -1500,6 +1500,8 @@ const runForkWithFailingNativeSource = (forkFailures: number) => {
       ProviderReplayHarness.layerWithRegistry(
         { name: "fork-missing-native-source" },
         ProviderAdapterRegistry.layerFromAdapters([adapter]),
+        // The test drains the worker itself; a second one can still hold the turn start afterwards.
+        { runEffectWorker: false },
       ),
     ),
   );
