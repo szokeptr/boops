@@ -51,7 +51,7 @@ const FOLDED_OPEN = 3;
 
 export interface ProgressList {
   /** Says what is in the list, so nothing that is over reads as in progress. */
-  readonly title: "In progress" | "Needs a look" | "Just finished";
+  readonly title: "In progress" | "Needs a look" | "Just finished" | "Just stopped";
   /** Work under way, and what failed. */
   readonly rows: ReadonlyArray<ProgressEntry>;
   /** What just finished; a list shows more than one of these as a single line. */
@@ -62,14 +62,29 @@ export interface ProgressList {
 export function listProgress(entries: ReadonlyArray<ProgressEntry>): ProgressList | null {
   if (entries.length === 0) return null;
   const rows = entries.filter(({ item }) => !isProgressFinished(item));
+  const finished = entries.filter(({ item }) => isProgressFinished(item));
   return {
     title: rows.some(({ item }) => isProgressOpen(item.state))
       ? "In progress"
       : rows.length > 0
         ? "Needs a look"
-        : "Just finished",
+        : finished.some(({ item }) => item.state === "done")
+          ? "Just finished"
+          : "Just stopped",
     rows,
-    finished: entries.filter(({ item }) => isProgressFinished(item)),
+    finished,
+  };
+}
+
+/** The one line that stands for several finished entries: "2 finished, 1 stopped", and which. */
+export function finishedLine(finished: ReadonlyArray<ProgressEntry>) {
+  const done = finished.filter(({ item }) => item.state === "done").length;
+  const stopped = finished.length - done;
+  return {
+    label: [done > 0 ? `${done} finished` : null, stopped > 0 ? `${stopped} stopped` : null]
+      .filter((part) => part !== null)
+      .join(", "),
+    names: finished.map(({ item }) => item.title).join(", "),
   };
 }
 

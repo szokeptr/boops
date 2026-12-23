@@ -392,6 +392,31 @@ it.effect("a program's status file moves its item and closes it, with no turn", 
   ),
 );
 
+it.effect("what failed inside a helper does not come back once the helper is forgotten", () =>
+  run(() =>
+    Effect.gen(function* () {
+      const progress = yield* Progress.Progress;
+      yield* thread({ id: main, startedAt: at(0), status: "completed" });
+      yield* helper({ id: "h1", parent: main, title: "Clean up photos", startedAt: at(0) });
+      yield* TestClock.adjust("3 minutes");
+      yield* sweep;
+      const part = {
+        projectId: bot,
+        originThreadId: ThreadId.make("h1:thread"),
+        key: ProgressKey.make("move"),
+      };
+      yield* progress.report({ ...part, report: { title: "Move 2019", state: "failed" } });
+      assert.deepStrictEqual(summary(yield* listed), ["Clean up photos: working"]);
+      yield* endHelper("h1", "completed", "Moved the rest by hand");
+      yield* TestClock.adjust("1 minute");
+      yield* sweep;
+      yield* sweep;
+      assert.lengthOf(yield* progress.tracked, 1);
+      assert.lengthOf(yield* listed, 0);
+    }),
+  ),
+);
+
 it.effect(
   "follows a thread on another T3 server and wakes the bot when it asks and when it ends",
   () =>
