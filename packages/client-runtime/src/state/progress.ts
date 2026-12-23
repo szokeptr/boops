@@ -7,7 +7,7 @@ import {
   type ThreadId,
   WS_METHODS,
 } from "@t3tools/contracts";
-import { orderProgress } from "@t3tools/shared/progress";
+import { isProgressFinished, orderProgress } from "@t3tools/shared/progress";
 import type { Atom } from "effect/reactivity";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
@@ -48,23 +48,42 @@ export const progressEntryKey = (entry: ProgressEntry) => `${entry.environmentId
 
 const FOLDED_ROWS = 5;
 const FOLDED_OPEN = 3;
-const FOLDED_ENDED = 2;
 
-/**
- * Rows to show before "Show more": everything that needs a look, then running work, and results
- * only in the room it leaves.
- */
-export function foldProgress(entries: ReadonlyArray<ProgressEntry>): ReadonlyArray<ProgressEntry> {
+export interface ProgressList {
+  /** Says what is in the list, so nothing that is over reads as in progress. */
+  readonly title: "In progress" | "Needs a look" | "Just finished";
+  /** Work under way, and what failed. */
+  readonly rows: ReadonlyArray<ProgressEntry>;
+  /** What just finished; a list shows more than one of these as a single line. */
+  readonly finished: ReadonlyArray<ProgressEntry>;
+}
+
+/** Entries in order, as every list of them shows them; null when there is nothing to show. */
+export function listProgress(entries: ReadonlyArray<ProgressEntry>): ProgressList | null {
+  if (entries.length === 0) return null;
+  const rows = entries.filter(({ item }) => !isProgressFinished(item));
+  return {
+    title: rows.some(({ item }) => isProgressOpen(item.state))
+      ? "In progress"
+      : rows.length > 0
+        ? "Needs a look"
+        : "Just finished",
+    rows,
+    finished: entries.filter(({ item }) => isProgressFinished(item)),
+  };
+}
+
+/** Rows to show before "Show more": everything that needs a look, then running work. */
+export function foldProgress(rows: ReadonlyArray<ProgressEntry>): ReadonlyArray<ProgressEntry> {
   const isAlarm = ({ item }: ProgressEntry) =>
     item.state === "needs-you" || item.state === "failed";
-  const isOpen = (entry: ProgressEntry) => !isAlarm(entry) && isProgressOpen(entry.item.state);
-  const alarms = entries.filter(isAlarm);
-  const open = entries.filter(isOpen).slice(0, Math.max(FOLDED_OPEN, FOLDED_ROWS - alarms.length));
-  const room = Math.min(FOLDED_ENDED, Math.max(0, FOLDED_ROWS - alarms.length - open.length));
-  const ended = entries.filter((entry) => !isAlarm(entry) && !isOpen(entry)).slice(0, room);
-  const shown = [...alarms, ...open, ...ended];
+  const alarms = rows.filter(isAlarm);
+  const open = rows
+    .filter((entry) => !isAlarm(entry))
+    .slice(0, Math.max(FOLDED_OPEN, FOLDED_ROWS - alarms.length));
+  const shown = [...alarms, ...open];
   // Folding away a single row takes as much room as the row.
-  return entries.length - shown.length <= 1 ? entries : shown;
+  return rows.length - shown.length <= 1 ? rows : shown;
 }
 
 /**

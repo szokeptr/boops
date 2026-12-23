@@ -23,12 +23,17 @@ Without a check, the bot or its script reports, and the bot looks again at its H
   left** and **around 20:30** can be Boops' own estimate from the pace so far.
 
 Click or tap an item for its steps. Its menu opens the conversation, or the work itself where you
-can watch it. **Hide** only takes the item off your lists; the work goes on. Finished work leaves
-after a few hours, and failed work after a day.
+can watch it. **Hide** only takes the item off your lists; the work goes on.
+
+Finished work stays for about ten minutes, on one line when there is more of it, then leaves; what
+came of it is in the bot's conversation. Failed work stays for a day unless you hide it. When a
+helper runs commands or lists work of its own, you see the helper as one item. A part of it gets
+its own line only when it needs you or goes on after the helper is done.
 
 ## On your Home Screen and Lock Screen
 
 Boops has a ready-made **In progress** widget for iPhone. Add a **Bot widget** as described in
 [Home Screen widgets from your bots](./bot-widgets.md), then pick **In progress** under **Edit
-Widget**. It shows clock times rather than minutes left, because iOS refreshes widgets only a few
+Widget**. It lists only work under way and what failed. It
+shows clock times rather than minutes left, because iOS refreshes widgets only a few
 times an hour.

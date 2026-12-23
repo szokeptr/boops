@@ -15,6 +15,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
@@ -376,7 +377,18 @@ it.effect("a program's status file moves its item and closes it, with no turn", 
       yield* sweep;
       assert.lengthOf(world.sent, 1);
       assert.include(world.sent[0]?.text, "film.mp4 is ready");
-    }),
+      // Clients hear that the result has had its time; what the bot adds later is no new row.
+      const told = yield* progress.subscribeChanges;
+      yield* TestClock.adjust("11 minutes");
+      yield* sweep;
+      yield* PubSub.take(told);
+      assert.lengthOf(yield* listed, 0);
+      const film = { projectId: bot, originThreadId: main, key: ProgressKey.make("film") };
+      yield* progress.report({ ...film, report: { state: "done", note: "Sent it to Anna" } });
+      assert.lengthOf(yield* listed, 0);
+      yield* progress.report({ ...film, report: { note: "Rendering it again" } });
+      assert.deepStrictEqual(summary(yield* listed), ["Render the film: working"]);
+    }).pipe(Effect.scoped),
   ),
 );
 

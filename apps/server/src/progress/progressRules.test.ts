@@ -6,8 +6,10 @@ import {
   applyAnswer,
   applyReport,
   applySighting,
+  progressHidesAt,
   progressLeavesAt,
   type ProgressSighting,
+  shownProgress,
   type TrackedProgress,
 } from "./progressRules.ts";
 
@@ -157,6 +159,10 @@ describe("applyReport", () => {
     expect(stepped.item.step).toBe(2);
     const done = applyReport(stepped, { state: "done", note: "Booked" }, at(2));
     expect(done.item.endedAt).toBe(at(2));
+    // Saying more about a result later does not make it fresh again.
+    const retold = applyReport(done, { state: "done", note: "Booked for two" }, at(20));
+    expect(retold.item).toMatchObject({ note: "Booked for two", endedAt: at(2) });
+    expect(applyReport(done, { state: "failed" }, at(20)).item.endedAt).toBe(at(20));
     const reopened = applyReport(done, { note: "Changing the date" }, at(30));
     expect(reopened.item).toMatchObject({
       state: "working",
@@ -167,15 +173,16 @@ describe("applyReport", () => {
   });
 });
 
-describe("progressLeavesAt", () => {
-  const leaves = (entry: TrackedProgress) => {
-    const time = progressLeavesAt(entry);
-    return time === null ? null : (time - START) / 3_600_000;
-  };
-  it("keeps results for hours, failures for a day, and drops what nobody will look for", () => {
+describe("progressHidesAt and progressLeavesAt", () => {
+  const hours = (time: number | null) => (time === null ? null : (time - START) / 3_600_000);
+  const leaves = (entry: TrackedProgress) => hours(progressLeavesAt(entry));
+  const hides = (entry: TrackedProgress) => hours(progressHidesAt(entry));
+  it("takes results off the list in minutes but keeps them for hours, shows failures for a day, and drops what nobody will look for", () => {
     const ended = { startedAt: at(0), endedAt: at(60) };
-    expect(leaves(tracked({ ...ended, state: "done" }))).toBe(5);
-    expect(leaves(tracked({ ...ended, state: "failed" }, { auto: true }))).toBe(25);
+    const done = tracked({ ...ended, state: "done" });
+    expect([hides(done), leaves(done)]).toEqual([1 + 10 / 60, 5]);
+    const failed = tracked({ ...ended, state: "failed" }, { auto: true });
+    expect([hides(failed), leaves(failed)]).toEqual([25, 25]);
     const wake = { kind: "ended" as const, ref: at(60) };
     expect(leaves(tracked({ ...ended, state: "failed" }, { wake }))).toBeNull();
     const short = { startedAt: at(55), endedAt: at(60), state: "done" as const };
@@ -188,5 +195,57 @@ describe("progressLeavesAt", () => {
     expect(leaves(tracked())).toBeNull();
     expect(leaves(tracked({ follows: null }))).toBe(72);
     expect(leaves(tracked({ follows: null, eta: at(60 * 24) }))).toBe(96);
+  });
+});
+
+describe("shownProgress", () => {
+  const helperThread = ThreadId.make("helper-thread");
+  const task = { type: "task", taskId: NodeId.make("h"), threadId: helperThread } as const;
+  const work = (
+    title: string,
+    item: Partial<TrackedProgress["item"]>,
+    rest: Partial<Omit<TrackedProgress, "item">> = {},
+  ) =>
+    tracked({ id: ProgressItemId.make(title), title, follows: { type: "script" }, ...item }, rest);
+  const shown = (minutes: number, ...all: ReadonlyArray<TrackedProgress>) =>
+    shownProgress(all, START + minutes * 60_000).map((item) => item.title);
+  const part = { originThreadId: helperThread };
+  const done = { state: "done", endedAt: at(60) } as const;
+
+  it("lists what runs and what ended minutes ago, not a history", () => {
+    const all = [
+      work("Film", {}),
+      work("Fresh", { state: "done", endedAt: at(55) }),
+      work("Old", { state: "done", endedAt: at(20) }),
+      work("Stopped", { state: "stopped", endedAt: at(20) }),
+      work("Broken", { state: "failed", endedAt: at(20) }),
+      // Its bot has yet to be told, which keeps the item but not its row.
+      work("Untold", { state: "done", endedAt: at(20) }, { wake: { kind: "ended", ref: at(20) } }),
+    ];
+    expect(shown(60, ...all)).toEqual(["Film", "Fresh", "Broken"]);
+  });
+
+  it("shows a helper's own work as the helper, until it needs the user or outlives it", () => {
+    const helper = work("Clean up photos", { follows: task });
+    const parts = [
+      work("Move 2018", done, part),
+      work("Move 2019", {}, part),
+      work("Move 2020", { state: "failed", endedAt: at(60) }, part),
+      work("Pick a disk", { state: "needs-you" }, part),
+      work("Another job", {}),
+    ];
+    const own = ["Pick a disk", "Another job"];
+    expect(shown(61, helper, ...parts)).toEqual(["Clean up photos", ...own]);
+    // Hiding a job hides all of it.
+    expect(shown(61, { ...helper, hidden: true }, ...parts)).toEqual(own);
+    const ended = work("Clean up photos", { ...done, follows: task });
+    expect(shown(61, ended, ...parts)).toEqual(["Clean up photos", "Move 2019", ...own]);
+    expect(shown(61, { ...ended, hidden: true }, ...parts)).toEqual(["Move 2019", ...own]);
+  });
+
+  it("keeps a thread elsewhere listed for itself when a helper started it", () => {
+    const remote = tracked({ title: "Fix sign-in" }, part);
+    const watcher = work("Watch it", { follows: task }, { hidden: true });
+    expect(shown(5, watcher, remote)).toEqual(["Fix sign-in"]);
   });
 });

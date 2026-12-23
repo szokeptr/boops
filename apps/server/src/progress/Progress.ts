@@ -43,11 +43,11 @@ import {
   applyAnswer,
   applyReport,
   isUnchanged,
-  progressLeavesAt,
   type ProgressCheck,
   type ProgressReport,
   routineProgressNote,
   sameFollows,
+  shownProgress,
   TrackedProgress,
 } from "./progressRules.ts";
 
@@ -198,14 +198,9 @@ const make = Effect.gen(function* () {
       DateTime.now,
     ]);
     const active = new Set(shells.filter((shell) => shell.archivedAt == null).map((s) => s.id));
-    const nowMs = DateTime.toEpochMillis(now);
     return {
-      items: all.flatMap((tracked) =>
-        !tracked.hidden &&
-        active.has(tracked.item.projectId) &&
-        (progressLeavesAt(tracked) ?? Number.POSITIVE_INFINITY) > nowMs
-          ? [tracked.item]
-          : [],
+      items: shownProgress(all, DateTime.toEpochMillis(now)).filter((item) =>
+        active.has(item.projectId),
       ),
     } satisfies ProgressSnapshot;
   });
@@ -337,7 +332,10 @@ const make = Effect.gen(function* () {
         follows: follows ?? next.item.follows,
       },
       auto: false,
-      hidden: isProgressOpen(current.item.state) && current.hidden,
+      // A later word on work that has ended leaves it off the list; new work brings it back.
+      hidden:
+        current.hidden &&
+        (isProgressOpen(current.item.state) || next.item.endedAt === current.item.endedAt),
       // Work is looked at one way at a time.
       ...(follows === undefined ? {} : { check: check && { ...check, error: null } }),
     };

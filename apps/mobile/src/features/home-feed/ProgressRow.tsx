@@ -106,6 +106,57 @@ export function ProgressMenu(props: {
   );
 }
 
+/** What just finished, on one line however much it is. Tap it for the rows. */
+export function FinishedRows(props: {
+  readonly entries: ReadonlyArray<ProgressEntry>;
+  /** Returns a keyed row. */
+  readonly renderRow: (entry: ProgressEntry, last: boolean) => ReactNode;
+}) {
+  const { entries } = props;
+  const [expanded, setExpanded] = useState(false);
+  const [only] = entries;
+  if (only === undefined) return null;
+  if (entries.length === 1) return props.renderRow(only, true);
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        className="flex-row items-start gap-3 px-5 py-2.5 active:opacity-70"
+        onPress={() => setExpanded(!expanded)}
+      >
+        <View className="pt-0.5">
+          <SymbolView
+            name={ENDED_MARKS.done.icon}
+            size={MARK}
+            tintColorClassName={ENDED_MARKS.done.tint}
+          />
+        </View>
+        <View className="min-w-0 flex-1">
+          <Text className="font-t3-semibold leading-snug text-foreground/75">
+            {entries.length} finished
+          </Text>
+          {expanded ? null : (
+            <Text textRole="label" numberOfLines={1} className="mt-0.5 text-foreground-muted">
+              {entries.map(({ item }) => item.title).join(", ")}
+            </Text>
+          )}
+        </View>
+        <View className="h-6 w-8 items-center justify-center">
+          <SymbolView
+            name={expanded ? "chevron.up" : "chevron.down"}
+            size={13}
+            tintColorClassName="accent-icon-subtle"
+          />
+        </View>
+      </Pressable>
+      {expanded
+        ? entries.map((entry, index) => props.renderRow(entry, index === entries.length - 1))
+        : null}
+    </>
+  );
+}
+
 /** One piece of work: where it stands and when it will be done. Tap it for its steps. */
 export function ProgressRow(props: {
   readonly entry: ProgressEntry;
