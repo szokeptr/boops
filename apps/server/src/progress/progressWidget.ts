@@ -10,7 +10,12 @@ import {
   type ProgressItem,
   type ProjectId,
 } from "@t3tools/contracts";
-import { orderProgress, progressStillStatus, progressView } from "@t3tools/shared/progress";
+import {
+  isProgressFinished,
+  orderProgress,
+  progressStillStatus,
+  progressView,
+} from "@t3tools/shared/progress";
 
 // Phones list widgets newest first and show the newest where the user picked none; this one must
 // never take that place from a widget a bot made.
@@ -33,7 +38,7 @@ function row(item: ProgressItem, now: number): BotWidgetBlock {
   const status = progressStillStatus(item, now).slice(0, 200);
   return stack([
     { type: "text", text: item.title, style: "headline", lines: 1 },
-    isAlarm(item) || item.state === "done" || part === null
+    isAlarm(item) || part === null
       ? { type: "text", text: status, style: "caption", tone: toneOf(item), lines: 1 }
       : { type: "progress", value: Math.round(part * 20) / 20, total: 1, label: status },
   ]);
@@ -77,7 +82,10 @@ export function progressWidget(
   bots: ReadonlyArray<ProjectId>,
   now: number,
 ): BotWidget | null {
-  const shown = orderProgress(items.map((item) => ({ item }))).map((entry) => entry.item);
+  // iOS redraws too rarely to show a result only while it is fresh, so results stay out.
+  const shown = orderProgress(
+    items.flatMap((item) => (isProgressFinished(item) ? [] : [{ item }])),
+  ).map((entry) => entry.item);
   const [top] = shown;
   // Tapping it opens the conversation of whichever bot's work comes first.
   const projectId = top?.projectId ?? bots[0];
@@ -89,7 +97,9 @@ export function progressWidget(
       ? `${asking} ${asking === 1 ? "job needs" : "jobs need"} you`
       : running > 0
         ? `${running} in progress`
-        : "Nothing in progress";
+        : shown.length > 0
+          ? `${shown.length} failed`
+          : "Nothing in progress";
   const list = (max: number): BotWidgetBlock =>
     stack(
       [

@@ -182,6 +182,10 @@ export function progressSteps(
   }));
 }
 
+/** Over with nothing left to look at, unlike a failure. */
+export const isProgressFinished = ({ state }: Pick<ProgressItem, "state">) =>
+  state === "done" || state === "stopped";
+
 const endedMs = (item: ProgressItem) => Date.parse(item.endedAt ?? item.updatedAt);
 
 const rank = (item: ProgressItem) =>

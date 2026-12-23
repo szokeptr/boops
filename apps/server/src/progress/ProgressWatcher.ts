@@ -47,6 +47,7 @@ import {
   applyCheckAlive,
   applyReport,
   applySighting,
+  progressHidesAt,
   progressLeavesAt,
   progressNote,
   PROGRESS_SHOW_AFTER_MS,
@@ -515,6 +516,9 @@ const make = Effect.gen(function* () {
       if (leavesAt !== null && leavesAt <= nowMs) {
         yield* progress.change(item.id, () => null);
         continue;
+      }
+      if (!entry.hidden && (progressHidesAt(entry) ?? Number.POSITIVE_INFINITY) <= nowMs) {
+        yield* progress.change(item.id, (current) => ({ ...current, hidden: true }));
       }
       const bot = bots.get(item.projectId);
       if (bot === undefined) continue;

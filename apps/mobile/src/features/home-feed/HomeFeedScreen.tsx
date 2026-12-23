@@ -8,6 +8,7 @@ import {
 } from "@t3tools/client-runtime/state/homePresentation";
 import {
   foldProgress,
+  listProgress,
   progressConversationId,
   type ProgressEntry,
   progressEntryKey,
@@ -68,7 +69,7 @@ import { CrewLine, WaitingLine } from "./BotLine";
 import { snoozeTime, type CardActions } from "./CardMenu";
 import { CHECK_IN_SCHEDULES, checkInSchedule, feedAge } from "./homeFeedPresentation";
 import { NewsTile, NoteRow } from "./NewsCards";
-import { ProgressRow, type ProgressActions } from "./ProgressRow";
+import { FinishedRows, ProgressRow, type ProgressActions } from "./ProgressRow";
 import { TaskRow } from "./TaskRow";
 import { useHomeBriefing, type Ask, type LineBot } from "./useHomeBriefing";
 
@@ -236,7 +237,19 @@ export function HomeFeedScreen() {
     allTasks || briefing.tasks.length <= FOLDED_TASKS + 1
       ? briefing.tasks
       : briefing.tasks.slice(0, FOLDED_TASKS);
-  const work = allProgress ? briefing.progress : foldProgress(briefing.progress);
+  const progressList = listProgress(briefing.progress);
+  const openWork = progressList?.rows ?? [];
+  const work = allProgress ? openWork : foldProgress(openWork);
+  const progressRow = (entry: ProgressEntry, last: boolean) => (
+    <Animated.View key={progressEntryKey(entry)} layout={SETTLE} exiting={LEAVE}>
+      <ProgressRow
+        entry={entry}
+        bot={bots.get(scopedProjectKey(entry.environmentId, entry.item.projectId)) ?? null}
+        actions={progressActions}
+        last={last}
+      />
+    </Animated.View>
+  );
   const inFlight = progressSummary(briefing.progress);
   const showProgress = () =>
     scrollRef.current?.scrollTo({ y: progressTop.current - headerHeight, animated: true });
@@ -443,32 +456,26 @@ export function HomeFeedScreen() {
               </View>
             ) : null}
             {opening}
-            {work.length > 0 ? (
+            {progressList ? (
               <Section
-                title="In progress"
+                title={progressList.title}
                 onLayout={(event) => {
                   progressTop.current = event.nativeEvent.layout.y;
                 }}
               >
-                {work.map((entry, index) => (
-                  <Animated.View key={progressEntryKey(entry)} layout={SETTLE} exiting={LEAVE}>
-                    <ProgressRow
-                      entry={entry}
-                      bot={
-                        bots.get(scopedProjectKey(entry.environmentId, entry.item.projectId)) ??
-                        null
-                      }
-                      actions={progressActions}
-                      last={index === work.length - 1}
-                    />
-                  </Animated.View>
-                ))}
-                {work.length < briefing.progress.length ? (
+                {work.map((entry, index) =>
+                  progressRow(
+                    entry,
+                    index === work.length - 1 && progressList.finished.length === 0,
+                  ),
+                )}
+                {work.length < openWork.length ? (
                   <MoreRow
-                    count={briefing.progress.length - work.length}
+                    count={openWork.length - work.length}
                     onPress={() => setAllProgress(true)}
                   />
                 ) : null}
+                <FinishedRows entries={progressList.finished} renderRow={progressRow} />
               </Section>
             ) : null}
             {tasks.length > 0 ? (

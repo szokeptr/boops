@@ -66,7 +66,13 @@ it("reads the same until the work moves, so time passing wakes no phone", () => 
   expect(seen({ ...film, count: { done: 20, total: 40 } }, 20)).not.toBe(seen(film, 0));
 });
 
-it("stays placeable while nothing runs, until there is no bot at all", () => {
+it("leaves results out, and stays placeable while nothing runs, until there is no bot", () => {
+  const done = item("Film", { state: "done", endedAt: at(-2) });
+  const idle = previewText(progressWidget([done], [pip], NOW)!.spec, null);
+  expect(idle).toContain("Nothing in progress");
+  expect(idle).not.toContain("Film");
+  const failed = item("Backup", { state: "failed", endedAt: at(-2) });
+  expect(previewText(progressWidget([done, failed], [pip], NOW)!.spec, null)).toContain("1 failed");
   expect(previewText(progressWidget([], [pip], NOW)!.spec, null)).toContain("Nothing in progress");
   expect(progressWidget([], [], NOW)).toBeNull();
 });

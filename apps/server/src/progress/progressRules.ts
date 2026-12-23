@@ -23,7 +23,10 @@ export const PROGRESS_SHOW_AFTER_MS = 2 * MINUTE_MS;
 const QUESTION_GRACE_MS = 3 * MINUTE_MS;
 /** Work Boops found by itself says "Done" only when it ran long enough to be remembered. */
 const REMEMBERED_AFTER_MS = 10 * MINUTE_MS;
-const ENDED_SHOWN_MS = 4 * HOUR_MS;
+/** Long enough to see it end; what came of it is in the bot's conversation. */
+const ENDED_SHOWN_MS = 10 * MINUTE_MS;
+/** Kept off the lists for this, so a bot that goes on with the work picks the same item up. */
+const ENDED_KEPT_MS = 4 * HOUR_MS;
 const FAILED_SHOWN_MS = 24 * HOUR_MS;
 /** An item only its bot can update goes once nobody has touched it, nor promised it, for this. */
 const FORGOTTEN_AFTER_MS = 3 * 24 * HOUR_MS;
@@ -312,10 +315,13 @@ export function applyReport(
     updatedAt: now,
     endedAt: null,
   };
+  const ended =
+    state === "done" || state === "failed" || state === "stopped" ? end(next, state, now) : next;
   return {
     ...tracked,
+    // Hearing of the same ending again does not make it recent.
     item:
-      state === "done" || state === "failed" || state === "stopped" ? end(next, state, now) : next,
+      state === item.state && item.endedAt !== null ? { ...ended, endedAt: item.endedAt } : ended,
     // The bot has the news once it writes about it.
     wake: null,
     question: reopened ? null : tracked.question,
@@ -356,24 +362,73 @@ export const applyCheckAlive = (tracked: TrackedProgress, now: string): TrackedP
         item: { ...tracked.item, activeAt: seenActive(tracked.item.activeAt, now) },
       };
 
-/** When the item leaves by itself, in epoch milliseconds; null while that depends on its work. */
-export function progressLeavesAt({ item, auto, wake }: TrackedProgress): number | null {
-  // An ending the bot has yet to hear of stays until it has.
-  if (wake !== null) return null;
+const endedMs = (item: ProgressItem) => Date.parse(item.endedAt ?? item.updatedAt);
+
+/** Ended work nobody will look for. */
+const isForgettable = ({ item, auto }: TrackedProgress) =>
+  auto &&
+  // A bot often messages the thread again, which picks the same item back up.
+  item.follows?.type !== "remote-thread" &&
+  (item.state === "stopped" ||
+    (item.state === "done" && endedMs(item) - Date.parse(item.startedAt) < REMEMBERED_AFTER_MS));
+
+/** When the item goes off the lists by itself, in epoch milliseconds; null while its work runs. */
+export function progressHidesAt(tracked: TrackedProgress): number | null {
+  const { item } = tracked;
   if (!isProgressOpen(item.state)) {
-    const ended = Date.parse(item.endedAt ?? item.updatedAt);
-    if (item.state === "failed") return ended + FAILED_SHOWN_MS;
-    const forgettable =
-      auto &&
-      // A bot often messages the thread again, which picks the same item back up.
-      item.follows?.type !== "remote-thread" &&
-      (item.state === "stopped" || ended - Date.parse(item.startedAt) < REMEMBERED_AFTER_MS);
-    return forgettable ? ended : ended + ENDED_SHOWN_MS;
+    if (item.state === "failed") return endedMs(item) + FAILED_SHOWN_MS;
+    return endedMs(item) + (isForgettable(tracked) ? 0 : ENDED_SHOWN_MS);
   }
   if (item.follows !== null) return null;
   return (
     Math.max(Date.parse(item.activeAt), item.eta === null ? 0 : Date.parse(item.eta)) +
     FORGOTTEN_AFTER_MS
+  );
+}
+
+/** When the item is deleted, in epoch milliseconds; null while that depends on its work. */
+export function progressLeavesAt(tracked: TrackedProgress): number | null {
+  // An ending the bot has yet to hear of stays until it has.
+  if (tracked.wake !== null) return null;
+  const hidesAt = progressHidesAt(tracked);
+  if (hidesAt === null || isProgressOpen(tracked.item.state) || isForgettable(tracked)) {
+    return hidesAt;
+  }
+  return Math.max(hidesAt, endedMs(tracked.item) + ENDED_KEPT_MS);
+}
+
+/**
+ * What every list shows: work under way and what ended moments ago, each job once. What a helper
+ * runs or posts is part of the helper's own job, until it needs the user or outlives the helper.
+ */
+export function shownProgress(
+  all: ReadonlyArray<TrackedProgress>,
+  nowMs: number,
+): ReadonlyArray<ProgressItem> {
+  const helpers = new Map(
+    all.flatMap(({ item }) =>
+      item.follows?.type === "task" && item.follows.threadId !== null
+        ? [[item.follows.threadId, item] as const]
+        : [],
+    ),
+  );
+  const isPart = ({ item, originThreadId }: TrackedProgress) => {
+    const helper = helpers.get(originThreadId);
+    return (
+      helper !== undefined &&
+      helper.id !== item.id &&
+      item.state !== "needs-you" &&
+      // Followed for itself, with its own link; the helper that waits on it is hidden instead.
+      item.follows?.type !== "remote-thread" &&
+      (isProgressOpen(helper.state) || !isProgressOpen(item.state))
+    );
+  };
+  return all.flatMap((tracked) =>
+    !tracked.hidden &&
+    (progressHidesAt(tracked) ?? Number.POSITIVE_INFINITY) > nowMs &&
+    !isPart(tracked)
+      ? [tracked.item]
+      : [],
   );
 }
 

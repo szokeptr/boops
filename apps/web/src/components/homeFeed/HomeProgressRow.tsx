@@ -7,8 +7,8 @@ import {
   type ProgressStepState,
   progressView,
 } from "@t3tools/shared/progress";
-import { CheckIcon, MinusIcon, XIcon } from "lucide-react";
-import { useState } from "react";
+import { CheckIcon, ChevronDownIcon, MinusIcon, XIcon } from "lucide-react";
+import { type ReactNode, useState } from "react";
 
 import { cn } from "~/lib/utils";
 
@@ -88,6 +88,63 @@ function Steps(props: { readonly item: ProgressItem }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+/** What just finished, on one line however much it is. Click it for the rows. */
+export function HomeFinishedRows(props: {
+  readonly entries: ReadonlyArray<ProgressEntry>;
+  readonly inPanel?: boolean;
+  /** Returns a keyed row. */
+  readonly renderRow: (entry: ProgressEntry) => ReactNode;
+}) {
+  const { entries, inPanel = false } = props;
+  const [expanded, setExpanded] = useState(false);
+  const [only] = entries;
+  if (only === undefined) return null;
+  if (entries.length === 1) return props.renderRow(only);
+  return (
+    <>
+      <li className={inPanel ? "mx-2.5" : "-mx-3"}>
+        <button
+          type="button"
+          aria-expanded={expanded}
+          className={cn(
+            "flex w-full cursor-pointer items-start rounded-2xl text-start outline-none transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+            inPanel ? "gap-2.5 px-3 py-2" : "gap-3 px-3 py-2.5",
+          )}
+          onClick={() => setExpanded(!expanded)}
+        >
+          <span
+            aria-hidden
+            className={cn(
+              "flex shrink-0 items-center justify-center rounded-full bg-foreground/12 text-foreground/70",
+              inPanel ? "mt-0.5 size-4" : "size-5.5",
+            )}
+          >
+            <CheckIcon className={inPanel ? "size-2.5" : "size-3.5"} strokeWidth={3} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold text-foreground/75 text-sm leading-5.5">
+              {entries.length} finished
+            </span>
+            {expanded ? null : (
+              <span className="block truncate text-muted-foreground text-xs">
+                {entries.map(({ item }) => item.title).join(", ")}
+              </span>
+            )}
+          </span>
+          <ChevronDownIcon
+            aria-hidden
+            className={cn(
+              "mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform",
+              expanded && "rotate-180",
+            )}
+          />
+        </button>
+      </li>
+      {expanded ? entries.map(props.renderRow) : null}
+    </>
   );
 }
 

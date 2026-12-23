@@ -6,7 +6,9 @@ import {
 } from "@t3tools/client-runtime/state/homePresentation";
 import {
   foldProgress,
+  listProgress,
   progressConversationId,
+  type ProgressEntry,
   progressEntryKey,
   progressSummary,
 } from "@t3tools/client-runtime/state/progress";
@@ -49,7 +51,7 @@ import type { HomeCardActions } from "./homeFeedActions";
 import { CHECK_IN_SCHEDULES, checkInScheduleOf } from "./homeFeed.logic";
 import { CrewLine, WaitingLine } from "./HomeLine";
 import { HomeNoteRow, HomeTile } from "./HomeNews";
-import { HomeProgressRow } from "./HomeProgressRow";
+import { HomeFinishedRows, HomeProgressRow } from "./HomeProgressRow";
 import { HomeTaskRow } from "./HomeTaskRow";
 import { homeFeedCardAnchor } from "./useChecklistTicks";
 import { type Ask, type LineBot, useHomeBriefing } from "./useHomeBriefing";
@@ -136,7 +138,18 @@ export function HomeFeed() {
     allTasks || briefing.tasks.length <= FOLDED_TASKS + 1
       ? briefing.tasks
       : briefing.tasks.slice(0, FOLDED_TASKS);
-  const work = allProgress ? briefing.progress : foldProgress(briefing.progress);
+  const progressList = listProgress(briefing.progress);
+  const openWork = progressList?.rows ?? [];
+  const work = allProgress ? openWork : foldProgress(openWork);
+  const progressRow = (entry: ProgressEntry) => (
+    <HomeProgressRow
+      key={progressEntryKey(entry)}
+      entry={entry}
+      bot={bots.get(`${entry.environmentId}:${entry.item.projectId}`) ?? null}
+      nowMs={nowMs}
+      formatClock={formatClock}
+    />
+  );
   const inFlight = progressSummary(briefing.progress);
   const shelf = useArtifactShelf(rows);
   const hasNews = briefing.notes.length + briefing.tiles.length > 0;
@@ -207,25 +220,22 @@ export function HomeFeed() {
               </div>
             )}
           </section>
-          {work.length > 0 ? (
-            <Section title="In progress" id={IN_PROGRESS_ID}>
-              <ul className="flex flex-col gap-0.5">
-                {work.map((entry) => (
-                  <HomeProgressRow
-                    key={progressEntryKey(entry)}
-                    entry={entry}
-                    bot={bots.get(`${entry.environmentId}:${entry.item.projectId}`) ?? null}
-                    nowMs={nowMs}
-                    formatClock={formatClock}
-                  />
-                ))}
-              </ul>
-              {work.length < briefing.progress.length ? (
+          {progressList ? (
+            <Section title={progressList.title} id={IN_PROGRESS_ID}>
+              {work.length > 0 ? (
+                <ul className="flex flex-col gap-0.5">{work.map(progressRow)}</ul>
+              ) : null}
+              {work.length < openWork.length ? (
                 <div className="mt-1 ps-6">
                   <Button variant="ghost-muted" size="sm" onClick={() => setAllProgress(true)}>
-                    Show {briefing.progress.length - work.length} more
+                    Show {openWork.length - work.length} more
                   </Button>
                 </div>
+              ) : null}
+              {progressList.finished.length > 0 ? (
+                <ul className="flex flex-col gap-0.5">
+                  <HomeFinishedRows entries={progressList.finished} renderRow={progressRow} />
+                </ul>
               ) : null}
             </Section>
           ) : null}

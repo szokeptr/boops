@@ -115,7 +115,7 @@ export const ProgressItem = Schema.Struct({
 });
 export type ProgressItem = typeof ProgressItem.Type;
 
-/** Every bot's open items, and those that ended a few hours ago or less. */
+/** Every bot's open items, those that finished minutes ago, and recent failures. */
 export const ProgressSnapshot = Schema.Struct({ items: Schema.Array(ProgressItem) });
 export type ProgressSnapshot = typeof ProgressSnapshot.Type;
 

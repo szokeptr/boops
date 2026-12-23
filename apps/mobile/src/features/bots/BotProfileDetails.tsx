@@ -9,6 +9,7 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import {
   botProgress,
   foldProgress,
+  listProgress,
   progressEntryKey,
 } from "@t3tools/client-runtime/state/progress";
 import type { ThreadId } from "@t3tools/contracts";
@@ -68,9 +69,11 @@ export function BotProfileDetails(props: {
     environmentId: project.environmentId,
     projectId: project.id,
   });
-  const work = foldProgress(
+  const progress = listProgress(
     botProgress(useProgress(), { environmentId: project.environmentId, projectId: project.id }),
   );
+  const finished = progress?.finished ?? [];
+  const work = [...foldProgress(progress?.rows ?? []), ...(finished.length === 1 ? finished : [])];
   const tasks = useEnvironmentQuery(
     serverEnvironment.scheduledTasksLive({ environmentId: project.environmentId, input: {} }),
   );
@@ -86,9 +89,9 @@ export function BotProfileDetails(props: {
 
   return (
     <>
-      {work.length > 0 ? (
+      {progress ? (
         <View className="gap-2 pt-2">
-          <SectionTitle>In progress</SectionTitle>
+          <SectionTitle>{progress.title}</SectionTitle>
           <ListSection>
             {work.map((entry, index) => {
               const { item } = entry;
@@ -113,6 +116,16 @@ export function BotProfileDetails(props: {
                 />
               );
             })}
+            {finished.length > 1 ? (
+              <ListRow
+                title={`${finished.length} finished`}
+                titleWeight="regular"
+                subtitle={finished.map(({ item }) => item.title).join(", ")}
+                icon={<RowIcon name="checkmark.circle" />}
+                isFirst={work.length === 0}
+                right={null}
+              />
+            ) : null}
           </ListSection>
         </View>
       ) : null}
