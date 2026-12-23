@@ -1,3 +1,4 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { isWindowsCommandNotFound } from "@t3tools/provider-core/server/snapshotProbe";
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
@@ -260,6 +261,20 @@ describe("runProcess", () => {
       expect(result.stdout).toBe("stdin payload");
       expect(result.code).toBe(0);
     }),
+  );
+
+  it.live("takes the result of a command that exits without reading its stdin", () =>
+    Effect.gen(function* () {
+      const runner = yield* ProcessRunner.ProcessRunner;
+      const result = yield* runner.run({
+        command: process.execPath,
+        args: ["-e", "console.log('done'); process.exitCode = 3"],
+        stdin: "x".repeat(1024 * 1024),
+      });
+
+      expect(result.stdout).toBe("done\n");
+      expect(result.code).toBe(3);
+    }).pipe(Effect.provide(ProcessRunner.layer.pipe(Layer.provide(NodeServices.layer)))),
   );
 });
 
