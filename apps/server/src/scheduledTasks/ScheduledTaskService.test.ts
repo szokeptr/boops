@@ -1069,14 +1069,14 @@ it.effect("a bot's routine runs in its own background thread, out of its convers
         [[routineThreadId, "Check-in", "system"]],
       );
 
-      // A run tells the agent the user does not read this thread, and keeps its context.
+      // A run tells the agent the user does not read this thread, hears what is in progress, and keeps its context.
       yield* service.runNow({ id: checkIn.task.id });
       assert.deepEqual(
         (yield* Ref.get(sent)).map((input) => [input.threadId, input.text, input.sessionRollover]),
         [
           [
             routineThreadId,
-            `Run Check-in\n\n${ScheduledTaskService.ROUTINE_THREAD_NOTE}`,
+            `Run Check-in\n\n${ScheduledTaskService.ROUTINE_THREAD_NOTE}\n\nOn it now: nothing.`,
             undefined,
           ],
         ],
@@ -1095,6 +1095,16 @@ it.effect("a bot's routine runs in its own background thread, out of its convers
       yield* service.moveRoutinesOffConversations({ projectId, mainThreadId });
       const legacy = (yield* service.list()).tasks.find((task) => task.id === "task:legacy");
       assert.equal(legacy?.threadId, ThreadId.make("routine:task:legacy"));
-    }).pipe(Effect.provide(layer));
+    }).pipe(
+      Effect.provide(
+        layer.pipe(
+          Layer.provide(
+            Layer.mock(Progress.Progress)({
+              routineNote: () => Effect.succeed("On it now: nothing."),
+            }),
+          ),
+        ),
+      ),
+    );
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );

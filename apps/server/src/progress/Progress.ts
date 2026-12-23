@@ -46,6 +46,7 @@ import {
   progressLeavesAt,
   type ProgressCheck,
   type ProgressReport,
+  routineProgressNote,
   sameFollows,
   TrackedProgress,
 } from "./progressRules.ts";
@@ -100,6 +101,8 @@ export class Progress extends Context.Service<
     readonly answer: (input: ProgressAnswerInput) => Effect.Effect<void, ProgressError>;
     /** What a heartbeat should look into, or null when nothing needs the bot. */
     readonly heartbeatNote: (projectId: ProjectId) => Effect.Effect<string | null>;
+    /** What is on the list, for a routine that may look at work missing from it. */
+    readonly routineNote: (projectId: ProjectId) => Effect.Effect<string | null>;
     /** Every item, for the watcher. */
     readonly tracked: Effect.Effect<ReadonlyArray<TrackedProgress>, ProgressError>;
     /** Adds work Boops found, unless an item follows it already. An ended one opens again. */
@@ -473,6 +476,16 @@ const make = Effect.gen(function* () {
     ),
   );
 
+  const routineNote: Progress["Service"]["routineNote"] = (projectId) =>
+    listForBot(projectId).pipe(
+      Effect.map(routineProgressNote),
+      Effect.catch((cause) =>
+        Effect.logWarning("Could not read the work in progress for a routine", { cause }).pipe(
+          Effect.as(null),
+        ),
+      ),
+    );
+
   return Progress.of({
     subscribe,
     shown: Effect.map(readSnapshot, ({ items }) => items),
@@ -483,6 +496,7 @@ const make = Effect.gen(function* () {
     hide,
     answer,
     heartbeatNote,
+    routineNote,
     tracked: select({}),
     found,
     change,

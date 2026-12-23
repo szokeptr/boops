@@ -2,6 +2,7 @@
 import {
   isProgressOpen,
   IsoDateTime,
+  PROGRESS_TOOL_NAME,
   ProgressFollows,
   ProgressItem,
   type ProgressState,
@@ -374,6 +375,13 @@ export function progressLeavesAt({ item, auto, wake }: TrackedProgress): number 
     Math.max(Date.parse(item.activeAt), item.eta === null ? 0 : Date.parse(item.eta)) +
     FORGOTTEN_AFTER_MS
   );
+}
+
+/** What a routine hears of the list, so it notices work that is missing from it. */
+export function routineProgressNote(items: ReadonlyArray<ProgressItem>): string {
+  const open = items.filter((item) => isProgressOpen(item.state));
+  const list = open.map((item) => `${item.key} "${item.title}"`).join(", ") || "nothing";
+  return `The user follows your long work on their In progress list. On it now: ${list}. Before you end, if this run looked at work that is still going, wherever it runs: post it with ${PROGRESS_TOOL_NAME} when nothing on the list covers it, or bring its item up to date.`;
 }
 
 /** Whether a change left nothing to save. */
