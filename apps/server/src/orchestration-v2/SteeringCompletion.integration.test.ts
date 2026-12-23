@@ -529,7 +529,12 @@ const nextTurnSelectionHarness = Effect.fn("nextTurnSelectionHarness")(function*
     instanceId,
     driver,
     getCapabilities: () => Effect.succeed(capabilities),
-    planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
+    planSelectionTransition: ({ target }) =>
+      Effect.succeed(
+        target.model === "refused-model"
+          ? { type: "reject", reason: "This session cannot switch models." }
+          : { type: "apply_on_next_turn" },
+      ),
     openSession: (input) =>
       Effect.gen(function* () {
         const now = yield* DateTime.now;
@@ -2167,6 +2172,7 @@ const waitingHarness = Effect.fn("waitingHarness")(function* (
         ? { status, failure: null }
         : {
             status,
+            failureItemOrdinal: current.runOrdinal * 100 + 1,
             failure: makeProviderFailure({ class: "provider_error", message: "Compaction failed" }),
           }),
     });
@@ -2330,6 +2336,46 @@ it.effect("sends a message that waited for a rollover to the session's new model
         );
         const { thread } = yield* orchestrator.getThreadProjection(threadId);
         assert.deepEqual(thread.modelSelection, newSelection);
+      }).pipe(Effect.provide(layer));
+    }),
+  ),
+);
+
+it.effect("queues a waiting message openly when the turn refuses it, and delivers the rest", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { steered, layer, startFirstTurn, send, read, awaitUserItem, finishTurn } =
+        yield* waitingHarness("waiting-refused");
+      yield* Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        const threadId = yield* startFirstTurn;
+        yield* send("compact", "/compact", "queue");
+        yield* finishTurn();
+        yield* send("a", "a", "auto");
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make("refused"),
+          threadId,
+          messageId: MessageId.make("message:refused"),
+          text: "refused",
+          attachments: [],
+          modelSelection: { ...runSelection, model: "refused-model" },
+          deliveryIntent: "auto",
+          dispatchMode: { type: "start_immediately" },
+          createdBy: "user",
+          creationSource: "web",
+        });
+        yield* send("b", "b", "auto");
+        const delivered = yield* awaitUserItem("b");
+        yield* finishTurn();
+        yield* Fiber.join(delivered);
+        yield* worker.drain();
+
+        assert.deepEqual(steered, ["b"]);
+        assert.deepEqual((yield* read(threadId)).queue, ["refused"]);
+        const { runs } = yield* orchestrator.getThreadProjection(threadId);
+        assert.isFalse(runs.find((run) => run.status === "queued")?.deliverWhenReady);
       }).pipe(Effect.provide(layer));
     }),
   ),

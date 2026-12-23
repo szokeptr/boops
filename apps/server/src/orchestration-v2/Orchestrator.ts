@@ -15214,6 +15214,24 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ),
   );
 
+  const showAsQueued = Effect.fnUntraced(function* (threadId: ThreadId, runId: RunId) {
+    const { runs } = yield* projectionStore.getThreadRecords(threadId, ["runs"], {
+      runStatuses: ["queued"],
+    });
+    const run = runs.find((candidate) => candidate.id === runId);
+    if (run === undefined) return;
+    yield* writeSystemEvents([
+      {
+        type: "run.updated",
+        threadId,
+        runId,
+        providerInstanceId: run.providerInstanceId,
+        occurredAt: yield* DateTime.now,
+        payload: { ...run, deliverWhenReady: false },
+      },
+    ]);
+  });
+
   // Messages sent while the agent could not take input join the first turn that can, in order.
   const deliverWaitingMessages = Effect.fn("Orchestrator.deliverWaitingMessages")(
     function* (threadId: ThreadId) {
@@ -15241,11 +15259,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       );
       // Read again after each one: a send can join behind them, and a message that restarts the
       // turn leaves the rest to the restarted turn.
-      const delivered = new Set<RunId>();
+      const tried = new Set<RunId>();
       for (;;) {
         const next = yield* readNext;
-        if (next === undefined || delivered.has(next.run.id)) return;
-        delivered.add(next.run.id);
+        if (next === undefined) return;
+        if (tried.has(next.run.id)) {
+          // The turn takes input but refused this message, so it queues openly for the next one.
+          yield* threadDispatch.withLock(threadId, showAsQueued(threadId, next.run.id));
+          continue;
+        }
+        tried.add(next.run.id);
         yield* dispatchWithReceipt({
           type: "queued-message.promote-to-steer",
           commandId: CommandId.make(
@@ -15254,12 +15277,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId,
           queuedRunId: next.run.id,
           targetRunId: next.target.id,
-        });
+        }).pipe(
+          Effect.catch((cause) =>
+            Effect.logWarning("Failed to deliver a waiting message", { threadId, cause }),
+          ),
+        );
       }
     },
     (effect, threadId) =>
       effect.pipe(
-        // What could not join stays queued and starts the next turn.
         Effect.catchCause((cause) =>
           Effect.logWarning("Failed to deliver waiting messages", { threadId, cause }),
         ),
