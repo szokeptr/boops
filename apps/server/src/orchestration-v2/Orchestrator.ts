@@ -117,6 +117,7 @@ import {
   isActiveRun,
   isNativeMaintenanceCommand,
   inputWaitsForRun,
+  runRefusesInput,
   resolveMessageDispatchIntent,
 } from "./CommandPolicy.ts";
 import { CommandReceiptStoreV2, type CommandReceiptV2 } from "./CommandReceiptStore.ts";
@@ -869,6 +870,20 @@ function worktreeSetupPending(
         (run.status === "failed" || run.status === "interrupted") &&
         run.workspacePreparation?.type === "worktree",
     )
+  );
+}
+
+/** A message the user sent from an app, as opposed to a routine or an agent. */
+function isUserClientMessage(
+  command: Pick<
+    Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
+    "createdBy" | "creationSource" | "routine"
+  >,
+): boolean {
+  return (
+    command.createdBy === "user" &&
+    (command.creationSource === "web" || command.creationSource === "mobile") &&
+    command.routine === undefined
   );
 }
 
@@ -1971,7 +1986,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         instanceDisabledForProject ||
         (failureClass !== undefined &&
           failureClass !== "validation_error" &&
-          failedRun?.providerInstanceId === queuedRun.providerInstanceId)
+          failedRun?.providerInstanceId === queuedRun.providerInstanceId &&
+          // The user never saw this failure; their own message shows it if it is still there.
+          !(isWaitingForDelivery(queuedRun) && runRefusesInput(projection, failedRun)))
       ) {
         const now = yield* DateTime.now;
         yield* writeSystemEvents(
@@ -4881,6 +4898,25 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             updatedAt: now,
           },
         },
+        // Sent before the switch, these would start the fresh session on the old model.
+        ...projection.runs
+          .filter(
+            (queued) =>
+              isWaitingForDelivery(queued) &&
+              modelSelectionsEqual(queued.modelSelection, thread.modelSelection),
+          )
+          .map((queued) => ({
+            type: "run.updated" as const,
+            threadId,
+            runId: queued.id,
+            providerInstanceId: selection.instanceId,
+            occurredAt: now,
+            payload: {
+              ...queued,
+              modelSelection: selection,
+              providerInstanceId: selection.instanceId,
+            },
+          })),
         ...liveSessions.map((session) => ({
           type: "provider-session.detached" as const,
           threadId,
@@ -6656,6 +6692,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     ) {
       dispatchMode = { type: "queue_after_active" };
     }
+    // Messages still on their way into the turn go first; this one joins behind them.
+    const joinsWaitingMessages =
+      isUserClientMessage(command) &&
+      command.deliveryIntent !== undefined &&
+      dispatchMode.type === "steer_active" &&
+      projection.runs.some(isWaitingForDelivery);
+    if (joinsWaitingMessages) dispatchMode = { type: "queue_after_active" };
     // Codex and Claude own /goal; elsewhere it is ordinary text that cannot steer.
     const parsedGoalCommand = parseGoalCommand(command);
     const goalCommand =
@@ -6932,10 +6975,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // Client messages resume held queues; server continuations and scheduled tasks do not.
     // Provider failure or usage limits re-hold the queue.
     const worktreeSetupUnresolved = worktreeSetupPending(projection);
-    const sentByUserFromClient =
-      command.createdBy === "user" &&
-      (command.creationSource === "web" || command.creationSource === "mobile") &&
-      command.routine === undefined;
+    const sentByUserFromClient = isUserClientMessage(command);
     const heldRunsToRelease =
       sentByUserFromClient && startsOrQueuesRun && !worktreeSetupUnresolved
         ? projection.runs.filter((run) => run.status === "queued" && run.queueHeld === true)
@@ -7072,7 +7112,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         !isNativeMaintenanceCommand(command) &&
         activeRun !== undefined &&
         queuedCapabilities.turns.supportsActiveSteering &&
-        inputWaitsForRun(projection, activeRun) &&
+        (joinsWaitingMessages || inputWaitsForRun(projection, activeRun)) &&
         !(yield* stopReachedRun(command, command.threadId, activeRun.id));
       const run: OrchestrationV2Run = {
         id: runId,
@@ -15036,11 +15076,53 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ),
     );
 
+  /** Moves the queue on after a run ended. Runs under the thread lock, and may run twice. */
+  const continueQueueAfterRun = (
+    threadId: ThreadId,
+    run: Pick<OrchestrationV2Run, "id" | "status">,
+  ) =>
+    // The rollover lands before the next queued message picks its session.
+    completeSessionRollover(threadId, run.id).pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("Failed to roll over the provider session", {
+          threadId,
+          runId: run.id,
+          cause,
+        }),
+      ),
+      Effect.andThen(
+        run.status === "completed" ? releaseUnattendedHolds(threadId, run.id) : Effect.void,
+      ),
+      Effect.andThen(
+        startNextQueuedRun(threadId, {
+          endedRunId: run.id,
+          ...(run.status === "failed" ? { failedRunId: run.id } : {}),
+        }),
+      ),
+      Effect.catchCause((cause) =>
+        Effect.logWarning("Failed to start the next queued V2 run", { threadId, cause }),
+      ),
+    );
+
+  // A send can land after a run ended and before its waiting messages start. They go first.
+  const startWaitingMessagesFirst = Effect.fnUntraced(function* (threadId: ThreadId) {
+    if (!(yield* projectionStore.canStartQueuedRun(threadId))) return;
+    const { runs } = yield* projectionStore.getThreadRecords(threadId, ["runs"]);
+    const ended = latestExecutedRun(runs);
+    if (ended === null || !runs.some(isWaitingForDelivery)) return;
+    yield* continueQueueAfterRun(threadId, ended);
+  });
+
   // dispatchWithReceiptEffect owns the dispatch span; this wrapper selects the thread locks.
   const dispatchWithReceipt = Effect.fnUntraced(function* (command: OrchestrationV2ServerCommand) {
     const dispatch = threadDispatch.withLock(
       commandThreadId(command),
-      dispatchWithReceiptEffect(command),
+      command.type === "message.dispatch" && isUserClientMessage(command)
+        ? startWaitingMessagesFirst(command.threadId).pipe(
+            mapDispatchError(command),
+            Effect.andThen(dispatchWithReceiptEffect(command)),
+          )
+        : dispatchWithReceiptEffect(command),
     );
     // A fork holds its source's lock, so a source deletion and its fork never interleave. A
     // parent's lock comes before its side chats' locks. A side chat fork from a side chat or a
@@ -15110,34 +15192,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId,
           finalizeDelegatedCompletionDelivery(threadId, run.id),
         );
-        yield* threadDispatch
-          .withLock(
-            threadId,
-            // The rollover lands before the next queued message picks its session.
-            completeSessionRollover(threadId, run.id).pipe(
-              Effect.catchCause((cause) =>
-                Effect.logWarning("Failed to roll over the provider session", {
-                  threadId,
-                  runId: run.id,
-                  cause,
-                }),
-              ),
-              Effect.andThen(
-                run.status === "completed" ? releaseUnattendedHolds(threadId, run.id) : Effect.void,
-              ),
-              Effect.andThen(
-                startNextQueuedRun(threadId, {
-                  endedRunId: run.id,
-                  ...(run.status === "failed" ? { failedRunId: run.id } : {}),
-                }),
-              ),
-            ),
-          )
-          .pipe(
-            Effect.catchCause((cause) =>
-              Effect.logWarning("Failed to start the next queued V2 run", { threadId, cause }),
-            ),
-          );
+        yield* threadDispatch.withLock(threadId, continueQueueAfterRun(threadId, run));
       }
       const parentThreadId = yield* appOwnedSubagentParentThreadId(threadId);
       if (parentThreadId !== undefined) {
@@ -15163,7 +15218,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const deliverWaitingMessages = Effect.fn("Orchestrator.deliverWaitingMessages")(
     function* (threadId: ThreadId) {
       // Read under the lock, so a send that saw the turn as not running yet has committed.
-      const waiting = yield* threadDispatch.withLock(
+      const readNext = threadDispatch.withLock(
         threadId,
         Effect.gen(function* () {
           const { runs } = yield* projectionStore.getThreadRecords(threadId, ["runs"], {
@@ -15176,20 +15231,29 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             { type: "start_immediately" },
             "auto",
           );
-          if (mode.type !== "steer_active") return undefined;
-          return {
-            targetRunId: mode.targetRunId,
-            runs: queuedRunsInDeliveryOrder(projection).filter(isWaitingForDelivery),
-          };
+          const run = queuedRunsInDeliveryOrder(projection).find(isWaitingForDelivery);
+          const target =
+            mode.type === "steer_active"
+              ? projection.runs.find((candidate) => candidate.id === mode.targetRunId)
+              : undefined;
+          return run === undefined || target === undefined ? undefined : { run, target };
         }),
       );
-      for (const run of waiting?.runs ?? []) {
+      // Read again after each one: a send can join behind them, and a message that restarts the
+      // turn leaves the rest to the restarted turn.
+      const delivered = new Set<RunId>();
+      for (;;) {
+        const next = yield* readNext;
+        if (next === undefined || delivered.has(next.run.id)) return;
+        delivered.add(next.run.id);
         yield* dispatchWithReceipt({
           type: "queued-message.promote-to-steer",
-          commandId: CommandId.make(`server:deliver-waiting:${run.id}:${waiting!.targetRunId}`),
+          commandId: CommandId.make(
+            `server:deliver-waiting:${next.run.id}:${next.target.activeAttemptId}`,
+          ),
           threadId,
-          queuedRunId: run.id,
-          targetRunId: waiting!.targetRunId,
+          queuedRunId: next.run.id,
+          targetRunId: next.target.id,
         });
       }
     },

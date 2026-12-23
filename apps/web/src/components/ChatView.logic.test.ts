@@ -1303,6 +1303,7 @@ describe("planComposerTurn", () => {
   const base = {
     messageText: "hello",
     sendQueuesBehindSetup: false,
+    activeRunPreparing: false,
     isServerThread: false,
     activeMessageCount: 0,
     sendEnvMode: "worktree" as const,
@@ -1361,6 +1362,18 @@ describe("planComposerTurn", () => {
       shouldQueueBehindActiveRun: false,
       baseBranchForWorktree: null,
     });
+    // A starting turn cannot be steered yet; the server delivers the message once it runs.
+    const starting = { ...running, phase: "connecting" as const, sendQueuesBehindSetup: true };
+    for (const [dispatchMode, activeRunPreparing, expected] of [
+      ["steer", false, "auto"],
+      ["queue", false, "queue"],
+      ["steer", true, "queue"],
+    ] as const) {
+      expect(planComposerTurn({ ...starting, dispatchMode, activeRunPreparing })).toMatchObject({
+        turnDispatchMode: expected,
+        shouldQueueBehindActiveRun: expected === "queue",
+      });
+    }
   });
 });
 

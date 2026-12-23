@@ -394,7 +394,11 @@ export function useThreadComposerState() {
           item.status === "cancelled"),
     );
   })();
-  const canSteerActiveTurn = queueWorkflow?.canPromoteToSteer === true;
+  // A turn that is starting takes a follow-up as soon as it runs.
+  const turnStarting =
+    selectedThreadActivityRun?.status === "starting" ||
+    selectedThreadRuntime?.status === "starting";
+  const canSteerActiveTurn = turnStarting || queueWorkflow?.canPromoteToSteer === true;
   // A stop or a restart holds the queue, completion wakes included, until it
   // is resumed; the queue sheet lists only the user's own messages.
   const queueHeld = queueWorkflow?.isHeld === true;
@@ -692,16 +696,20 @@ export function useThreadComposerState() {
     // Steering uses "auto" so an ended turn queues a run instead of restoring the draft.
     // An approval redirect must steer the waiting turn instead of queueing behind it.
     const activeTurnDefault = beforeDispatch !== undefined ? "steer" : followUpBehavior;
-    const turnStarting = [selectedThreadActivityRun?.status, selectedThreadRuntime?.status].some(
-      (status) => status === "preparing" || status === "starting",
-    );
+    const setupRunning =
+      selectedThreadActivityRun?.status === "preparing" ||
+      selectedThreadRuntime?.status === "preparing";
     const followUpAction = resolveComposerDispatchMode({
-      running: turnStarting || (activeThreadBusy && canSteerActiveTurn),
+      running: activeThreadBusy && canSteerActiveTurn,
       alternateModifier: followUpOverride !== undefined && followUpOverride !== activeTurnDefault,
       activeTurnDefault,
     });
     const followUpDispatchMode =
-      followUpAction === "auto" ? null : followUpAction === "queue" ? "queue" : "auto";
+      setupRunning || followUpAction === "queue"
+        ? "queue"
+        : followUpAction === "auto"
+          ? null
+          : "auto";
 
     const metadata = makeQueuedMessageMetadata();
     const messageId = MessageId.make(metadata.messageId);

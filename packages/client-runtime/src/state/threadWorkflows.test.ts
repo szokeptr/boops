@@ -270,6 +270,13 @@ describe("thread workflows", () => {
       queued: ["first", "second", "queued"],
       sent: [],
     });
+
+    // Text streaming above the waiting messages replaces the rows, not the messages.
+    const project = createWaitingMessageProjector();
+    const before = project(projection as never, [{ text: "He" }]);
+    const after = project(projection as never, [{ text: "Hello" }]);
+    expect(after[0]).not.toBe(before[0]);
+    expect(after[1]).toBe(before[1]);
   });
 
   it("hides automatic completion delivery from the visible queue", () => {

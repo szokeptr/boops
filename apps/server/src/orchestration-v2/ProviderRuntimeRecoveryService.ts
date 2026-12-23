@@ -32,6 +32,7 @@ import {
 } from "./RestartContinuation.ts";
 import { isBufferedProviderNotification } from "./NotificationMailbox.ts";
 import { queuedRunsInDeliveryOrder } from "./QueuedRunOrder.ts";
+import { runRefusesInput } from "./CommandPolicy.ts";
 import {
   endOrphanedNativeSubagent,
   endRunlessRootTurns,
@@ -403,7 +404,14 @@ export const make = Effect.gen(function* () {
           ),
       );
       const queuedRuns = projection.runs.filter((run) => run.status === "queued");
-      const pendingRuns = [...unstartedRuns, ...queuedRuns];
+      const waitingRuns = queuedRuns.filter(
+        (run) => run.deliverWhenReady === true && run.queueHeld !== true,
+      );
+      const cutRuns =
+        waitingRuns.length === 0
+          ? []
+          : nonterminalRuns(projection).filter((run) => run.status !== "queued");
+      const pendingRuns = [...unstartedRuns, ...queuedRuns, ...cutRuns];
       const queuedMessages =
         pendingRuns.length === 0
           ? []
@@ -424,6 +432,10 @@ export const make = Effect.gen(function* () {
                   ),
                 )).values(),
             ];
+      // Only an internal turn was cut, which nothing continues, so what waited for it still goes.
+      const waitingRunsStart = cutRuns.every((run) =>
+        runRefusesInput({ messages: queuedMessages }, run),
+      );
       const bufferedMessageIds = new Set(
         queuedMessages.filter(isBufferedProviderNotification).map((message) => message.id),
       );
@@ -587,7 +599,10 @@ export const make = Effect.gen(function* () {
           runs.push(run);
           continue;
         }
-        if (run.queueHeld === true && retryableRuns.length === 0) continue;
+        if (retryableRuns.length === 0) {
+          if (run.queueHeld === true) continue;
+          if (waitingRunsStart && waitingRuns.includes(run)) continue;
+        }
         events.push({
           id: yield* allocateEventId(),
           type: "run.updated",

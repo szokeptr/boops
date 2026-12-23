@@ -525,6 +525,7 @@ it.effect.each([
   "running-delegated-snoozed",
   "running-delegated-stopped",
   "running-resume",
+  "running-compaction",
 ] as const)("recovers $0 work after restart", (scenario) => {
   const status = scenario.startsWith("starting")
     ? "starting"
@@ -539,7 +540,8 @@ it.effect.each([
     scenario === "running-delegated-capped" ||
     scenario === "running-delegated-snoozed" ||
     scenario === "running-delegated-stopped" ||
-    scenario === "running-resume";
+    scenario === "running-resume" ||
+    scenario === "running-compaction";
   const startedAt =
     status === "running" || scenario === "starting-steered"
       ? DateTime.makeUnsafe("2026-11-01T19:34:40.403Z")
@@ -549,6 +551,7 @@ it.effect.each([
   const attemptId = RunAttemptId.make("attempt_queued_restart");
   const steeredAttemptId = RunAttemptId.make("attempt_queued_restart_steered");
   const rootNodeId = NodeId.make("node_queued_restart");
+  const waitingRunId = RunId.make("run_queued_restart_waiting");
   let committedInput: Parameters<EventSink.EventSinkV2["Service"]["commitCommand"]>[0] | null =
     null;
   const written: Array<EffectOutbox.PendingOrchestrationEffectV2> = [];
@@ -597,7 +600,15 @@ it.effect.each([
               status: "interrupted",
             },
           ]
-        : [],
+        : scenario === "running-compaction"
+          ? [
+              {
+                id: ProviderTurnId.make("provider_turn_queued_restart_compaction"),
+                runAttemptId: attemptId,
+                status: "running",
+              },
+            ]
+          : [],
     runs: [
       {
         id: runId,
@@ -621,6 +632,18 @@ it.effect.each([
             }
           : {}),
       },
+      ...(scenario === "running-compaction"
+        ? [
+            {
+              id: waitingRunId,
+              status: "queued",
+              deliverWhenReady: true,
+              userMessageId: MessageId.make("message_queued_restart_waiting"),
+              queuePosition: 2,
+              providerInstanceId: ProviderInstanceId.make("codex"),
+            },
+          ]
+        : []),
     ],
     attempts: [
       ...(scenario === "starting-steered"
@@ -662,6 +685,7 @@ it.effect.each([
                 : scenario === "running-resume"
                   ? { createdBy: "agent", creationSource: "server" }
                   : { createdBy: "user" }),
+              ...(scenario === "running-compaction" ? { text: "/compact", attachments: [] } : {}),
               ...(scenario === "starting-scheduled"
                 ? { routine: { taskId: "scheduled-task", name: "Nightly", trigger: "interval" } }
                 : {}),
@@ -745,7 +769,8 @@ it.effect.each([
     const nodeEvent = command.events.find((event) => event.type === "node.updated");
     assert.deepInclude(runEvent?.type === "run.updated" ? runEvent.payload : null, {
       status: terminalized ? "cancelled" : resent ? "starting" : "queued",
-      startedAt: scenario === "starting-steered" ? startedAt : null,
+      startedAt:
+        scenario === "starting-steered" || scenario === "running-compaction" ? startedAt : null,
     });
     assert.isEmpty(command.effects);
     assert.deepEqual(
@@ -780,6 +805,12 @@ it.effect.each([
         assert.isUndefined(nodeEvent);
       }
     }
+    // Nothing continues a cut compaction, so the message that waited for it still starts.
+    assert.isFalse(
+      command.events.some(
+        (event) => event.type === "run.updated" && event.payload.id === waitingRunId,
+      ),
+    );
     // The unsent auto-resume gets a fresh request id so the limit worker sends it again.
     if (scenario === "running-resume") {
       const rearmed = command.events.find((event) => event.type === "thread.metadata-updated");

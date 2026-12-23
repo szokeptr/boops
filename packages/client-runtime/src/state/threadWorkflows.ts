@@ -151,11 +151,16 @@ export function getUserQueuedThreadRuns(
   );
 }
 
-const waitingMessageItems = new WeakMap<Message, OrchestrationV2ProjectedTurnItem["item"]>();
+const waitingMessageRows = new WeakMap<Message, OrchestrationV2ProjectedTurnItem>();
 
-function waitingMessageItem(run: Run, message: Message): OrchestrationV2ProjectedTurnItem["item"] {
-  const cached = waitingMessageItems.get(message);
-  if (cached !== undefined) return cached;
+/** Kept while its place is the same, so text streaming above it does not redraw the timeline. */
+function waitingMessageRow(
+  run: Run,
+  message: Message,
+  position: number,
+): OrchestrationV2ProjectedTurnItem {
+  const cached = waitingMessageRows.get(message);
+  if (cached?.position === position) return cached;
   const item: OrchestrationV2ProjectedTurnItem["item"] = {
     id: TurnItemId.make(`waiting-message:${message.id}`),
     threadId: run.threadId,
@@ -180,8 +185,15 @@ function waitingMessageItem(run: Run, message: Message): OrchestrationV2Projecte
     createdBy: message.createdBy,
     creationSource: message.creationSource,
   };
-  waitingMessageItems.set(message, item);
-  return item;
+  const row: OrchestrationV2ProjectedTurnItem = {
+    position,
+    visibility: "local",
+    sourceThreadId: item.threadId,
+    sourceItemId: item.id,
+    item,
+  };
+  waitingMessageRows.set(message, row);
+  return row;
 }
 
 /** Ends the timeline with the messages that wait for the agent, as the sent messages they are. */
@@ -213,15 +225,7 @@ export function createWaitingMessageProjector() {
     const result = [...rows];
     for (const run of inQueueOrder(waiting)) {
       const message = messages.get(run.userMessageId);
-      if (message === undefined) continue;
-      const item = waitingMessageItem(run, message);
-      result.push({
-        position: result.length,
-        visibility: "local",
-        sourceThreadId: item.threadId,
-        sourceItemId: item.id,
-        item,
-      });
+      if (message !== undefined) result.push(waitingMessageRow(run, message, result.length));
     }
     previous = { runs: projection.runs, messages: projection.messages, rows, result };
     return result;

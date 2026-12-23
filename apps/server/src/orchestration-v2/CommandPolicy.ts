@@ -117,7 +117,7 @@ export function resolveMessageDispatchIntent(
  * Compaction and sign-out cannot accept steers. A session that is about to roll over could, but
  * the fresh session would not know the message, so it waits for that one.
  */
-function runRefusesInput(
+export function runRefusesInput(
   projection: Pick<OrchestrationV2ThreadProjection, "messages">,
   run: OrchestrationV2Run,
 ): boolean {

@@ -2798,6 +2798,7 @@ export default function ChatView(props: ChatViewProps) {
     activeEnvironmentUnavailable,
     isSendBusy,
     sendQueuesBehindSetup,
+    activeRunPreparing,
     isDraftHeroState,
     panelAnimationsActive,
     panelAnimationDurationMs,
