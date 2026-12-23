@@ -153,6 +153,7 @@ import * as McpOAuth from "./auth/McpOAuth.ts";
 import * as McpOAuthHttp from "./auth/mcpOAuthHttp.ts";
 import * as ConnectorCredentials from "./connectors/ConnectorCredentials.ts";
 import * as ChatChannels from "./chatChannels/ChatChannels.ts";
+import * as ProgressChecks from "./progress/ProgressChecks.ts";
 import * as ProgressWatcher from "./progress/ProgressWatcher.ts";
 import * as Scheduler from "./scheduling/Scheduler.ts";
 import * as ChatThreadStore from "./chatChannels/ChatThreadStore.ts";
@@ -881,6 +882,8 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.provide(RemoteDelegation.layer.pipe(Layer.provide(ProjectionStoreV2.layer))),
   // Links agents ask for: shown in a thread from /mcp, answered over WebSocket.
   Layer.provide(PeerLinkRequests.layer),
+  // Looks at work Boops cannot see: once when a bot posts it from /mcp, then by the watcher.
+  Layer.provide(ProgressChecks.layer.pipe(Layer.provide(ProcessRunner.layer))),
   // Connectors: from /mcp (cards, the proxy), WebSocket (the user) and the OAuth callback.
   Layer.provide(Connectors.layer),
   // Bots' outside chats: linked over WebSocket, listening in the background.

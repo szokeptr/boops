@@ -6,8 +6,14 @@ on desktop and in its profile on your phone.
 
 Anything a bot runs for more than two minutes shows up by itself: a long reply, a helper, a
 routine, a command it waits on, or a thread it started on another T3 server. Boops keeps those
-current without using your provider subscription. For work it can't see into, such as a render or
-a delivery, the bot or its script reports, and the bot checks on it at its Heartbeat.
+current without using your provider subscription.
+
+For work that runs somewhere else, such as a build on GitHub, a job on another machine or a parcel,
+the bot can give Boops a check: a command that looks at the work every few minutes. That costs no
+turn either, and Boops tells the bot when the work ends or needs someone. Because checks run with
+nobody there to approve them, only a bot with **Full access** can add one, and they stop when you
+take that access away. Checks run on the computer Boops runs on, so they pause while it sleeps.
+Without a check, the bot or its script reports, and the bot looks again at its Heartbeat.
 
 - **Needs you** means the work is stopped until you answer. The bot stands in line at the top of
   Home, where you can answer it like any other question. Your answer goes to its conversation.

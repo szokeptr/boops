@@ -41,13 +41,18 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as Progress from "./Progress.ts";
+import * as ProgressChecks from "./ProgressChecks.ts";
 import {
+  applyCheck,
+  applyCheckAlive,
   applyReport,
   applySighting,
   progressLeavesAt,
   progressNote,
   PROGRESS_SHOW_AFTER_MS,
   type ProgressSighting,
+  readStatus,
+  STATUS_MAX_BYTES,
   type TrackedProgress,
   UNNAMED_WORK,
 } from "./progressRules.ts";
@@ -58,7 +63,6 @@ const SWEEP_EVERY_MS = 15_000;
 const REMOTE_EVERY_MS = 60_000;
 /** Looks that find no such thread before Boops stops following it. */
 const REMOTE_MISSES = 5;
-const STATUS_FILE_MAX_BYTES = 4_096;
 const TITLE_MAX = 80;
 
 export class ProgressWatcher extends Context.Service<
@@ -69,7 +73,7 @@ export class ProgressWatcher extends Context.Service<
     readonly handle: (event: OrchestrationV2DomainEvent) => Effect.Effect<void>;
     /** Looks at everything on this machine once. */
     readonly sweep: Effect.Effect<void>;
-    /** Looks at the threads followed on other servers that are due. */
+    /** Looks at the work elsewhere that is due: threads on other servers, and what checks see. */
     readonly sweepRemote: Effect.Effect<void>;
   }
 >()("boops/progress/ProgressWatcher") {}
@@ -103,20 +107,6 @@ interface HelperState {
   readonly progress: string | null;
   readonly result: string | null;
 }
-
-const StatusFile = Schema.fromJsonString(
-  Schema.Struct({
-    state: Schema.optional(
-      Schema.Literals(["working", "waiting", "needs-you", "done", "failed", "stopped"]),
-    ),
-    note: Schema.optional(Schema.String),
-    step: Schema.optional(Schema.Int),
-    done: Schema.optional(Schema.Finite),
-    total: Schema.optional(Schema.Finite),
-    eta: Schema.optional(Schema.String),
-  }),
-);
-const decodeStatusFile = Schema.decodeUnknownOption(StatusFile);
 
 const LaunchInput = Schema.Struct({
   threadId: Schema.optional(ThreadId),
@@ -159,6 +149,9 @@ function wakeText({ item, question }: TrackedProgress, kind: "ended" | "question
   const said = item.note === null ? "" : `\n\nIt last said: ${item.note}`;
   const shown = `The user's progress list already shows it as ${item.state}.`;
   if (item.follows?.type !== "remote-thread") {
+    if (kind === "question") {
+      return `"${item.title}" (${item.key}) needs someone.${said}\n\n${shown} Settle it yourself when that follows from the task or what the user told you. Otherwise ask the user here. Boops keeps checking the work and tells you when it ends.`;
+    }
     return `"${item.title}" (${item.key}) reported that it ended: ${item.state}.${said}\n\n${shown} Check the result if it matters, then tell the user what they need to know. If it failed and only the user can fix that, set it to needs-you with what you need from them as its note.`;
   }
   const { server, threadId, environmentId } = item.follows;
@@ -178,6 +171,7 @@ const make = Effect.gen(function* () {
   const threads = yield* ThreadManagementService.ThreadManagementService;
   const projects = yield* ProjectService.ProjectService;
   const connectors = yield* Connectors.Connectors;
+  const checks = yield* ProgressChecks.ProgressChecks;
   const scheduler = yield* Scheduler.Scheduler;
   const fileSystem = yield* FileSystem.FileSystem;
   // Background commands a turn waits on, by thread and task, with when each was first seen. They
@@ -428,29 +422,19 @@ const make = Effect.gen(function* () {
     if (file === null) return;
     const info = yield* fileSystem.stat(file).pipe(Effect.option);
     if (Option.isNone(info) || info.value.type !== "File") return;
-    if (Number(info.value.size) > STATUS_FILE_MAX_BYTES) return;
+    if (Number(info.value.size) > STATUS_MAX_BYTES) return;
     const writtenAt = Option.match(info.value.mtime, {
       onNone: () => 0,
       onSome: (mtime) => mtime.getTime(),
     });
     // Left over from an earlier item with this key.
     if (writtenAt < Date.parse(item.startedAt) || writtenAt === tracked.reportAt) return;
-    const status = decodeStatusFile(yield* fileSystem.readFileString(file));
+    const status = readStatus(yield* fileSystem.readFileString(file));
     // Caught halfway through a write; the next look reads the whole of it.
-    if (Option.isNone(status)) return;
+    if (status === null) return;
     yield* progress.change(item.id, (current) => {
-      const { step, note, ...rest } = status.value;
-      const next = applyReport(
-        current,
-        {
-          ...rest,
-          // A program that writes is at work again, whatever held it up.
-          state: rest.state ?? "working",
-          ...(step === undefined || step < 1 ? {} : { step }),
-          ...(note === undefined ? {} : { note: progressNote(note) ?? "" }),
-        },
-        now,
-      );
+      // A program that writes is at work again, whatever held it up.
+      const next = applyReport(current, { ...status, state: status.state ?? "working" }, now);
       const ended = next.item.state === "done" || next.item.state === "failed";
       return {
         ...next,
@@ -539,7 +523,9 @@ const make = Effect.gen(function* () {
       yield* quietly(
         "looking at work",
         Effect.gen(function* () {
-          if (item.follows === null || item.follows.type === "script") {
+          if (entry.check !== undefined) {
+            yield* progress.change(item.id, (current) => applyCheckAlive(current, nowIso));
+          } else if (item.follows === null || item.follows.type === "script") {
             yield* readStatusFile(entry, nowIso);
           } else {
             const sighting = yield* look(item.follows, nowIso);
@@ -593,14 +579,44 @@ const make = Effect.gen(function* () {
     }
   });
 
+  const lookByCheck = Effect.fnUntraced(function* (
+    { item, check }: TrackedProgress,
+    bot: OrchestrationProjectShell,
+    now: string,
+  ) {
+    if (check === undefined || bot.mainThreadId == null) return;
+    const fails = (error: string) =>
+      progress.change(item.id, (current) =>
+        current.check === undefined
+          ? current
+          : { ...current, check: { ...current.check, error: error.slice(0, 400) } },
+      );
+    // The user may have taken full access away since the bot posted it.
+    const main = yield* threads.getThreadShell(bot.mainThreadId);
+    if (main?.runtimeMode !== "full-access") {
+      return yield* fails("it needs full access, which this bot no longer has.");
+    }
+    yield* checks.run({ check, threadId: bot.mainThreadId, projectId: bot.id }).pipe(
+      Effect.matchEffect({
+        onFailure: (error) => fails(error.message),
+        onSuccess: (seen) =>
+          // A check the bot replaced meanwhile has no say.
+          progress.change(item.id, (current) =>
+            current.check?.command === check.command ? applyCheck(current, seen, now) : current,
+          ),
+      }),
+    );
+  });
+
   const sweepRemote = Effect.gen(function* () {
     const now = yield* DateTime.now;
     const nowMs = DateTime.toEpochMillis(now);
     const due = (yield* progress.tracked).filter(
-      ({ item }) =>
+      ({ item, check }) =>
         isProgressOpen(item.state) &&
-        item.follows?.type === "remote-thread" &&
-        nowMs - (remoteLooks.get(item.id)?.at ?? 0) >= REMOTE_EVERY_MS,
+        (check !== undefined || item.follows?.type === "remote-thread") &&
+        nowMs - (remoteLooks.get(item.id)?.at ?? 0) >=
+          (check === undefined ? REMOTE_EVERY_MS : check.everyMinutes * 60_000),
     );
     if (due.length === 0) return;
     const bots = yield* activeBots;
@@ -614,7 +630,9 @@ const make = Effect.gen(function* () {
         });
         return bot === undefined
           ? Effect.void
-          : quietly("reading a thread elsewhere", lookRemote(entry, bot, DateTime.formatIso(now)));
+          : entry.check === undefined
+            ? quietly("reading a thread elsewhere", lookRemote(entry, bot, DateTime.formatIso(now)))
+            : quietly("running a check", lookByCheck(entry, bot, DateTime.formatIso(now)));
       },
       { concurrency: 4, discard: true },
     );
