@@ -1,4 +1,3 @@
-import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import type { EnvironmentId, ProgressItem } from "@t3tools/contracts";
 
 export interface FloatingStatusAction {
@@ -48,52 +47,4 @@ export type FloatingWorkingStatus =
       readonly action: FloatingStatusAction | null;
     }
   | { readonly kind: "goal"; readonly label: string; readonly accessibilityLabel: string }
-  | { readonly kind: "preparing"; readonly label: string }
-  | {
-      readonly kind: "connection";
-      readonly tone: "reconnecting" | "unavailable";
-      readonly label: string;
-      readonly onPress: () => void;
-    };
-
-export function connectionFloatingStatus(input: {
-  readonly connectionError: string | null;
-  readonly connectionState: EnvironmentConnectionPhase;
-  readonly environmentLabel: string | null;
-  readonly onReconnect: () => void;
-}): FloatingWorkingStatus | null {
-  const environmentLabel = input.environmentLabel ?? "Environment";
-  const unavailable = (label: string): FloatingWorkingStatus => ({
-    kind: "connection",
-    tone: "unavailable",
-    label,
-    onPress: input.onReconnect,
-  });
-
-  switch (input.connectionState) {
-    case "connecting":
-    case "reconnecting":
-      // Quiet retries are routine; surface the pill only once an attempt has failed.
-      if (input.connectionError === null) return null;
-      return {
-        kind: "connection",
-        tone: "reconnecting",
-        label: `Failed to connect. Retrying ${environmentLabel}...`,
-        onPress: input.onReconnect,
-      };
-    case "offline":
-      return unavailable("You are offline");
-    case "unsupported":
-      return unavailable("Client not supported");
-    case "error":
-      return unavailable(
-        input.connectionError
-          ? `Failed to connect to ${environmentLabel}: ${input.connectionError}`
-          : `Failed to connect to ${environmentLabel}`,
-      );
-    case "available":
-      return unavailable(`${environmentLabel} is not connected`);
-    case "connected":
-      return null;
-  }
-}
+  | { readonly kind: "preparing"; readonly label: string };

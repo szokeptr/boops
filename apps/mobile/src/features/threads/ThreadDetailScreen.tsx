@@ -208,7 +208,9 @@ import {
   FLOATING_WORKING_CONTROL_COVERAGE,
   FloatingWorkingControl,
 } from "./floating-working-control";
-import { connectionFloatingStatus, type FloatingWorkingStatus } from "./floating-working-status";
+import { connectionStatus } from "./connection-status";
+import { ConnectionStatusOverlay } from "./connection-status-overlay";
+import type { FloatingWorkingStatus } from "./floating-working-status";
 import { useProgressStatus } from "./useProgressStatus";
 import {
   derivePendingUserInputMaxHeight,
@@ -834,16 +836,15 @@ function ThreadDetailBody(
     props.selectedThread.pendingBackgroundTasks,
   );
   const progressStatus = useProgressStatus(props.selectedThread);
+  const connectionPill = props.draftMode
+    ? null
+    : connectionStatus({
+        connectionError: connectionRetrying ? retryConnectionError : props.connectionError,
+        connectionState: props.connectionStateLabel,
+        environmentLabel: props.environmentLabel,
+        onReconnect: props.onReconnectEnvironment,
+      });
   const floatingStatus = ((): FloatingWorkingStatus | null => {
-    const connectionStatus = connectionFloatingStatus({
-      connectionError: connectionRetrying ? retryConnectionError : props.connectionError,
-      connectionState: props.connectionStateLabel,
-      environmentLabel: props.environmentLabel,
-      onReconnect: props.onReconnectEnvironment,
-    });
-    if (connectionStatus !== null && !props.draftMode) {
-      return connectionStatus;
-    }
     // Before the request check: an agent stuck on an approval may also ignore Stop.
     if (runStop !== null && contentPresentationKind === "ready") {
       const unresponsive = runStop.state === "unresponsive";
@@ -883,7 +884,7 @@ function ThreadDetailBody(
     if (props.creationState?.kind === "failed") {
       return null;
     }
-    if (threadSyncLabel !== null) {
+    if (threadSyncLabel !== null && connectionPill === null) {
       return { kind: "syncing", label: threadSyncLabel };
     }
     const childInput = childThreadInputs[0];
@@ -989,7 +990,6 @@ function ThreadDetailBody(
     agentsSegment !== null ||
     devicePreviews.length > 0 ||
     browserTabs.tabs.length > 0 ||
-    props.connectionStateLabel !== "connected" ||
     (!worktreeSetupInFeed &&
       (props.queuedMessages.length > 0 ||
         props.selectedThreadFeed.some(
@@ -1723,6 +1723,16 @@ function ThreadDetailBody(
           loaded={browserTabs.loaded}
           top={navigationHeaderHeight + callPillSpace + 8}
           onOpen={openBrowserPreview}
+        />
+      ) : null}
+
+      {showContent && !props.draftMode ? (
+        <ConnectionStatusOverlay
+          colorScheme={isDarkMode ? "dark" : "light"}
+          status={connectionPill}
+          top={navigationHeaderHeight + callPillSpace + 8}
+          left={controlInsets.left}
+          right={controlInsets.right}
         />
       ) : null}
 
