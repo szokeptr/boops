@@ -2,7 +2,9 @@ import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Ref from "effect/Ref";
+import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { threadKey } from "./entities.ts";
 
@@ -48,14 +50,16 @@ export class ThreadHistoryController extends Context.Service<
   }
 >()("@t3tools/client-runtime/state/threadHistoryController") {}
 
+const OPENING_WAIT = "10 seconds";
+
 export const layer: Layer.Layer<ThreadHistoryController> = Layer.effect(
   ThreadHistoryController,
   Effect.gen(function* () {
-    const handlers = yield* Ref.make(new Map<string, ThreadHistoryHandler>());
+    const handlers = yield* SubscriptionRef.make(new Map<string, ThreadHistoryHandler>());
     return ThreadHistoryController.of({
       register: Effect.fn("ThreadHistoryController.register")(
         function (environmentId, threadId, handler) {
-          return Ref.update(handlers, (current) => {
+          return SubscriptionRef.update(handlers, (current) => {
             const next = new Map(current);
             next.set(threadKey({ environmentId, threadId }), handler);
             return next;
@@ -69,7 +73,7 @@ export const layer: Layer.Layer<ThreadHistoryController> = Layer.effect(
         },
       ),
       unregister: Effect.fn("ThreadHistoryController.unregister")(function (registration) {
-        return Ref.update(handlers, (current) => {
+        return SubscriptionRef.update(handlers, (current) => {
           const key = threadKey({
             environmentId: registration.environmentId,
             threadId: registration.threadId,
@@ -86,20 +90,26 @@ export const layer: Layer.Layer<ThreadHistoryController> = Layer.effect(
       }),
       loadEarlier: Effect.fn("ThreadHistoryController.loadEarlier")(
         function (environmentId, threadId, throughEntryId, workAnchorId) {
-          return Ref.get(handlers).pipe(
-            Effect.flatMap((current) => {
-              const handler = current.get(threadKey({ environmentId, threadId }));
-              if (handler === undefined) {
-                return Effect.succeed({ _tag: "noop" } satisfies ThreadHistoryLoadEarlierResult);
-              }
-              return handler.loadEarlier(throughEntryId, workAnchorId);
-            }),
+          return SubscriptionRef.changes(handlers).pipe(
+            Stream.map((current) => current.get(threadKey({ environmentId, threadId }))),
+            Stream.filter((handler) => handler !== undefined),
+            Stream.runHead,
+            // A thread seen before shows from memory a moment before its handler registers.
+            Effect.timeoutOption(OPENING_WAIT),
+            Effect.map(Option.flatten),
+            Effect.flatMap(
+              Option.match({
+                onNone: () =>
+                  Effect.succeed({ _tag: "noop" } satisfies ThreadHistoryLoadEarlierResult),
+                onSome: (handler) => handler.loadEarlier(throughEntryId, workAnchorId),
+              }),
+            ),
           );
         },
       ),
       reconcilePendingWork: Effect.fn("ThreadHistoryController.reconcilePendingWork")(
         function (environmentId, threadId) {
-          return Ref.get(handlers).pipe(
+          return SubscriptionRef.get(handlers).pipe(
             Effect.flatMap(
               (current) =>
                 current.get(threadKey({ environmentId, threadId }))?.reconcilePendingWork() ??
