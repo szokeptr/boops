@@ -381,7 +381,7 @@ export function progressLeavesAt({ item, auto, wake }: TrackedProgress): number 
 export function routineProgressNote(items: ReadonlyArray<ProgressItem>): string {
   const open = items.filter((item) => isProgressOpen(item.state));
   const list = open.map((item) => `${item.key} "${item.title}"`).join(", ") || "nothing";
-  return `The user follows your long work on their In progress list. On it now: ${list}. Before you end, if this run looked at work that is still going, wherever it runs: post it with ${PROGRESS_TOOL_NAME} when nothing on the list covers it, or bring its item up to date.`;
+  return `The user follows your long work on their In progress list. On it now: ${list}. Before you end, if this run looked at work that is still going, wherever it runs: post it with ${PROGRESS_TOOL_NAME} when nothing on the list covers it, or bring its item up to date. Give it a check if a command can read where it stands, so it stays true between runs.`;
 }
 
 /** Whether a change left nothing to save. */
