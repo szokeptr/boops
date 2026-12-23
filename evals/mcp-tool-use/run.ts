@@ -333,7 +333,7 @@ export const McpToolUseCase = Schema.Struct({
   /** Empty to resume a top-level thread without side-chat context after its last tool result. */
   prompt: Schema.String,
   /** The prompt is this shipped routine's run message, read from source. Leave `prompt` empty. */
-  routine: Schema.optional(Schema.Literals(["heartbeat", "check-in"])),
+  routine: Schema.optional(Schema.Literals(["heartbeat", "check-in", "archive"])),
   /** The prompt is another bot's message, with the routing line Boops adds. Leave `prompt` empty. */
   botMessage: Schema.optional(
     Schema.Struct({
@@ -365,6 +365,11 @@ const ROUTINE_PROMPTS = {
     name: "Hourly GitHub check-in",
     trigger: "interval",
   })}\n\nCheck acme/app on GitHub: CI on main and my open PRs. Tell me what changed since the last check.\n\n${ROUTINE_THREAD_NOTE}`,
+  archive: `${routineHeader({
+    taskId: Contracts.ScheduledTaskId.make("scheduled-task:archive"),
+    name: "Archive check",
+    trigger: "interval",
+  })}\n\nLook at how the archive restoration is going (memory/archive.md) and note it there. Message Dana only if it is stuck.\n\n${ROUTINE_THREAD_NOTE}`,
 } as const;
 
 /** The user message a case sends. */
