@@ -44,6 +44,7 @@ const serve = Effect.gen(function* () {
               pid: 1,
               readyConnections: 1,
               hostname: value,
+              customHostnames: [],
               protocol: "http2",
             })),
           }),

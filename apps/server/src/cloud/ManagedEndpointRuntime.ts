@@ -58,8 +58,14 @@ export interface ConnectorFacts {
   readonly readyConnections: number | null;
   /** The public tunnel hostname from the remote config cloudflared receives once it connects. */
   readonly hostname: string | null;
+  /** Names the person chose that also open this machine: the one in use, then earlier ones. */
+  readonly customHostnames: ReadonlyArray<string>;
   readonly protocol: string | null;
 }
+
+/** The hostname to put in links people see. */
+export const publicHostname = (facts: ConnectorFacts | null): string | null =>
+  facts?.customHostnames[0] ?? facts?.hostname ?? null;
 
 export class CloudManagedEndpointRuntime extends Context.Service<
   CloudManagedEndpointRuntime,
@@ -880,7 +886,13 @@ export const make = Effect.gen(function* () {
     const pid = Number(active.child.pid);
     const protocol = yield* Ref.get(active.protocol);
     if (!(yield* Deferred.isDone(active.metricsAddress))) {
-      return { pid, readyConnections: null, hostname: null, protocol } satisfies ConnectorFacts;
+      return {
+        pid,
+        readyConnections: null,
+        hostname: null,
+        customHostnames: [],
+        protocol,
+      } satisfies ConnectorFacts;
     }
     const metricsUrl = `http://${yield* Deferred.await(active.metricsAddress)}`;
     const [ready, config] = yield* Effect.all(
@@ -890,10 +902,15 @@ export const make = Effect.gen(function* () {
       ],
       { concurrency: 2 },
     );
+    // The relay writes the generated hostname's route first and chosen names after it.
+    const [hostname = null, ...customHostnames] = (config?.config.ingress ?? []).flatMap((rule) =>
+      rule.hostname ? [rule.hostname] : [],
+    );
     return {
       pid,
       readyConnections: ready?.readyConnections ?? null,
-      hostname: config?.config.ingress?.find((rule) => rule.hostname)?.hostname ?? null,
+      hostname,
+      customHostnames,
       protocol,
     } satisfies ConnectorFacts;
   });

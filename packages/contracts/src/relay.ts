@@ -15,6 +15,7 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
+import { ConnectAddressLabel, ConnectAddressRefusal } from "./connectAddress.ts";
 import { NotificationDeviceId } from "./notificationKeys.ts";
 import { ExecutionEnvironmentDescriptor } from "./environment.ts";
 
@@ -278,6 +279,33 @@ const RelaySignedJwtRegisteredClaims = {
   iat: Schema.Int,
   exp: Schema.Int,
 } as const;
+
+/** `label` is the name to use, `null` to give every name up, or absent to only read. */
+export const RelayCustomAddressProofPayload = Schema.Struct({
+  ...RelaySignedJwtRegisteredClaims,
+  environmentId: EnvironmentId,
+  cloudUserId: TrimmedNonEmptyString,
+  label: Schema.optionalKey(Schema.NullOr(ConnectAddressLabel)),
+});
+export type RelayCustomAddressProofPayload = typeof RelayCustomAddressProofPayload.Type;
+
+export const RelayCustomAddressRequest = Schema.Struct({
+  cloudUserId: TrimmedNonEmptyString,
+  label: Schema.optionalKey(Schema.NullOr(ConnectAddressLabel)),
+  proof: TrimmedNonEmptyString,
+});
+export type RelayCustomAddressRequest = typeof RelayCustomAddressRequest.Type;
+
+export const RelayCustomAddressResponse = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("ok"),
+    domain: TrimmedNonEmptyString,
+    label: Schema.NullOr(ConnectAddressLabel),
+    previousLabels: Schema.Array(ConnectAddressLabel),
+  }),
+  Schema.Struct({ status: Schema.Literal("refused"), reason: ConnectAddressRefusal }),
+]);
+export type RelayCustomAddressResponse = typeof RelayCustomAddressResponse.Type;
 
 export const RelayManagedEndpointRecoveryProofPayload = Schema.Union([
   Schema.Struct({

@@ -5,6 +5,7 @@ import {
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   AuthPreviewOperateScope,
+  AuthRelayWriteScope,
   AuthSettingsWriteScope,
   AuthSourceControlWriteScope,
   AuthTerminalOperateScope,
@@ -50,6 +51,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.artifactsSetPinned]: AuthOrchestrationOperateScope,
   [WS_METHODS.artifactsSetSharing]: AuthOrchestrationOperateScope,
   [WS_METHODS.artifactsOpenShared]: AuthOrchestrationOperateScope,
+  [WS_METHODS.connectAddressSet]: AuthRelayWriteScope,
   [WS_METHODS.furAvatarsPreview]: AuthOrchestrationOperateScope,
   [WS_METHODS.homeFeedUpdate]: AuthOrchestrationOperateScope,
   // Each check-in starts a turn per bot on the user's provider subscription.

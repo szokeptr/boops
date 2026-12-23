@@ -133,6 +133,8 @@ export class Artifacts extends Context.Service<
       /** The Boops Connect hostname, needed only to start sharing. */
       readonly host: string | null;
     }) => Effect.Effect<ArtifactShare | null, ArtifactsError>;
+    /** Shows every shared link under `host`. */
+    readonly moveShares: (host: string) => Effect.Effect<void, ArtifactsError>;
     readonly findShared: (shareId: string) => Effect.Effect<StoredArtifact | null, ArtifactsError>;
   }
 >()("boops/artifacts/Artifacts") {}
@@ -582,11 +584,22 @@ const make = Effect.gen(function* () {
           : (current.shareId ?? NodeCrypto.randomBytes(SHARE_ID_BYTES).toString("base64url"));
       yield* sql`
         UPDATE artifacts SET share_id = ${shareId}, share_visibility = ${visibility},
-          share_host = ${visibility === null ? null : sql`COALESCE(share_host, ${host})`}
+          share_host = ${visibility === null ? null : sql`COALESCE(${host}, share_host)`}
         WHERE artifact_id = ${artifactId}
       `.pipe(Effect.mapError(failure("Could not change sharing.")));
       yield* PubSub.publish(changes, undefined);
       return (yield* get(artifactId)).share ?? null;
+    },
+  );
+
+  const moveShares: Artifacts["Service"]["moveShares"] = Effect.fn("Artifacts.moveShares")(
+    function* (host) {
+      const moved = yield* sql`
+        UPDATE artifacts SET share_host = ${host}
+        WHERE share_id IS NOT NULL AND share_host <> ${host}
+        RETURNING artifact_id
+      `.pipe(Effect.mapError(failure("Could not move shared links.")));
+      if (moved.length > 0) yield* PubSub.publish(changes, undefined);
     },
   );
 
@@ -801,6 +814,7 @@ const make = Effect.gen(function* () {
     remove,
     setPinned,
     setSharing,
+    moveShares,
     findShared,
   });
 });

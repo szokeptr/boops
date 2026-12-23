@@ -198,6 +198,7 @@ import * as AcpRegistryRuntimeCoordinator from "@t3tools/provider-acp-registry/s
 import * as ProviderMaintenanceRunner from "./provider/providerMaintenanceRunner.ts";
 import * as ProviderAuthService from "./provider/ProviderAuthService.ts";
 import { makeProviderInstallation } from "./provider/providerInstallation.ts";
+import * as ConnectAddress from "./cloud/ConnectAddress.ts";
 import * as ServerSelfUpdate from "./cloud/selfUpdate.ts";
 import * as NpmRelease from "./cloud/npmRelease.ts";
 import * as ServerLifecycleEvents from "./serverLifecycleEvents.ts";
@@ -1579,6 +1580,7 @@ export const layerWsRpc = (
       const sidebarLayouts = yield* SidebarLayouts.SidebarLayouts;
       const artifacts = yield* Artifacts.Artifacts;
       const artifactShares = yield* ArtifactShares.ArtifactShares;
+      const connectAddress = yield* ConnectAddress.ConnectAddress;
       const furAvatars = yield* FurAvatars.FurAvatars;
       const dictation = yield* Dictation.Dictation;
       const homeFeed = yield* HomeFeed.HomeFeed;
@@ -2804,6 +2806,8 @@ export const layerWsRpc = (
         [WS_METHODS.artifactsSetPinned]: (input) => artifacts.setPinned(input),
         [WS_METHODS.artifactsSetSharing]: (input) => artifactShares.setSharing(input),
         [WS_METHODS.artifactsOpenShared]: ({ artifactId }) => artifactShares.openShared(artifactId),
+        [WS_METHODS.connectAddressSubscribe]: () => connectAddress.observe,
+        [WS_METHODS.connectAddressSet]: (input) => connectAddress.set(input),
         [WS_METHODS.furAvatarsSubscribe]: () => furAvatars.subscribe,
         [WS_METHODS.furAvatarsPreview]: ({ look }) => furAvatars.preview(look),
         [WS_METHODS.homeFeedSubscribe]: () => homeFeed.subscribe,

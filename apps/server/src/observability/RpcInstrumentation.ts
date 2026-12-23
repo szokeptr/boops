@@ -98,6 +98,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.artifactsSetPinned]: "artifacts",
   [WS_METHODS.artifactsSetSharing]: "artifacts",
   [WS_METHODS.artifactsOpenShared]: "artifacts",
+  [WS_METHODS.connectAddressSubscribe]: "connect-address",
+  [WS_METHODS.connectAddressSet]: "connect-address",
   [WS_METHODS.furAvatarsSubscribe]: "fur_avatars",
   [WS_METHODS.furAvatarsPreview]: "fur_avatars",
   [WS_METHODS.homeFeedSubscribe]: "home-feed",
