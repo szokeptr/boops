@@ -234,6 +234,8 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.homeFeedUpdate]: AuthOrchestrationOperateScope,
   [WS_METHODS.homeFeedRefresh]: AuthOrchestrationOperateScope,
   [WS_METHODS.progressSubscribe]: AuthOrchestrationReadScope,
+  [WS_METHODS.sharedContentList]: AuthOrchestrationReadScope,
+  [WS_METHODS.sharedContentSubscribeSummary]: AuthOrchestrationReadScope,
   [WS_METHODS.progressHide]: AuthOrchestrationOperateScope,
   [WS_METHODS.progressAnswer]: AuthOrchestrationOperateScope,
   [WS_METHODS.botWidgetsSubscribe]: AuthOrchestrationReadScope,

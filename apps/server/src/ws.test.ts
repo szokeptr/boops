@@ -169,6 +169,7 @@ import * as Dictation from "./dictation/Dictation.ts";
 import * as FurAvatars from "./furAvatars/FurAvatars.ts";
 import * as HomeFeed from "./homeFeed/HomeFeed.ts";
 import * as Progress from "./progress/Progress.ts";
+import * as SharedContent from "./sharedContent/SharedContent.ts";
 import * as BotWidgets from "./botWidgets/BotWidgets.ts";
 import * as NotificationDeviceKeys from "./notifications/NotificationDeviceKeys.ts";
 
@@ -831,6 +832,7 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(Dictation.Dictation)({}),
   Layer.mock(HomeFeed.HomeFeed)({}),
   Layer.mock(Progress.Progress)({}),
+  Layer.mock(SharedContent.SharedContent)({}),
   Layer.mock(BotWidgets.BotWidgets)({}),
   Layer.mock(NotificationDeviceKeys.NotificationDeviceKeys)({}),
   Layer.mock(PortScanner.PortDiscovery)({ trackAgent: () => () => undefined }),

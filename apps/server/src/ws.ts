@@ -15,6 +15,7 @@ import * as Dictation from "./dictation/Dictation.ts";
 import * as FurAvatars from "./furAvatars/FurAvatars.ts";
 import * as HomeFeed from "./homeFeed/HomeFeed.ts";
 import * as Progress from "./progress/Progress.ts";
+import * as SharedContent from "./sharedContent/SharedContent.ts";
 import * as BotWidgets from "./botWidgets/BotWidgets.ts";
 import * as NotificationDeviceKeys from "./notifications/NotificationDeviceKeys.ts";
 import * as PeerLinks from "./peer/PeerLinks.ts";
@@ -1582,6 +1583,7 @@ export const layerWsRpc = (
       const dictation = yield* Dictation.Dictation;
       const homeFeed = yield* HomeFeed.HomeFeed;
       const progress = yield* Progress.Progress;
+      const sharedContent = yield* SharedContent.SharedContent;
       const botWidgets = yield* BotWidgets.BotWidgets;
       const notificationDeviceKeys = yield* NotificationDeviceKeys.NotificationDeviceKeys;
       const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
@@ -2810,6 +2812,9 @@ export const layerWsRpc = (
         [WS_METHODS.progressSubscribe]: () => progress.subscribe,
         [WS_METHODS.progressHide]: (input) => progress.hide(input),
         [WS_METHODS.progressAnswer]: (input) => progress.answer(input),
+        [WS_METHODS.sharedContentList]: (input) => sharedContent.list(input),
+        [WS_METHODS.sharedContentSubscribeSummary]: ({ projectId }) =>
+          sharedContent.subscribeSummary(projectId),
         [WS_METHODS.botWidgetsSubscribe]: (input) => botWidgets.subscribe(input),
         [WS_METHODS.botWidgetsToggle]: (input) => botWidgets.toggle(input),
         [WS_METHODS.botWidgetsRemove]: (input) => botWidgets.removeById(input.widgetId),

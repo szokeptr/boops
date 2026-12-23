@@ -34,6 +34,7 @@ import * as T3ProjectFileLoader from "../project/T3ProjectFileLoader.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import { assetFileResponse } from "../http.ts";
 import { ASSET_ROUTE_PREFIX, issueAssetUrl, readMcpAppHtml, resolveAsset } from "./AssetAccess.ts";
+import * as MediaThumbnails from "./MediaThumbnails.ts";
 import * as NativeAppIconResolver from "./NativeAppIconResolver.ts";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 import { fakeSourceControlDriverInstance } from "@t3tools/source-control-testing/fakeSourceControlDriver";
@@ -120,6 +121,10 @@ const layerTest = Layer.mergeAll(
     Layer.provide(T3ProjectFileLoader.layer),
   ),
   NativeAppIconResolver.layer.pipe(Layer.provide(layerConfig)),
+  Layer.mock(MediaThumbnails.MediaThumbnails)({
+    thumbnail: (filePath) =>
+      Effect.succeed(filePath.includes("with-still") ? `${filePath}.still.jpg` : null),
+  }),
   AssetSigner.layer.pipe(
     Layer.provideMerge(ServerSecretStore.layer.pipe(Layer.provide(layerConfig))),
   ),
@@ -670,6 +675,36 @@ describe("AssetAccess", () => {
         }).pipe(Effect.flip);
         expect(directoryError._tag).toBe("AssetWorkspaceAssetNotFoundError");
       }).pipe(Effect.provide(layerTest)),
+  );
+
+  // An image can stand in for its own thumbnail; a whole video cannot.
+  it.effect.each([
+    ["with-still.png", "with-still.png.still.jpg"],
+    ["with-still.mp4", "with-still.mp4.still.jpg"],
+    ["no-still.png", "no-still.png"],
+    ["no-still.mp4", null],
+  ] as const)("serves a small still for %s", ([name, expected]) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.realPath(
+        yield* fs.makeTempDirectoryScoped({ prefix: "t3-media-still-" }),
+      );
+      yield* fs.writeFileString(path.join(root, name), "media");
+      const issued = yield* issueAssetUrl({
+        resource: {
+          _tag: "media-file",
+          threadId: ThreadId.make("thread-1"),
+          path: path.join(root, name),
+          thumbnail: true,
+        },
+      });
+      const [token = "", file = ""] = issued.relativeUrl.split("/").slice(-2);
+      const asset = yield* resolveAsset(token, file);
+      expect(asset?.kind === "file" ? asset.path : null).toBe(
+        expected === null ? null : path.join(root, expected),
+      );
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
   it.effect.skipIf(!symlinksSupported)("does not issue URLs for server state files", () =>

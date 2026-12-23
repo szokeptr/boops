@@ -89,7 +89,7 @@ export function ArtifactGrid(props: {
   );
 }
 
-function ArtifactCard(props: {
+export function ArtifactCard(props: {
   readonly item: EnvironmentArtifact;
   readonly botName: string | null;
   readonly onOpen: (item: EnvironmentArtifact) => void;

@@ -106,6 +106,7 @@ import * as ServerSettings from "./serverSettings.ts";
 import * as ManagedLimits from "./policy/managedLimits.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
 import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts";
+import * as MediaThumbnails from "./assets/MediaThumbnails.ts";
 import * as NativeAppIconResolver from "./assets/NativeAppIconResolver.ts";
 import * as AntigravityInstallation from "./provider/AntigravityInstallation.ts";
 import * as CodexInstallation from "./provider/CodexInstallation.ts";
@@ -158,6 +159,7 @@ import * as ProgressWatcher from "./progress/ProgressWatcher.ts";
 import * as Scheduler from "./scheduling/Scheduler.ts";
 import * as ChatThreadStore from "./chatChannels/ChatThreadStore.ts";
 import * as Connectors from "./connectors/Connectors.ts";
+import * as SharedContent from "./sharedContent/SharedContent.ts";
 import * as SidebarLayouts from "./sidebarLayout/SidebarLayouts.ts";
 import * as Artifacts from "./artifacts/Artifacts.ts";
 import * as BotWidgets from "./botWidgets/BotWidgets.ts";
@@ -785,7 +787,9 @@ const layerRuntimeCoreDependencies = layerRuntimeCoreDependenciesBase.pipe(
   ),
   Layer.provideMerge(layerWorkspace),
   Layer.provideMerge(ProjectEnrichmentService.layer),
-  Layer.provideMerge(Layer.mergeAll(NativeAppIconResolver.layer, layerProjectFaviconResolver)),
+  Layer.provideMerge(
+    Layer.mergeAll(NativeAppIconResolver.layer, MediaThumbnails.layer, layerProjectFaviconResolver),
+  ),
   Layer.provideMerge(layerRepositoryIdentityResolver),
   Layer.provideMerge(CodexManagedTokenBroker.layer),
   Layer.provideMerge(layerServerEnvironment),
@@ -1347,6 +1351,7 @@ const layerMakeServer = Layer.unwrap(
     return layerServerApplication.pipe(
       Layer.provide(CloudLink.layer.pipe(Layer.provideMerge(ConnectReachability.layer))),
       Layer.provide(SidebarLayouts.layer),
+      Layer.provide(SharedContent.layer),
       // Artifacts and the widgets that read their data: from /mcp (agents) and WebSocket (the panel).
       Layer.provide(
         Layer.merge(

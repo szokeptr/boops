@@ -82,6 +82,8 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
     copyText: text,
     reaction,
   });
+  const filesOnly =
+    ctx.directMessage && (row.message.attachments?.length ?? 0) > 0 && text.trim() === "";
   const markdown = (
     <AssistantCitationSource
       messageId={row.message.id}
@@ -90,18 +92,20 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
       request={ctx.citationRequest}
       listRef={ctx.listRef}
     >
-      <ChatMarkdown
-        text={messageText}
-        cwd={ctx.markdownCwd}
-        threadRef={ctx.threadRef ?? undefined}
-        isStreaming={Boolean(row.message.streaming)}
-        lineBreaks={shouldPreserveAssistantLineBreaks(messageText)}
-        skills={ctx.skills}
-        headingLevelOffset={MESSAGE_HEADING_LEVEL}
-        onUseArtifactTemplate={ctx.onUseArtifactTemplate}
-        onRunShellCommand={ctx.onRunShellCommand}
-        onImageExpand={ctx.onImageExpand}
-      />
+      {filesOnly ? null : (
+        <ChatMarkdown
+          text={messageText}
+          cwd={ctx.markdownCwd}
+          threadRef={ctx.threadRef ?? undefined}
+          isStreaming={Boolean(row.message.streaming)}
+          lineBreaks={shouldPreserveAssistantLineBreaks(messageText)}
+          skills={ctx.skills}
+          headingLevelOffset={MESSAGE_HEADING_LEVEL}
+          onUseArtifactTemplate={ctx.onUseArtifactTemplate}
+          onRunShellCommand={ctx.onRunShellCommand}
+          onImageExpand={ctx.onImageExpand}
+        />
+      )}
     </AssistantCitationSource>
   );
 
@@ -133,7 +137,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
           >
             <MessageReactionBadges controller={reaction} corner="end" />
             <MessageAuthorHeading>{ctx.assistantName}</MessageAuthorHeading>
-            {attachments && text.trim() === "" ? null : markdown}
+            {markdown}
             {attachments ? <BotMessageAttachments message={row.message} /> : null}
           </div>
           {row.message.streaming ? null : (

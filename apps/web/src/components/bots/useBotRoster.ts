@@ -108,6 +108,7 @@ function useBotContextMenu(
     if (row.activityThreadCount > 0) {
       items.push({ id: "activity", label: `Activity (${row.activityThreadCount})` });
     }
+    items.push({ id: "shared", label: "Shared content" });
     items.push({ id: "settings", label: "Bot settings" });
     items.push(...moveMenu.items);
     setMenuKey(row.key);
@@ -129,6 +130,14 @@ function useBotContextMenu(
       void router.navigate({
         to: "/projects/$projectKey",
         params: { projectKey: deriveLogicalProjectKeyFromSettings(project, grouping) },
+      });
+    }
+    if (action === "shared") {
+      onNavigate?.();
+      void router.navigate({
+        to: "/bots/$environmentId/$projectId/shared",
+        params: { environmentId: row.environmentId, projectId: row.projectId },
+        search: { tab: "media" },
       });
     }
     if (action === "activity") {

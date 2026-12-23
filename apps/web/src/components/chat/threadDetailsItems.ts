@@ -6,6 +6,7 @@ export const THREAD_DETAILS_ITEMS = [
   { id: "openItems", label: "Waiting for you", defaultVisible: true },
   { id: "progress", label: "In progress", defaultVisible: true },
   { id: "artifacts", label: "Artifacts", defaultVisible: true },
+  { id: "shared", label: "Shared", defaultVisible: true },
   { id: "automations", label: "Routines", defaultVisible: true },
   { id: "sources", label: "Connected sources", defaultVisible: true },
   { id: "notifications", label: "Notifications", defaultVisible: true },

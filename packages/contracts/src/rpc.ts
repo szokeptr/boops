@@ -475,6 +475,13 @@ import {
   ProgressSnapshot,
 } from "./progress.ts";
 import {
+  SharedContentError,
+  SharedContentListInput,
+  SharedContentPage,
+  SharedContentSummary,
+  SharedContentSummaryInput,
+} from "./sharedContent.ts";
+import {
   BotWidgetsError,
   BotWidgetsRemoveInput,
   BotWidgetsSnapshot,
@@ -661,6 +668,8 @@ export const WS_METHODS = {
   progressSubscribe: "progress.subscribe",
   progressHide: "progress.hide",
   progressAnswer: "progress.answer",
+  sharedContentList: "sharedContent.list",
+  sharedContentSubscribeSummary: "sharedContent.subscribeSummary",
   botWidgetsSubscribe: "botWidgets.subscribe",
   botWidgetsToggle: "botWidgets.toggle",
   botWidgetsRemove: "botWidgets.remove",
@@ -1090,6 +1099,20 @@ const WsProgressAnswerRpc = Rpc.make(WS_METHODS.progressAnswer, {
 const WsProgressHideRpc = Rpc.make(WS_METHODS.progressHide, {
   payload: ProgressHideInput,
   error: ProgressRpcError,
+});
+const SharedContentRpcError = Schema.Union([SharedContentError, EnvironmentAuthorizationError]);
+/** One page of the photos, files or links shared across a bot's conversations. */
+const WsSharedContentListRpc = Rpc.make(WS_METHODS.sharedContentList, {
+  payload: SharedContentListInput,
+  success: SharedContentPage,
+  error: SharedContentRpcError,
+});
+/** How much was shared with a bot and the newest media, then again whenever that changes. */
+const WsSharedContentSubscribeSummaryRpc = Rpc.make(WS_METHODS.sharedContentSubscribeSummary, {
+  payload: SharedContentSummaryInput,
+  success: SharedContentSummary,
+  stream: true,
+  error: SharedContentRpcError,
 });
 const BotWidgetsRpcError = Schema.Union([BotWidgetsError, EnvironmentAuthorizationError]);
 /** Every bot's widgets now, then again on any change. Subscribing marks widgets as supported. */
@@ -2633,6 +2656,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsProgressSubscribeRpc,
   WsProgressHideRpc,
   WsProgressAnswerRpc,
+  WsSharedContentListRpc,
+  WsSharedContentSubscribeSummaryRpc,
   WsBotWidgetsSubscribeRpc,
   WsBotWidgetsToggleRpc,
   WsBotWidgetsRemoveRpc,

@@ -539,6 +539,10 @@
       "types": "./src/markdownPipeline.ts",
       "import": "./src/markdownPipeline.ts"
     },
+    "./markdownReferences": {
+      "types": "./src/markdownReferences.ts",
+      "import": "./src/markdownReferences.ts"
+    },
     "./threadFindText": {
       "types": "./src/threadFindText.ts",
       "import": "./src/threadFindText.ts"

@@ -41,6 +41,29 @@ export const indexedMessageCondition = (sql: SqlClient.SqlClient, row = "message
 `;
 
 /**
+ * Leaves out a rolled-back turn, and a message of a stopped turn that no shown item carries, such
+ * as a queued prompt that never ran. The conversation shows neither.
+ */
+export const shownMessageCondition = (sql: SqlClient.SqlClient) => sql`
+  NOT EXISTS (
+    SELECT 1 FROM orchestration_v2_projection_runs AS runs
+    WHERE runs.run_id = messages.run_id
+      AND (
+        runs.status = 'rolled_back'
+        OR (
+          runs.status = 'cancelled'
+          AND NOT EXISTS (
+            SELECT 1 FROM orchestration_v2_projection_turn_items AS items
+            WHERE items.run_id = runs.run_id
+              AND json_extract(items.payload_json, '$.messageId') = messages.message_id
+              AND json_extract(items.payload_json, '$.inputIntent') IS NOT 'queued_turn'
+          )
+        )
+      )
+  )
+`;
+
+/**
  * What the index stores for a message: its text with curly apostrophes
  * straight, as search folds a query, since iOS keyboards type "’" and others
  * type "'". Migration 69's triggers use it too. `payload` is the message's
