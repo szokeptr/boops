@@ -127,7 +127,8 @@ describe("stepTurnDone", () => {
 
   it("celebrates only a long enough turn that was seen running and went well", () => {
     const running = stepTurnDone(null, run, never);
-    expect(stepTurnDone(running, run, never)).toBe(running);
+    const confirmed = { ...run, startedAt: "2026-12-24T10:00:01.000Z" };
+    expect(stepTurnDone(running, confirmed, never)).toBe(running);
     const done = stepTurnDone(running, over, () => start + 134_000);
     expect(done).toMatchObject({ phase: "done", tookMs: 134_000 });
     expect(stepTurnDone(done, over, never)).toBe(done);

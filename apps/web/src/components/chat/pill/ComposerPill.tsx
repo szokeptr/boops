@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import {
+  approvalTitle,
   arrangePill,
   deriveTurnWork,
   openingPhrase,
@@ -42,7 +43,7 @@ import { Spinner } from "../../ui/spinner";
 import { ChildThreadApprovals } from "../ChildThreadApprovals";
 import type { ComposerBannerStackItem } from "../ComposerBannerStack";
 import type { ThreadNowItem } from "../ThreadActivityBanners";
-import { ApprovalCard, approvalTitle } from "./ApprovalCard";
+import { ApprovalCard } from "./ApprovalCard";
 import { DictationWaveform } from "./DictationWaveform";
 import { type DictationSession, useDictationSession } from "./dictationStore";
 import { PillClock } from "./PillClock";
@@ -208,7 +209,7 @@ export interface ComposerPillProps {
   readonly scroll: Parameters<typeof PillShell>[0]["scroll"];
 }
 
-function useTurnDone(threadKey: string, work: ComposerPillProps["work"]) {
+function useTurn(threadKey: string, work: ComposerPillProps["work"]) {
   const input = {
     key: threadKey,
     startedAt: work.working ? work.startedAt : null,
@@ -220,7 +221,7 @@ function useTurnDone(threadKey: string, work: ComposerPillProps["work"]) {
   const hidePassed = useDeadlinePassed(state.phase === "done" ? state.hideAt : null);
   const next = stepTurnDone(state, { ...input, hidePassed }, Date.now);
   if (next !== state) setState(next);
-  return next.phase === "done" ? next : null;
+  return next;
 }
 
 /** Everything live in this conversation, as the one pill above its composer. */
@@ -249,7 +250,8 @@ export function ComposerPill(props: ComposerPillProps) {
     turn.step,
     PILL_STEP_DELAY_MS,
   );
-  const done = useTurnDone(props.threadKey, work);
+  const turnState = useTurn(props.threadKey, work);
+  const done = turnState.phase === "done" ? turnState : null;
 
   const face =
     bot === null ? (
@@ -260,7 +262,9 @@ export function ComposerPill(props: ComposerPillProps) {
   const workingState = (): PillState | null => {
     if (!work.working) return null;
     const quiet =
-      work.startingLabel ?? (bot && work.startedAt ? openingPhrase(work.startedAt) : "Working");
+      bot === null
+        ? (work.startingLabel ?? "Working")
+        : openingPhrase(turnState.phase === "running" ? turnState.startedAt : "");
     const label = work.compacting && !isBot ? "Compacting" : (step ?? quiet);
     const hasCard = turn.step !== null || turn.tasks !== null || progress.length > 0;
     return {

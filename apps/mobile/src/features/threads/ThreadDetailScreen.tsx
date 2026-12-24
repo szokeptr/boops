@@ -14,7 +14,6 @@ import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entitie
 import { createThreadVisitTracker } from "@t3tools/client-runtime/state/thread-visits";
 import { useChildThreadInputs, useThreadReportedModelSelection } from "../../state/entities";
 import { setComposerReply, type ComposerReply } from "../../state/composer-reply";
-import { UsageLimitRecoveryCard } from "./UsageLimitRecoveryCard";
 import { ChatGptUsageLimitNotice } from "./ChatGptUsageLimitNotice";
 import { useFocusEffect, useNavigation, useIsFocused } from "@react-navigation/native";
 import {
@@ -195,8 +194,6 @@ import type {
   ThreadFeedEntry,
   ThreadFeedLatestRun,
 } from "../../lib/threadActivity";
-import { PendingApprovalCard } from "./PendingApprovalCard";
-import { ComposerErrorNotice } from "./ComposerErrorNotice";
 import { ManagedRuntimeModeNotice } from "./ManagedRuntimeModeNotice";
 import { ComposerFeedback } from "./ComposerFeedback";
 import { ComposerUsageLimits } from "./ComposerUsageLimits";
@@ -204,14 +201,12 @@ import { BotQuestionCard } from "./BotQuestionCard";
 import { PendingUserInputCard } from "./PendingUserInputCard";
 import { ProviderSubagentBar } from "./ProviderSubagentBar";
 import { ThreadCreationFailedCard } from "./ThreadCreationFailedCard";
-import {
-  FLOATING_WORKING_CONTROL_COVERAGE,
-  FloatingWorkingControl,
-} from "./floating-working-control";
+import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
+import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
+import { AppText as Text } from "../../components/ui/AppText";
+import { PILL_ROOM, type PillState } from "./pill/PillShell";
+import { ThreadPill } from "./pill/ThreadPill";
 import { connectionStatus } from "./connection-status";
-import { ConnectionStatusOverlay } from "./connection-status-overlay";
-import type { FloatingWorkingStatus } from "./floating-working-status";
-import { useProgressStatus } from "./useProgressStatus";
 import {
   derivePendingUserInputMaxHeight,
   ESTIMATED_KEYBOARD_HEIGHT,
@@ -835,7 +830,6 @@ function ThreadDetailBody(
   const pendingBackgroundWork = presentPendingBackgroundWork(
     props.selectedThread.pendingBackgroundTasks,
   );
-  const progressStatus = useProgressStatus(props.selectedThread);
   const connectionPill = props.draftMode
     ? null
     : connectionStatus({
@@ -844,157 +838,146 @@ function ThreadDetailBody(
         environmentLabel: props.environmentLabel,
         onReconnect: props.onReconnectEnvironment,
       });
-  const floatingStatus = ((): FloatingWorkingStatus | null => {
-    // Before the request check: an agent stuck on an approval may also ignore Stop.
-    if (runStop !== null && contentPresentationKind === "ready") {
-      const unresponsive = runStop.state === "unresponsive";
-      return {
-        kind: "stop",
-        unresponsive,
-        label: unresponsive ? "Not responding to Stop" : "Stopping…",
-        action:
-          unresponsive && canForceStop
-            ? {
-                label: forceStoppingKey === selectedThreadKey ? "Force stopping..." : "Force stop",
-                accessibilityLabel: "Force stop the agent",
-                disabled: forceStoppingKey === selectedThreadKey,
-                onPress: () =>
-                  Dialog.confirm({
-                    title: "Force stop the agent?",
-                    message:
-                      "It has not answered Stop. Force stop ends the turn and kills the agent's processes, unless other working threads share them.",
-                    confirmText: "Force stop",
-                    destructive: true,
-                    onConfirm: () => void forceStop(runStop.runId),
-                  }),
-              }
-            : null,
-      };
-    }
-    if (props.activePendingApproval !== null || props.activePendingUserInput !== null) {
-      return null;
-    }
-    if (props.creationState?.kind === "preparing") {
-      if (props.worktreeSetup) return null;
-      return {
-        kind: "preparing",
-        label: props.creationState.preparingWorktree ? "Setting up worktree…" : "Starting…",
-      };
-    }
-    if (props.creationState?.kind === "failed") {
-      return null;
-    }
-    if (threadSyncLabel !== null && connectionPill === null) {
-      return { kind: "syncing", label: threadSyncLabel };
-    }
+  const awaitingUser =
+    props.activePendingApproval !== null || props.activePendingUserInput !== null;
+  const conversationReady = contentPresentationKind === "ready";
+  const symbol = (name: AppSymbolName) => (
+    <SymbolView name={name} size={14} tintColorClassName="accent-icon-muted" type="monochrome" />
+  );
+  const stoppingState = (): PillState | null => {
+    if (runStop === null || !conversationReady) return null;
+    const unresponsive = runStop.state === "unresponsive";
+    return {
+      kind: "stopping",
+      id: `stopping:${runStop.state}`,
+      icon: unresponsive ? (
+        <SymbolView
+          name="exclamationmark.triangle"
+          size={14}
+          tintColorClassName="accent-warning-foreground"
+          type="monochrome"
+        />
+      ) : (
+        <AppActivityIndicator size="small" colorClassName="accent-icon-muted" />
+      ),
+      label: unresponsive ? "Not responding to Stop" : "Stopping…",
+      action:
+        unresponsive && canForceStop
+          ? {
+              label: forceStoppingKey === selectedThreadKey ? "Force stopping..." : "Force stop",
+              accessibilityLabel: "Force stop the agent",
+              disabled: forceStoppingKey === selectedThreadKey,
+              onPress: () =>
+                Dialog.confirm({
+                  title: "Force stop the agent?",
+                  message:
+                    "It has not answered Stop. Force stop ends the turn and kills the agent's processes, unless other working threads share them.",
+                  confirmText: "Force stop",
+                  destructive: true,
+                  onConfirm: () => void forceStop(runStop.runId),
+                }),
+            }
+          : null,
+    };
+  };
+  const preparingState = (): PillState | null => {
+    if (props.creationState?.kind !== "preparing" || props.worktreeSetup) return null;
+    return {
+      kind: "notice",
+      id: "preparing",
+      icon: <AppActivityIndicator size="small" colorClassName="accent-icon-muted" />,
+      label: props.creationState.preparingWorktree ? "Setting up worktree…" : "Starting…",
+    };
+  };
+  const childInputState = (): PillState | null => {
     const childInput = childThreadInputs[0];
-    if (childInput && contentPresentationKind === "ready") {
-      return {
-        kind: "child-input",
-        label: childThreadInputsTitle(childThreadInputs),
-        accessibilityLabel: `Open ${childInput.hasPendingApprovals ? "approval" : "question"} from ${childInput.title}`,
-        onPress: () => {
-          Keyboard.dismiss();
-          openLinkedThread({ environmentId: childInput.environmentId, threadId: childInput.id });
-        },
-      };
-    }
-    if (!directMessage && props.isCompacting && contentPresentationKind === "ready") {
-      return { kind: "compacting" };
-    }
-    if (
-      !directMessage &&
-      props.activeWorkStartedAt !== null &&
-      contentPresentationKind === "ready"
-    ) {
-      return {
-        kind: "working",
-        environmentId: props.environmentId,
-        startedAt: props.activeWorkStartedAt,
-      };
-    }
-    if (!directMessage && pendingBackgroundWork !== null && contentPresentationKind === "ready") {
-      return {
-        kind: "background",
-        label: pendingBackgroundWork.title,
-        accessibilityLabel: `${pendingBackgroundWork.title}: ${pendingBackgroundWork.items
-          .map((item) => item.label)
-          .join(", ")}`,
-        waiting: pendingBackgroundWork.waiting,
-        onPress: () => {
-          Keyboard.dismiss();
-          navigation.navigate("ThreadBackgroundWork", {
-            environmentId: props.environmentId,
-            threadId: props.selectedThread.id,
-          });
-        },
-        action: {
-          label: statusPending ? "Stopping..." : "Stop",
-          accessibilityLabel: "Stop background work",
-          disabled: !props.canOperateThread || statusPending,
-          onPress: () => void runStatusAction("stop"),
-        },
-      };
-    }
-    if (progressStatus !== null && contentPresentationKind === "ready") {
-      return progressStatus;
-    }
-    if (contentPresentationKind === "ready" && (snoozed || settled || woke)) {
-      const state = snoozed ? "snoozed" : settled ? "settled" : "woke";
-      const label =
-        snoozed && snoozedUntil !== null
-          ? `Snoozed, wakes in ${snoozeWakeLabel(snoozedUntil, { now: lifecycleNow })}`
-          : settled
-            ? "Settled"
-            : "Woke from snooze";
-      const actionLabel = snoozed ? "Wake now" : settled ? "Un-settle" : "Dismiss";
-      return {
-        kind: "lifecycle",
-        state,
-        label,
-        action: {
-          label: statusPending
-            ? snoozed
-              ? "Waking..."
-              : settled
-                ? "Un-settling..."
-                : "Dismissing..."
-            : actionLabel,
-          accessibilityLabel: actionLabel,
-          disabled: !props.canOperateThread || statusPending,
-          onPress: () => void runStatusAction(snoozed ? "wake" : settled ? "unsettle" : "dismiss"),
-        },
-      };
-    }
-    if (props.selectedThread.goal !== null && contentPresentationKind === "ready") {
-      const goal = presentProviderGoal(props.selectedThread.goal, false);
-      return {
-        kind: "goal",
-        label: goal.title,
-        accessibilityLabel: `${goal.title}: ${goal.objective}`,
-      };
-    }
-    return null;
-  })();
-  // A pending message holds the pill's row for its Starting/Working pill. Worktree setup reports
-  // progress in the feed instead, so holding the row there only leaves a gap that later closes.
-  const worktreeSetupInFeed =
-    props.worktreeSetup?.snapshot.phase === "running" ||
-    (props.creationState?.kind === "preparing" && props.creationState.preparingWorktree);
-  // The loading pill floats over the feed: it outlives the load by its minimum display time, and
-  // reserving its row would move the messages as it comes and goes.
-  const floatingStatusReservesRow = floatingStatus !== null && floatingStatus.kind !== "syncing";
-  const showFloatingStatus =
-    floatingStatusReservesRow ||
-    queuedCount > 0 ||
-    agentsSegment !== null ||
-    devicePreviews.length > 0 ||
-    browserTabs.tabs.length > 0 ||
-    (!worktreeSetupInFeed &&
-      (props.queuedMessages.length > 0 ||
-        props.selectedThreadFeed.some(
-          (entry) => "acknowledged" in entry && entry.acknowledged === true,
-        )));
+    if (childInput === undefined || awaitingUser || !conversationReady) return null;
+    return {
+      kind: "attention",
+      id: `child-input:${childInput.id}`,
+      icon: symbol("text.bubble"),
+      label: childThreadInputsTitle(childThreadInputs),
+      accessibilityLabel: `Open ${childInput.hasPendingApprovals ? "approval" : "question"} from ${childInput.title}`,
+      onPress: () => {
+        Keyboard.dismiss();
+        openLinkedThread({ environmentId: childInput.environmentId, threadId: childInput.id });
+      },
+    };
+  };
+  const backgroundState = (): PillState | null => {
+    if (directMessage || pendingBackgroundWork === null || !conversationReady) return null;
+    return {
+      kind: "background",
+      id: "background",
+      icon: symbol(pendingBackgroundWork.waiting ? "person.2" : "terminal"),
+      label: pendingBackgroundWork.title,
+      accessibilityLabel: `${pendingBackgroundWork.title}: ${pendingBackgroundWork.items
+        .map((item) => item.label)
+        .join(", ")}`,
+      onPress: () => {
+        Keyboard.dismiss();
+        navigation.navigate("ThreadBackgroundWork", {
+          environmentId: props.environmentId,
+          threadId: props.selectedThread.id,
+        });
+      },
+      action: {
+        label: statusPending ? "Stopping..." : "Stop",
+        accessibilityLabel: "Stop background work",
+        disabled: !props.canOperateThread || statusPending,
+        onPress: () => void runStatusAction("stop"),
+      },
+    };
+  };
+  const lifecycleState = (): PillState | null => {
+    if (!conversationReady || !(snoozed || settled || woke)) return null;
+    const [state, label, action, pendingLabel] =
+      snoozed && snoozedUntil !== null
+        ? ([
+            "snoozed",
+            `Snoozed, wakes in ${snoozeWakeLabel(snoozedUntil, { now: lifecycleNow })}`,
+            "Wake now",
+            "Waking...",
+          ] as const)
+        : settled
+          ? (["settled", "Settled", "Un-settle", "Un-settling..."] as const)
+          : (["woke", "Woke from snooze", "Dismiss", "Dismissing..."] as const);
+    return {
+      kind: "lifecycle",
+      id: `lifecycle:${state}`,
+      icon: symbol(state === "settled" ? "checkmark.circle" : "clock"),
+      label,
+      action: {
+        label: statusPending ? pendingLabel : action,
+        accessibilityLabel: action,
+        disabled: !props.canOperateThread || statusPending,
+        onPress: () =>
+          void runStatusAction(
+            state === "snoozed" ? "wake" : state === "settled" ? "unsettle" : "dismiss",
+          ),
+      },
+    };
+  };
+  const goalState = (): PillState | null => {
+    if (props.selectedThread.goal === null || !conversationReady) return null;
+    const goal = presentProviderGoal(props.selectedThread.goal, false);
+    return {
+      kind: "goal",
+      id: "goal",
+      icon: symbol("target"),
+      label: goal.title,
+      detail: goal.objective,
+      card: <Text className="px-2 py-1.5 text-sm text-foreground-muted">{goal.objective}</Text>,
+    };
+  };
+  const pillStates = [
+    stoppingState(),
+    preparingState(),
+    childInputState(),
+    backgroundState(),
+    lifecycleState(),
+    goalState(),
+  ];
   const selectedThreadFeed = props.selectedThreadFeed;
   const historyForJump = props.historyControls;
   // History down to the message in one request; another page if it is not
@@ -1206,20 +1189,14 @@ function ThreadDetailBody(
   const userInputCardCoverage = useSharedValue(0);
   const composerPopoverHeight = useSharedValue(0);
   const reduceMotion = useReducedMotion();
-  const floatingCoverageTarget = showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0;
-  const floatingControlCoverage = useDerivedValue(
-    () => withTiming(floatingCoverageTarget, { duration: 180, reduceMotion: ReduceMotion.System }),
-    [floatingCoverageTarget],
-  );
   const userInputCoverageApplies = Platform.OS === "ios" && sheetUserInput !== null;
-  const questionStatusSpace = useAnimatedStyle(() => ({ height: floatingControlCoverage.value }));
   const combinedContentInsetEndAdjustment = useSharedValue(estimatedOverlayHeight);
   useAnimatedReaction(
     () =>
       questionInFlow
         ? 0
         : contentInsetEndAdjustment.value +
-          floatingControlCoverage.value +
+          PILL_ROOM +
           (userInputCoverageApplies
             ? userInputInsetProgress.value * userInputCardCoverage.value
             : 0),
@@ -1638,10 +1615,6 @@ function ThreadDetailBody(
                 directMessage={
                   directMessage
                     ? {
-                        typingSince:
-                          props.activePendingApproval || props.activePendingUserInput
-                            ? null
-                            : props.activeWorkStartedAt,
                         ownBubble: botBubbleColors(props.botAvatar ?? specFor(props.botName ?? "")),
                         bot: { name: props.botName ?? "", avatar: props.botAvatar ?? null },
                         parentProjectId: props.botParentProjectId ?? null,
@@ -1675,12 +1648,7 @@ function ThreadDetailBody(
                 sendingWithKeyboard={sendingWithKeyboard}
                 fitShortFeedToViewport={questionInFlow && !isKeyboardVisible}
                 contentTopInset={botHeaderExtension + callPillSpace}
-                contentBottomInset={
-                  questionInFlow
-                    ? 0
-                    : estimatedOverlayHeight +
-                      (showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0)
-                }
+                contentBottomInset={questionInFlow ? 0 : estimatedOverlayHeight + PILL_ROOM}
                 contentMaxWidth={contentMaxWidth}
                 historyControls={props.historyControls}
                 contentSideInsets={nativeMetrics?.safeArea}
@@ -1726,16 +1694,6 @@ function ThreadDetailBody(
         />
       ) : null}
 
-      {showContent && !props.draftMode ? (
-        <ConnectionStatusOverlay
-          colorScheme={isDarkMode ? "dark" : "light"}
-          status={connectionPill}
-          top={navigationHeaderHeight + callPillSpace + 8}
-          left={controlInsets.left}
-          right={controlInsets.right}
-        />
-      ) : null}
-
       {showContent ? (
         <KeyboardStickyView
           enabled={keyboardStickyEnabled}
@@ -1751,9 +1709,7 @@ function ThreadDetailBody(
           }
           offset={{ closed: 0, opened: composerKeyboardOffset }}
         >
-          {questionInFlow ? (
-            <Animated.View pointerEvents="none" style={questionStatusSpace} />
-          ) : null}
+          {questionInFlow ? <View pointerEvents="none" style={{ height: PILL_ROOM }} /> : null}
           <ComposerPopoverHost
             hidden={composerSlotHidden}
             popoverHeight={composerPopoverHeight}
@@ -1789,9 +1745,54 @@ function ThreadDetailBody(
                 className="w-full"
               >
                 <View className="w-full self-center" style={{ maxWidth: contentMaxWidth }}>
-                  <FloatingWorkingControl
+                  <ThreadPill
                     colorScheme={isDarkMode ? "dark" : "light"}
-                    status={floatingStatus}
+                    environmentId={props.environmentId}
+                    thread={props.selectedThread}
+                    threadKey={selectedThreadKey}
+                    draftKey={props.composerDraftKey ?? selectedThreadKey}
+                    bot={
+                      directMessage
+                        ? { name: props.botName ?? "", avatar: props.botAvatar ?? null }
+                        : null
+                    }
+                    ready={conversationReady}
+                    work={{
+                      // Waiting for an answer is not work.
+                      startedAt: awaitingUser ? null : props.activeWorkStartedAt,
+                      runId: props.activityRun?.runId ?? null,
+                      compacting: props.isCompacting,
+                      succeeded: props.activityRun?.status === "completed",
+                    }}
+                    connection={connectionPill}
+                    syncLabel={connectionPill === null ? threadSyncLabel : null}
+                    approval={
+                      props.activePendingApproval === null
+                        ? null
+                        : {
+                            approval: props.activePendingApproval,
+                            waiting: props.activePendingApprovals.length,
+                            canOperateThread: props.canOperateThread,
+                            respondingApprovalId: props.respondingApprovalId,
+                            onRespond: props.onRespondToApproval,
+                          }
+                    }
+                    unseenAsk={
+                      showScrollToEndButton &&
+                      (botQuestion || props.selectedThread.hasPendingUserInput) &&
+                      sheetUserInput === null
+                        ? { onShow: handleScrollToEnd }
+                        : null
+                    }
+                    error={
+                      composerError === null
+                        ? null
+                        : {
+                            message: composerError,
+                            onDismiss: () => clearThreadComposerError(selectedThreadKey),
+                          }
+                    }
+                    states={pillStates}
                     lift={floatingControlLift}
                     devicePreview={
                       devicePreviews.length > 0
@@ -1843,11 +1844,6 @@ function ThreadDetailBody(
                         />
                       </Animated.View>
                     ) : null}
-                    <UsageLimitRecoveryCard
-                      key={props.selectedThread.latestRun?.runId}
-                      thread={props.selectedThread}
-                      environmentId={props.environmentId}
-                    />
                     <ChatGptUsageLimitNotice
                       key={`chatgpt-limit:${props.selectedThread.latestRun?.runId}`}
                       thread={props.selectedThread}
@@ -1881,18 +1877,6 @@ function ThreadDetailBody(
                         policy={props.serverConfig?.managedPolicy}
                       />
                     ) : null}
-                    {composerError !== null ? (
-                      <Animated.View
-                        className="shrink-0"
-                        entering={FadeInDown.duration(180)}
-                        exiting={FadeOut.duration(120)}
-                      >
-                        <ComposerErrorNotice
-                          message={composerError}
-                          onDismiss={() => clearThreadComposerError(selectedThreadKey)}
-                        />
-                      </Animated.View>
-                    ) : null}
                     {usageLimitsReport && activeUserInputRequestId === null ? (
                       <Animated.View
                         className="shrink-0 px-4"
@@ -1922,46 +1906,32 @@ function ThreadDetailBody(
                         />
                       </Animated.View>
                     ) : null}
-                    {props.activePendingApproval || sheetUserInput ? (
+                    {sheetUserInput ? (
                       <Animated.View
                         className="shrink-0 gap-3 px-4 pb-3"
-                        style={
-                          sheetUserInput !== null
-                            ? { paddingBottom: composerBottomInset }
-                            : undefined
-                        }
+                        style={{ paddingBottom: composerBottomInset }}
                         entering={FadeInDown.duration(220)}
                         exiting={FadeOut.duration(140)}
                       >
-                        {props.activePendingApproval ? (
-                          <PendingApprovalCard
-                            canOperateThread={props.canOperateThread}
-                            approval={props.activePendingApproval}
-                            respondingApprovalId={props.respondingApprovalId}
-                            onRespond={props.onRespondToApproval}
-                          />
-                        ) : null}
-                        {sheetUserInput ? (
-                          <PendingUserInputCard
-                            environmentId={props.environmentId}
-                            canOperateThread={props.canOperateThread}
-                            pendingUserInput={sheetUserInput}
-                            maxHeight={pendingUserInputMaxHeight}
-                            collapsed={userInputCollapsed}
-                            onToggleCollapsed={handleToggleUserInputCollapsed}
-                            onStopThread={props.onStopThread}
-                            cardProgress={userInputCardProgress}
-                            cardCoverage={userInputCardCoverage}
-                            onInputFocusChange={handleOwnedInputFocusChange}
-                            drafts={props.activePendingUserInputDrafts}
-                            answers={props.activePendingUserInputAnswers}
-                            respondingUserInputId={props.respondingUserInputId}
-                            onSelectOption={props.onSelectUserInputOption}
-                            onChangeCustomAnswer={props.onChangeUserInputCustomAnswer}
-                            onSubmit={props.onSubmitUserInput}
-                            onDismiss={props.onDismissUserInput}
-                          />
-                        ) : null}
+                        <PendingUserInputCard
+                          environmentId={props.environmentId}
+                          canOperateThread={props.canOperateThread}
+                          pendingUserInput={sheetUserInput}
+                          maxHeight={pendingUserInputMaxHeight}
+                          collapsed={userInputCollapsed}
+                          onToggleCollapsed={handleToggleUserInputCollapsed}
+                          onStopThread={props.onStopThread}
+                          cardProgress={userInputCardProgress}
+                          cardCoverage={userInputCardCoverage}
+                          onInputFocusChange={handleOwnedInputFocusChange}
+                          drafts={props.activePendingUserInputDrafts}
+                          answers={props.activePendingUserInputAnswers}
+                          respondingUserInputId={props.respondingUserInputId}
+                          onSelectOption={props.onSelectUserInputOption}
+                          onChangeCustomAnswer={props.onChangeUserInputCustomAnswer}
+                          onSubmit={props.onSubmitUserInput}
+                          onDismiss={props.onDismissUserInput}
+                        />
                       </Animated.View>
                     ) : null}
                   </ComposerPanels>

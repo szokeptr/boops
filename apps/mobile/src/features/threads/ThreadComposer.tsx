@@ -110,10 +110,9 @@ import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import {
   ComposerDictationCancelAction,
   ComposerDictationDraftContent,
-  ComposerDictationError,
   ComposerDictationPrimaryAction,
   ComposerDictationStartAction,
-  ComposerDictationStatus,
+  ComposerDictationDraft,
   ComposerDictationToolbar,
 } from "../voice-input/ComposerDictationControl";
 import { useVoiceInputController } from "../voice-input/useVoiceInputController";
@@ -949,10 +948,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
               onCancel={() => setComposerReply(composerDraftKey, null)}
             />
           ) : null}
-          <ComposerDictationError
-            error={voiceInput.state.phase === "error" ? voiceInput.state.error : null}
-            onDismiss={voiceInput.cancel}
-          />
           {isExpanded ? editingAttachments : null}
           <View
             onLayout={(event) => {
@@ -1213,12 +1208,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   presentation={voicePresentation}
                   onCancel={voiceInput.cancel}
                 />
-                <ComposerDictationStatus
-                  audioLevels={voiceInput.audioLevels}
-                  elapsedSeconds={voiceInput.elapsedSeconds}
-                  phase={voiceInput.state.phase}
-                  presentation={voicePresentation}
-                />
+                <ComposerDictationDraft draft={draftMessage} />
                 <View className="shrink-0 flex-row items-center">
                   <ComposerDictationPrimaryAction
                     size={usesLargeControls ? "large" : "regular"}

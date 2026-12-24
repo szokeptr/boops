@@ -1,9 +1,10 @@
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 
 export interface ConnectionStatus {
-  readonly tone: "reconnecting" | "unavailable";
   readonly label: string;
-  readonly onPress: () => void;
+  /** Why, once there is something to say. */
+  readonly reason: string | null;
+  readonly onRetry: () => void;
 }
 
 export function connectionStatus(input: {
@@ -12,35 +13,26 @@ export function connectionStatus(input: {
   readonly environmentLabel: string | null;
   readonly onReconnect: () => void;
 }): ConnectionStatus | null {
-  const environmentLabel = input.environmentLabel ?? "Environment";
-  const unavailable = (label: string): ConnectionStatus => ({
-    tone: "unavailable",
+  const environmentLabel = input.environmentLabel ?? "Your machine";
+  const status = (label: string): ConnectionStatus => ({
     label,
-    onPress: input.onReconnect,
+    reason: input.connectionError,
+    onRetry: input.onReconnect,
   });
 
   switch (input.connectionState) {
     case "connecting":
     case "reconnecting":
-      // Quiet retries are routine; surface the pill only once an attempt has failed.
-      if (input.connectionError === null) return null;
-      return {
-        tone: "reconnecting",
-        label: `Failed to connect. Retrying ${environmentLabel}...`,
-        onPress: input.onReconnect,
-      };
+      // Quiet retries are routine; the pill speaks up only once an attempt has failed.
+      return input.connectionError === null ? null : status(`${environmentLabel} is reconnecting`);
     case "offline":
-      return unavailable("You are offline");
+      return status("You are offline");
     case "unsupported":
-      return unavailable("Client not supported");
+      return status("This app is too old for this machine");
     case "error":
-      return unavailable(
-        input.connectionError
-          ? `Failed to connect to ${environmentLabel}: ${input.connectionError}`
-          : `Failed to connect to ${environmentLabel}`,
-      );
+      return status(`Can't reach ${environmentLabel}`);
     case "available":
-      return unavailable(`${environmentLabel} is not connected`);
+      return status(`${environmentLabel} is not connected`);
     case "connected":
       return null;
   }
