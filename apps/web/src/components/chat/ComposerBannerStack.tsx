@@ -21,6 +21,8 @@ export interface ComposerBannerStackItem {
   readonly description?: ReactNode;
   readonly children?: ReactNode;
   readonly actions?: ReactNode;
+  /** Actions that can wait until someone looks closer; the pill keeps them in its card. */
+  readonly more?: ReactNode;
   readonly dismissLabel?: string;
   readonly onDismiss?: () => void;
 }
@@ -206,9 +208,10 @@ function NoticeCard({
             </NoticeText>
           ) : null}
         </ComposerBanner.Content>
-        {item.actions || item.onDismiss ? (
+        {item.actions || item.more || item.onDismiss ? (
           <ComposerBanner.Actions className="min-w-14 sm:min-w-12">
             {item.actions}
+            {item.more}
             {item.onDismiss ? (
               <ComposerBanner.Dismiss
                 aria-label={item.dismissLabel ?? "Dismiss warning"}

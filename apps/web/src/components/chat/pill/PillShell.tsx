@@ -25,6 +25,8 @@ export interface PillState {
   readonly detail?: ReactNode;
   readonly clock?: ReactNode;
   readonly actions?: ReactNode;
+  /** Actions too wide for a narrow pane, where they move from the face into the card. */
+  readonly wideActions?: boolean;
   /** What the pill opens into, above its face. */
   readonly card?: ReactNode;
   /** A question opens by itself and waits; anything else opens when asked. */
@@ -80,15 +82,36 @@ function makeRoom(card: HTMLDivElement | null) {
   };
 }
 
-/** Both at once: room while the card is open, and a fade once it is not. */
-function askLeaves(card: HTMLDivElement | null) {
-  const releaseRoom = makeRoom(card);
-  const leave = faceLeaves(card);
-  return () => {
-    leave?.();
-    releaseRoom?.();
+/** Focus inside a card that closes goes to the pill, or to the composer once nothing opens there. */
+function keepFocus(card: HTMLDivElement) {
+  if (!card.contains(document.activeElement)) return;
+  const pill = card.closest("[data-pill]");
+  const composer = card.closest("[data-chat-composer-stack]");
+  queueMicrotask(() => {
+    if (card.isConnected) return;
+    const next =
+      pill?.querySelector<HTMLElement>("[data-pill-face]:enabled") ??
+      composer?.querySelector<HTMLElement>('[data-testid="composer-editor"]');
+    next?.focus();
+  });
+}
+
+/** While a card is open it keeps its room, if it asks something; closing, it fades. */
+function attachCard(asks: boolean) {
+  return (card: HTMLDivElement | null) => {
+    if (card === null) return;
+    const releaseRoom = asks ? makeRoom(card) : undefined;
+    const leave = faceLeaves(card);
+    return () => {
+      keepFocus(card);
+      leave?.();
+      releaseRoom?.();
+    };
   };
 }
+
+const attachAskCard = attachCard(true);
+const attachInfoCard = attachCard(false);
 
 export function PillRow(props: {
   readonly icon?: ReactNode;
@@ -164,6 +187,7 @@ function Face(props: {
       {/* One element whether it opens or not, so gaining a card does not restart what it shows. */}
       <button
         type="button"
+        data-pill-face=""
         aria-expanded={opens ? open : undefined}
         disabled={!opens}
         className={cn(
@@ -185,7 +209,14 @@ function Face(props: {
         ) : null}
       </button>
       {state.actions ? (
-        <span className="flex shrink-0 items-center gap-1 pe-1.5">{state.actions}</span>
+        <span
+          className={cn(
+            "flex shrink-0 items-center gap-1 pe-1.5",
+            state.wideActions && opens && "@max-lg:hidden",
+          )}
+        >
+          {state.actions}
+        </span>
       ) : null}
     </div>
   );
@@ -201,32 +232,30 @@ function Pill(props: {
   // What someone opened or closed by hand holds for that state alone, not for its next turn. A
   // question keeps its choice while something brief, such as dictation, holds the pill.
   if (toggle !== null && toggle.id !== state.id && !toggle.asks) setToggle(null);
-  const [hovered, setHovered] = useState(false);
+  // The state the pointer rests on, by id: what replaces it under the pointer does not open.
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const hovered = hoveredId === state.id;
   const opens = state.card != null || behind.length > 0;
   const asked = toggle?.id === state.id ? toggle.open : null;
   const open = opens && (asked ?? (state.asks === true || hovered));
   const hoverTimer = useRef<number | undefined>(undefined);
-  const hover = (next: boolean) => {
+  const hover = (id: string | null) => {
     window.clearTimeout(hoverTimer.current);
     hoverTimer.current = window.setTimeout(
-      () => {
-        setHovered(next);
-        // A card closed by hand may open again the next time the pointer comes by. A question
-        // would open by itself, so its choice stays.
-        if (!next) {
-          setToggle((current) => (current && !current.open && !current.asks ? null : current));
-        }
-      },
-      next ? HOVER_OPEN_MS : HOVER_CLOSE_MS,
+      () => setHoveredId(id),
+      id === null ? HOVER_CLOSE_MS : HOVER_OPEN_MS,
     );
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drops the hover timer with the pill
   useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
 
-  const close = useEffectEvent(() => {
-    setHovered(false);
-    setToggle({ id: state.id, open: false, asks: state.asks === true });
-  });
+  const setOpen = (next: boolean) => {
+    window.clearTimeout(hoverTimer.current);
+    setHoveredId(null);
+    // Closed is how everything but a question rests, so only a question has to remember it.
+    setToggle(next || state.asks ? { id: state.id, open: next, asks: state.asks === true } : null);
+  };
+  const close = useEffectEvent(() => setOpen(false));
   const closesOutside = open && state.asks !== true;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listens for a press outside the open card and for Escape, which nothing inside it can see
   useEffect(() => {
@@ -262,10 +291,10 @@ function Pill(props: {
       className="pill-frame pointer-events-auto relative isolate overflow-clip rounded-3xl text-foreground"
       style={props.tint === null ? undefined : ({ "--pill-tint": props.tint } as CSSProperties)}
       onPointerEnter={(event) => {
-        if (event.pointerType === "mouse" && opens) hover(true);
+        if (event.pointerType === "mouse" && opens) hover(state.id);
       }}
       onPointerLeave={(event) => {
-        if (event.pointerType === "mouse") hover(false);
+        if (event.pointerType === "mouse") hover(null);
       }}
     >
       <div
@@ -278,10 +307,15 @@ function Pill(props: {
         {open ? (
           <div
             key={`card:${state.id}`}
-            ref={state.asks ? askLeaves : faceLeaves}
+            ref={state.asks ? attachAskCard : attachInfoCard}
             className="pill-card-in min-w-0 p-1.5 pb-0 text-xs"
           >
             {state.card}
+            {state.wideActions && state.actions ? (
+              <div className="flex flex-wrap items-center gap-1 px-1 pt-1 @lg:hidden">
+                {state.actions}
+              </div>
+            ) : null}
             {behind.length > 0 ? (
               <div
                 className={cn(
@@ -310,12 +344,8 @@ function Pill(props: {
             state={state}
             open={open}
             opens={opens}
-            onToggle={() => {
-              window.clearTimeout(hoverTimer.current);
-              // Opened by the pointer resting on it, a click keeps it open.
-              const restingOpen = asked === null && hovered && state.asks !== true;
-              setToggle({ id: state.id, open: restingOpen || !open, asks: state.asks === true });
-            }}
+            // Opened by the pointer resting on it, a click keeps it open.
+            onToggle={() => setOpen(!open || (asked === null && state.asks !== true))}
           />
         </div>
       </div>

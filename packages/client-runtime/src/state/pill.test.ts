@@ -159,22 +159,22 @@ describe("stepSettled", () => {
 
 describe("stepTurnDone", () => {
   const startedAt = "2026-12-24T10:00:00.000Z";
-  const start = Date.parse(startedAt);
-  const run = { key: "a", startedAt, succeeded: false, hidePassed: false };
-  const over = { key: "a", startedAt: null, succeeded: true, hidePassed: false };
+  const ended = (ms: number) => new Date(Date.parse(startedAt) + ms).toISOString();
+  const run = { key: "a", startedAt, completedAt: null, hidePassed: false };
+  const over = (ms: number) => ({ ...run, startedAt: null, completedAt: ended(ms) });
   const never = () => {
     throw new Error("read the clock");
   };
   // The server's clock runs an hour ahead of this device.
   const ahead = (deviceMs: number) => deviceMs + 3_600_000;
-  const at = (serverMs: number) => () => serverMs - 3_600_000;
+  const at = (ms: number) => () => Date.parse(startedAt) + ms - 3_600_000;
   const step = (
     state: TurnDoneState | null,
     input: Parameters<typeof stepTurnDone>[1],
     now: () => number,
   ) => stepTurnDone(state, input, now, ahead);
 
-  it("celebrates only a long enough turn that was seen running and went well", () => {
+  it("says how long a turn took once it was seen running and ended well", () => {
     const running = step(null, run, never);
     // The server's start replaces the local one a moment in; it is still the same turn.
     const confirmed = "2026-12-24T10:00:01.000Z";
@@ -184,16 +184,20 @@ describe("stepTurnDone", () => {
       startedAt: confirmed,
       seed: startedAt,
     });
-    const done = step(running, over, at(start + 134_000));
+    // Noticed two seconds late, on a device whose clock is off: the turn took what it took.
+    const done = step(running, over(134_000), at(136_000));
     expect(done).toMatchObject({ phase: "done", tookMs: 134_000 });
-    expect(step(done, over, never)).toBe(done);
-    expect(step(done, { ...over, hidePassed: true }, never).phase).toBe("idle");
+    expect(step(done, over(134_000), never)).toBe(done);
+    expect(step(done, { ...over(134_000), hidePassed: true }, never).phase).toBe("idle");
+  });
 
-    expect(step(null, over, never).phase).toBe("idle");
-    expect(step(running, { ...over, key: "b" }, never).phase).toBe("idle");
-    const failed = { ...over, succeeded: false };
-    expect(step(running, failed, at(start + 134_000)).phase).toBe("idle");
-    const quick = at(start + PILL_DONE_MIN_TURN_MS - 1);
-    expect(step(running, over, quick).phase).toBe("idle");
+  it("stays quiet about a turn nobody saw run, a short or failed one, and one long over", () => {
+    const running = step(null, run, never);
+    expect(step(null, over(134_000), never).phase).toBe("idle");
+    expect(step(running, { ...over(134_000), key: "b" }, never).phase).toBe("idle");
+    expect(step(running, { ...run, startedAt: null }, never).phase).toBe("idle");
+    expect(step(running, over(PILL_DONE_MIN_TURN_MS - 1), at(10_000)).phase).toBe("idle");
+    // The phone was locked for twenty minutes.
+    expect(step(running, over(134_000), at(1_200_000)).phase).toBe("idle");
   });
 });

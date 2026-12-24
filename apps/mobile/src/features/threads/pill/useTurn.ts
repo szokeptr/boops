@@ -11,7 +11,7 @@ export function useTurn(
   input: {
     readonly key: string;
     readonly startedAt: string | null;
-    readonly succeeded: boolean;
+    readonly completedAt: string | null;
   },
 ) {
   const serverClock = (deviceMs: number) => toServerClock(environmentId, deviceMs);

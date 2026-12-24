@@ -194,22 +194,20 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
           <ConnectionDiagnosisHeadline environment={activeEnvironment} />
         ) : undefined,
         actions: (
-          <>
-            <Button
-              size="xs"
-              variant="ghost"
-              disabled={unavailableConnection.phase === "connecting"}
-              onClick={() =>
-                void handleReconnectActiveEnvironmentStable(
-                  activeEnvironmentUnavailableState.environmentId,
-                )
-              }
-            >
-              {environmentReconnecting ? "Retry now" : "Reconnect"}
-            </Button>
-            {disconnectAction}
-          </>
+          <Button
+            size="xs"
+            variant="ghost"
+            disabled={unavailableConnection.phase === "connecting"}
+            onClick={() =>
+              void handleReconnectActiveEnvironmentStable(
+                activeEnvironmentUnavailableState.environmentId,
+              )
+            }
+          >
+            {environmentReconnecting ? "Retry now" : "Reconnect"}
+          </Button>
         ),
+        more: disconnectAction,
       });
     }
     // An available update is offered by the sidebar's update pill; the composer only shows one

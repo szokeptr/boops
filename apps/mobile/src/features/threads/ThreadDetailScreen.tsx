@@ -1763,7 +1763,10 @@ function ThreadDetailBody(
                       waiting: awaitingUser,
                       runId: props.activityRun?.runId ?? null,
                       compacting: props.isCompacting,
-                      succeeded: props.activityRun?.status === "completed",
+                      completedAt:
+                        props.activityRun?.status === "completed"
+                          ? props.activityRun.completedAt
+                          : null,
                     }}
                     connection={connectionPill}
                     syncLabel={connectionPill === null ? threadSyncLabel : null}

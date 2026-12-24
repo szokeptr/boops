@@ -35,7 +35,7 @@ const NOTHING = {
     waiting: false,
     compacting: false,
     startingLabel: null,
-    succeeded: false,
+    completedAt: null,
   },
   approval: null,
   unseenAsk: null,
@@ -127,17 +127,35 @@ it("opens on request, and closes on Escape or a press elsewhere", async () => {
   setup();
   const work = working({ type: "command_execution", input: "npm run test:charts" });
   await using screen = await render(pill({ work }));
-  const face = screen.getByRole("button", { name: /Working/ });
+  // The label turns into the step once that has lasted.
+  const face = screen.getByRole("button", { name: /Working|Running npm/ });
   const command = screen.getByText("npm run test:charts");
   await expect.element(command).not.toBeInTheDocument();
   await face.click();
   await expect.element(command).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect.element(command).not.toBeInTheDocument();
+  // The pointer still rests on the pill; only its return may open the card again.
+  await screen.getByTestId("composer").hover();
+  await face.hover();
+  await expect.element(command).toBeVisible();
+  await screen.getByTestId("composer").hover();
+  await expect.element(command).not.toBeInTheDocument();
   await face.click();
   await expect.element(command).toBeVisible();
   await screen.getByTestId("composer").click();
   await expect.element(command).not.toBeInTheDocument();
+});
+
+it("does not open what takes over under a resting pointer", async () => {
+  setup();
+  await using screen = await render(pill({ notices: [RECONNECTING] }));
+  await screen.getByText("Laptop is reconnecting").first().hover();
+  await expect.element(screen.getByText("Laptop did not answer").last()).toBeVisible();
+  const work = working({ type: "command_execution", input: "npm run test:charts" });
+  await screen.rerender(pill({ work }));
+  await expect.element(screen.getByText("Working")).toBeVisible();
+  await expect.element(screen.getByText("npm run test:charts")).not.toBeInTheDocument();
 });
 
 it("opens an approval by itself, keeps it open, and makes room for it", async () => {
@@ -184,7 +202,8 @@ it("opens an approval by itself, keeps it open, and makes room for it", async ()
   await face.click();
   await expect.element(command).toBeVisible();
 
-  await screen.getByRole("button", { name: "Decline", exact: true }).click();
+  const decline = screen.getByRole("button", { name: "Decline", exact: true });
+  await decline.click();
   expect(onRespond).toHaveBeenLastCalledWith(requestId, "decline");
   await screen.rerender(pill({ approval: approval(true), work: waiting }));
   await expect.element(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
