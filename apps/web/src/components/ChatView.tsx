@@ -3076,8 +3076,8 @@ export default function ChatView(props: ChatViewProps) {
         startedAt: activeWorkStartedAt,
         runId: activeRunningTurnId ?? activeActivityRun?.runId ?? null,
         items: serverVisibleTurnItems,
-        // Waiting for an answer is not work.
-        working: isWorking && awaitingUser === null,
+        working: isWorking,
+        waiting: awaitingUser !== null,
         compacting: isCompacting,
         startingLabel: activeActivityRun?.providerStartingLabel ?? null,
         succeeded: activeLatestRun?.status === "completed",
@@ -3433,13 +3433,16 @@ export default function ChatView(props: ChatViewProps) {
                 isDraftHeroState
                   ? "pointer-events-none absolute inset-0 z-20 flex items-center"
                   : // The top padding is the pill's room. It is always there, so the pill comes and
-                    // goes without moving a message.
-                    "pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-12"
+                    // goes without moving a message; only a card that asks something adds to it.
+                    "pointer-events-none absolute inset-x-0 bottom-0 z-20 pill-room"
               }
             >
               {isDraftHeroState ? null : (
                 // The conversation dissolves behind the composer instead of showing through below it.
-                <div aria-hidden className="absolute inset-x-0 top-12 bottom-0 bg-background">
+                <div
+                  aria-hidden
+                  className="pill-room-below absolute inset-x-0 bottom-0 bg-background"
+                >
                   <div className="absolute inset-x-0 bottom-full h-12 bg-linear-to-t from-background to-transparent" />
                 </div>
               )}

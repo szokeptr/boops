@@ -1187,6 +1187,7 @@ function ThreadDetailBody(
     return userInputMotion === "fresh" ? 1 : withTiming(1, USER_INPUT_TOGGLE_TIMING);
   }, [userInputMotion]);
   const userInputCardCoverage = useSharedValue(0);
+  const pillAskCoverage = useSharedValue(0);
   const composerPopoverHeight = useSharedValue(0);
   const reduceMotion = useReducedMotion();
   const userInputCoverageApplies = Platform.OS === "ios" && sheetUserInput !== null;
@@ -1197,6 +1198,7 @@ function ThreadDetailBody(
         ? 0
         : contentInsetEndAdjustment.value +
           PILL_ROOM +
+          pillAskCoverage.value +
           (userInputCoverageApplies
             ? userInputInsetProgress.value * userInputCardCoverage.value
             : 0),
@@ -1758,8 +1760,8 @@ function ThreadDetailBody(
                     }
                     ready={conversationReady}
                     work={{
-                      // Waiting for an answer is not work.
-                      startedAt: awaitingUser ? null : props.activeWorkStartedAt,
+                      startedAt: props.activeWorkStartedAt,
+                      waiting: awaitingUser,
                       runId: props.activityRun?.runId ?? null,
                       compacting: props.isCompacting,
                       succeeded: props.activityRun?.status === "completed",
@@ -1794,6 +1796,7 @@ function ThreadDetailBody(
                     }
                     states={pillStates}
                     lift={floatingControlLift}
+                    askCoverage={pillAskCoverage}
                     devicePreview={
                       devicePreviews.length > 0
                         ? { count: devicePreviews.length, onPress: openDevicePreview }

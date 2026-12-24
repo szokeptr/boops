@@ -1,7 +1,7 @@
 import type { ProgressEntry } from "@t3tools/client-runtime/state/progress";
 import type { TurnWork } from "@t3tools/client-runtime/state/pill";
 import { progressView } from "@t3tools/shared/progress";
-import { ListChecksIcon, SparkleIcon, TerminalIcon } from "lucide-react";
+import { CheckIcon, ListChecksIcon, SparkleIcon, TerminalIcon } from "lucide-react";
 
 import { useNowMinute } from "../../../hooks/useNowMinute";
 import { usePrimarySettings } from "../../../hooks/useSettings";
@@ -46,7 +46,7 @@ export function WorkCard(props: {
   readonly work: TurnWork;
   readonly progress: ReadonlyArray<ProgressEntry>;
 }) {
-  const { command, step, tasks } = props.work;
+  const { action, tasks } = props.work;
   return (
     <>
       {tasks === null ? null : (
@@ -56,12 +56,13 @@ export function WorkCard(props: {
           detail={`${tasks.done} of ${tasks.total} done`}
         />
       )}
-      {step === null || command !== null ? null : <PillRow icon={<SparkleIcon />} label={step} />}
-      {command === null ? null : (
-        <div className="m-0.5 flex min-w-0 items-start gap-2.5 rounded-xl bg-foreground/5 px-2 py-2 text-muted-foreground">
-          <TerminalIcon aria-hidden className="my-px size-3.5 shrink-0" />
+      {action === null ? null : action.command === null ? (
+        <PillRow icon={action.running ? <SparkleIcon /> : <CheckIcon />} label={action.label} />
+      ) : (
+        <div className="m-0.5 flex min-w-0 items-start gap-2.5 rounded-xl bg-foreground/5 px-2 py-2 text-muted-foreground [&>svg]:my-px [&>svg]:size-3.5 [&>svg]:shrink-0">
+          {action.running ? <TerminalIcon aria-hidden /> : <CheckIcon aria-label="Finished" />}
           <code className="line-clamp-4 min-w-0 flex-1 select-text text-2xs leading-4 wrap-anywhere">
-            {command}
+            {action.command}
           </code>
         </div>
       )}
