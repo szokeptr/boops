@@ -3121,7 +3121,8 @@ export default function ChatView(props: ChatViewProps) {
                 },
               }),
             ]),
-        ...composerBannerItems,
+        // Around a new conversation's centered composer these stand under it as cards.
+        ...(isDraftHeroState ? [] : composerBannerItems),
       ]}
       stopping={runStopNow}
       childInput={childInputNow}
@@ -3129,6 +3130,7 @@ export default function ChatView(props: ChatViewProps) {
       lifecycle={lifecycleNow}
       goal={goalNow}
       syncPhase={shownThreadSyncPhase}
+      below={isDraftHeroState}
       scroll={
         showScrollToBottom && !isThreadFindActive
           ? {
@@ -3482,7 +3484,7 @@ export default function ChatView(props: ChatViewProps) {
                         : undefined
                     }
                   >
-                    {isDraftHeroState ? null : composerPill}
+                    {composerPill}
                     {/* A bot's open question takes the composer's place; see BotQuestionCard. */}
                     <ComposerSurface.Shell
                       contextRow={showComposerContextStrip}
@@ -3707,7 +3709,7 @@ export default function ChatView(props: ChatViewProps) {
                       </div>
                       {isDraftHeroState && composerBannerItems.length > 0 ? (
                         // Out of flow, like the headline, so a notice never moves the centered composer.
-                        <div className="absolute inset-x-0 top-full flex flex-col gap-1 pt-4">
+                        <div className="absolute inset-x-0 top-full flex flex-col gap-1 pt-4 group-has-data-pill/composer-stack:pt-14">
                           <ComposerBannerStack items={composerBannerItems} detached />
                         </div>
                       ) : null}

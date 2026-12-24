@@ -58,7 +58,7 @@ import { vcsEnvironment } from "../../state/vcs";
 import { useChildThreadInputs, readThreadShell, waitForThreadShell } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
 import { environmentShell } from "../../state/shell";
-import { InlineButton } from "../ui/button";
+import { Button } from "../ui/button";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { readEnvironmentScope } from "../../state/session";
@@ -623,12 +623,14 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         icon: <AlarmClockIcon />,
         title: snoozeWake && snoozeWake !== "now" ? `Snoozed, ${snoozeWake} left` : "Snoozed",
         actions: (
-          <InlineButton
+          <Button
+            size="xs"
+            variant="ghost"
             disabled={!canOperateThread || isUnsnoozing}
             onClick={() => void handleUnsnoozeActiveThreadStable()}
           >
             {isUnsnoozing ? "Waking..." : "Wake now"}
-          </InlineButton>
+          </Button>
         ),
       }
     : activeThreadSettled
@@ -637,12 +639,14 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
           icon: <CheckCircle2Icon />,
           title: settledAt ? `Settled ${formatRelativeTimeLabel(settledAt)}` : "Settled",
           actions: (
-            <InlineButton
+            <Button
+              size="xs"
+              variant="ghost"
               disabled={!canOperateThread || isUnsettling}
               onClick={() => void handleUnsettleActiveThreadStable()}
             >
               {isUnsettling ? "Un-settling..." : "Un-settle"}
-            </InlineButton>
+            </Button>
           ),
         }
       : activeThreadWokeVisible
@@ -651,7 +655,9 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
             icon: <AlarmClockIcon />,
             title: "Woke from snooze",
             actions: (
-              <InlineButton onClick={acknowledgeActiveThreadWokeStable}>Dismiss</InlineButton>
+              <Button size="xs" variant="ghost" onClick={acknowledgeActiveThreadWokeStable}>
+                Dismiss
+              </Button>
             ),
           }
         : null;

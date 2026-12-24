@@ -205,6 +205,37 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --inset-shadow-control-highlight: 0 1px rgb(255 255 255 / 16%);
   --inset-shadow-control-pressed: 0 1px rgb(0 0 0 / 8%);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  /* PILL_SPRING in client-runtime, over 460ms: about 3% of overshoot. */
+  --ease-pill: linear(
+    0,
+    0.0395,
+    0.1355,
+    0.2607,
+    0.3954,
+    0.5263,
+    0.6452,
+    0.7476,
+    0.8318,
+    0.8983,
+    0.9484,
+    0.9844,
+    1.0086,
+    1.0235,
+    1.0313,
+    1.0341,
+    1.0333,
+    1.0304,
+    1.0263,
+    1.0217,
+    1.0172,
+    1.013,
+    1.0094,
+    1.0063,
+    1.0039,
+    1.0021,
+    1.0008,
+    1
+  );
   /* The composer's elevation: a soft drop pulled in under the surface, shared
      by the composer, its context strip and attached banners. */
   --shadow-composer: 0 1px 2px rgb(0 0 0 / 5%);
@@ -592,40 +623,9 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 }
 
 /* Compositor-only (transform + opacity) so the wave never repaints the row. */
-/* The pill above the composer. Its frame springs to the size of its content; the curve is a
-   critically quick spring (stiffness 340, damping 27) with about 3% of overshoot. */
+/* The pill above the composer. Its frame springs to the size of its content. */
 @utility pill-frame {
-  --pill-spring: 460ms
-    linear(
-      0,
-      0.0395,
-      0.1355,
-      0.2607,
-      0.3954,
-      0.5263,
-      0.6452,
-      0.7476,
-      0.8318,
-      0.8983,
-      0.9484,
-      0.9844,
-      1.0086,
-      1.0235,
-      1.0313,
-      1.0341,
-      1.0333,
-      1.0304,
-      1.0263,
-      1.0217,
-      1.0172,
-      1.013,
-      1.0094,
-      1.0063,
-      1.0039,
-      1.0021,
-      1.0008,
-      1
-    );
+  --pill-spring: 460ms var(--ease-pill);
 
   transform-origin: bottom center;
   background-color: color-mix(

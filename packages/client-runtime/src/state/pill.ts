@@ -46,8 +46,8 @@ export function arrangePill<A extends { readonly kind: PillKind }>(
 /** How the pill moves: quick, with a few percent of overshoot. The web spells the same curve in CSS. */
 export const PILL_SPRING = { mass: 1, stiffness: 340, damping: 27 } as const;
 
-/** How long a step has to last before the pill names it, so a burst of tools stays "Working". */
-export const PILL_STEP_DELAY_MS = 1_500;
+/** How long a step has to last before the pill names it. */
+const PILL_STEP_DELAY_MS = 1_500;
 /** Below this a finished turn leaves without a word. */
 export const PILL_DONE_MIN_TURN_MS = 10_000;
 /** How long the pill says a turn is done. */
@@ -196,10 +196,47 @@ export function pillElapsed(startedAt: string, nowMs: number): string {
   return `${Math.floor(minutes / 60)}h ${pad(minutes % 60)}m`;
 }
 
+/** A value that changes only once a new one has stayed the same for a while. */
+export interface SettledState {
+  readonly key: string;
+  readonly settled: string | null;
+  readonly next: string | null;
+  readonly settlesAt: number | null;
+}
+
+/**
+ * Holds the pill's step: the last one named stays until another has lasted `PILL_STEP_DELAY_MS`,
+ * so a burst of tools or the pause between two of them does not make the label flicker. Returns
+ * `state` itself when nothing changes, so it can run on every render.
+ */
+export function stepSettled(
+  state: SettledState | null,
+  input: { readonly key: string; readonly value: string | null; readonly settlePassed: boolean },
+  now: () => number,
+): SettledState {
+  const { key, value } = input;
+  const settled = state?.key === key ? state.settled : null;
+  if (value === settled) {
+    return state?.key === key && state.settlesAt === null
+      ? state
+      : { key, settled, next: null, settlesAt: null };
+  }
+  if (state?.key === key && state.settlesAt !== null && state.next === value) {
+    return input.settlePassed ? { key, settled: value, next: null, settlesAt: null } : state;
+  }
+  return { key, settled, next: value, settlesAt: now() + PILL_STEP_DELAY_MS };
+}
+
 /** Follows one conversation's turns, to say "Done in 2m 14s" for one the user saw run. */
 export type TurnDoneState =
   | { readonly phase: "idle"; readonly key: string }
-  | { readonly phase: "running"; readonly key: string; readonly startedAt: string }
+  | {
+      readonly phase: "running";
+      readonly key: string;
+      readonly startedAt: string;
+      /** The first `startedAt` seen, which stays when the server's own replaces it. */
+      readonly seed: string;
+    }
   | {
       readonly phase: "done";
       readonly key: string;
@@ -212,25 +249,26 @@ export function stepTurnDone(
   state: TurnDoneState | null,
   input: {
     readonly key: string;
-    /** When the running turn started, on the clock `now` reads; null while none runs. */
+    /** When the running turn started, on the server's clock; null while none runs. */
     readonly startedAt: string | null;
     readonly succeeded: boolean;
     readonly hidePassed: boolean;
   },
   now: () => number,
+  toServerClock: (deviceMs: number) => number,
 ): TurnDoneState {
   const { key, startedAt } = input;
   if (startedAt !== null) {
-    // The server's start replaces the local one a moment in; it is still the same turn.
-    return state?.phase === "running" && state.key === key
-      ? state
-      : { phase: "running", key, startedAt };
+    if (state?.phase !== "running" || state.key !== key) {
+      return { phase: "running", key, startedAt, seed: startedAt };
+    }
+    return state.startedAt === startedAt ? state : { ...state, startedAt };
   }
   if (state === null || state.key !== key) return { phase: "idle", key };
   if (state.phase === "idle") return state;
   if (state.phase === "done") return input.hidePassed ? { phase: "idle", key } : state;
   const endedAt = now();
-  const tookMs = endedAt - Date.parse(state.startedAt);
+  const tookMs = toServerClock(endedAt) - Date.parse(state.startedAt);
   return input.succeeded && tookMs >= PILL_DONE_MIN_TURN_MS
     ? { phase: "done", key, tookMs, hideAt: endedAt + PILL_DONE_VISIBLE_MS }
     : { phase: "idle", key };

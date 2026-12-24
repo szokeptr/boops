@@ -40,6 +40,21 @@ import type { deriveThreadActivityRun } from "@t3tools/client-runtime/state/thre
 import type { EnvironmentThreadStatus } from "@t3tools/client-runtime/state/threads";
 import type { TimelineEntry } from "../../session-logic";
 
+/** Below this a change of the composer's height, such as one more line, just happens. */
+const GLIDE_MIN_PX = 40;
+const GLIDE_MS = 460;
+
+/** The rows have jumped by `distance`; plays that jump on the pill's spring, beside its card. */
+function glideRows(scroller: HTMLElement, distance: number) {
+  const rows = scroller.firstElementChild;
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (distance === 0 || still || !(rows instanceof HTMLElement)) return;
+  rows.animate([{ transform: `translateY(${distance}px)` }, { transform: "none" }], {
+    duration: GLIDE_MS,
+    easing: getComputedStyle(rows).getPropertyValue("--ease-pill").trim() || "ease-out",
+  });
+}
+
 const TIMELINE_SCROLL_CANCEL_SENTINEL = Object.freeze({});
 
 interface TimelineAnchor {
@@ -349,14 +364,25 @@ export function useTimelineFollow(input: TimelineFollowInput) {
   };
   const scrollToEndStable = useStableCallback(scrollToEnd);
   // The list does not follow footer layout, so the resting composer cannot scroll it. Growth
-  // above the composer (a new notice) would cover the last rows instead.
+  // above the composer (a card that asks something) would cover the last rows instead.
   const followedInsetRef = useRef(composerTimelineInset);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the list after its bottom inset grows
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the list after its bottom inset grows, and glides its rows to their new place
   useLayoutEffect(() => {
-    const grew = composerTimelineInset > followedInsetRef.current;
+    const change = composerTimelineInset - followedInsetRef.current;
     followedInsetRef.current = composerTimelineInset;
-    if (grew && readCurrentFollow().mode === "following") scrollToEndStable();
-  }, [composerTimelineInset, readCurrentFollow, scrollToEndStable]);
+    if (change === 0 || readCurrentFollow().mode !== "following") return;
+    const scroller: HTMLElement | null = legendListRef.current?.getScrollableNode() ?? null;
+    const glides = scroller !== null && Math.abs(change) >= GLIDE_MIN_PX;
+    if (change < 0) {
+      // The browser has moved the rows already, unless they all fit.
+      if (glides && scroller.scrollHeight > scroller.clientHeight) glideRows(scroller, change);
+      return;
+    }
+    const before = scroller?.scrollTop ?? 0;
+    scrollToEndStable();
+    // Runs after the scroll above, in the same frame.
+    if (glides) requestAnimationFrame(() => glideRows(scroller, scroller.scrollTop - before));
+  }, [composerTimelineInset, legendListRef, readCurrentFollow, scrollToEndStable]);
 
   const handleNavigation = (navigation: TimelineNavigation) => {
     const awayFromEnd = () => resolveTimelineIsAtEnd(legendListRef.current?.getState()) === false;

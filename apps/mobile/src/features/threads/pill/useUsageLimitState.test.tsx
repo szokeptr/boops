@@ -10,8 +10,9 @@ type ButtonProps = { label: string; disabled?: boolean; onPress: () => void };
 vi.mock("react-native", () => ({
   View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
+vi.mock("../ChatGptUsageLimitNotice", () => ({ ChatGptUsageLimitNotice: () => null }));
 vi.mock("../../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
-vi.mock("../../../components/ui/Dialog", () => ({ Dialog: { alert: vi.fn() } }));
+vi.mock("../../../components/ui/Dialog", () => ({ alert: vi.fn() }));
 vi.mock("../../../components/ui/Button", () => ({
   Button: ({ label, disabled, onPress }: ButtonProps) => (
     <button type="button" disabled={disabled} onClick={onPress}>

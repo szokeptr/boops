@@ -6,7 +6,7 @@ import { userEvent } from "vite-plus/test/browser";
 
 import "../../../index.css";
 
-import { render } from "../../../../test/render";
+import { act, fakeTimers, render } from "../../../../test/render";
 
 const state = vi.hoisted(() => ({ progress: [] as ReadonlyArray<ProgressEntry> }));
 
@@ -78,12 +78,15 @@ function setup() {
 }
 
 const pill = (overrides: Partial<ComposerPillProps> = {}) => (
-  <div data-chat-composer-overlay="true" className="absolute inset-x-0 bottom-0">
-    <div aria-hidden className="pill-room" />
-    <div data-testid="composer" className="relative mx-auto h-11 w-160">
-      <ComposerPill {...NOTHING} {...overrides} />
+  <>
+    <div data-testid="elsewhere" className="absolute top-0 size-10" />
+    <div data-chat-composer-overlay="true" className="absolute inset-x-0 bottom-0">
+      <div aria-hidden className="pill-room" />
+      <div data-testid="composer" className="relative mx-auto h-11 w-160">
+        <ComposerPill {...NOTHING} {...overrides} />
+      </div>
     </div>
-  </div>
+  </>
 );
 
 it("says one thing at a time and keeps the rest in its card", async () => {
@@ -167,8 +170,17 @@ it("opens an approval by itself, keeps it open, and makes room for it", async ()
   await screen.getByTestId("composer").click();
   await expect.element(command).toBeVisible();
   await face.click();
-  await expect.element(command).not.toBeVisible();
+  await expect.element(command).not.toBeInTheDocument();
   await vi.waitFor(() => expect(overlay.offsetHeight).toBeLessThan(roomy));
+  // Closed by hand it stays closed, also once the pointer has left and come back.
+  {
+    using _timers = fakeTimers();
+    await screen.getByTestId("elsewhere").hover();
+    await act(() => vi.advanceTimersByTime(1_000));
+    await face.hover();
+    await act(() => vi.advanceTimersByTime(1_000));
+  }
+  await expect.element(command).not.toBeInTheDocument();
   await face.click();
   await expect.element(command).toBeVisible();
 

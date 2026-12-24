@@ -27,8 +27,10 @@ export function PillApprovalCard(props: PendingApprovalCardProps) {
     !canRespond || !props.canOperateThread || props.respondingApprovalId === approval.requestId;
   const warning = options.find((option) => option.warning)?.warning;
   const pair = (decision: ProviderApprovalDecision) => options.find((o) => o.decision === decision);
-  const main = [pair("decline"), pair("accept")].filter((option) => option !== undefined);
-  const others = options.filter((option) => !main.includes(option) && option.decision !== "cancel");
+  const main = [pair("decline") ?? pair("cancel"), pair("accept")].filter(
+    (option) => option !== undefined,
+  );
+  const others = options.filter((option) => !main.includes(option));
   const respond = (decision: ProviderApprovalDecision) =>
     void props.onRespond(approval.requestId, decision);
   return (

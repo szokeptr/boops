@@ -5,8 +5,6 @@ import {
   arrangePill,
   deriveTurnWork,
   openingPhrase,
-  PILL_STEP_DELAY_MS,
-  stepTurnDone,
 } from "@t3tools/client-runtime/state/pill";
 import {
   botProgress,
@@ -27,10 +25,8 @@ import {
   ShieldIcon,
   XIcon,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 
-import { useDeadlinePassed } from "../../../hooks/useDeadline";
-import { useDelayedStatus } from "../../../hooks/useDelayedStatus";
 import { useNowMinute } from "../../../hooks/useNowMinute";
 import type { PendingApproval } from "../../../session-logic";
 import { useProgress } from "../../../state/progress";
@@ -48,6 +44,7 @@ import { DictationWaveform } from "./DictationWaveform";
 import { type DictationSession, useDictationSession } from "./dictationStore";
 import { PillClock } from "./PillClock";
 import { PillShell, type PillState } from "./PillShell";
+import { useSettledStep, useTurn } from "./useTurn";
 import { PillProgressRows, WorkCard } from "./WorkCard";
 
 const prose = (content: ReactNode) => (
@@ -136,7 +133,8 @@ function noticeState(item: ComposerBannerStackItem): PillState {
     id: item.id,
     icon: <span className={`flex ${tone}`}>{item.icon}</span>,
     label: item.title,
-    detail: item.description,
+    // A one-line error says everything already.
+    detail: item.description === item.title ? undefined : item.description,
     // A panel someone asked for, such as usage, opens at once.
     asks: item.children != null,
     card: item.children ?? (item.description ? prose(item.description) : undefined),
@@ -164,7 +162,8 @@ function nowState(
     id: item.id,
     icon: item.icon,
     label: item.title,
-    detail: item.description,
+    // The face is a button, which cannot hold the links some descriptions have.
+    detail: typeof item.description === "string" ? item.description : undefined,
     actions: item.actions,
     card: item.description ? prose(item.description) : undefined,
     ...(announce ? { announce } : {}),
@@ -209,21 +208,7 @@ export interface ComposerPillProps {
   readonly goal: ThreadNowItem | null;
   readonly syncPhase: ThreadSyncPhase | null;
   readonly scroll: Parameters<typeof PillShell>[0]["scroll"];
-}
-
-function useTurn(threadKey: string, work: ComposerPillProps["work"]) {
-  const input = {
-    key: threadKey,
-    startedAt: work.working ? work.startedAt : null,
-    succeeded: work.succeeded,
-  };
-  const [state, setState] = useState(() =>
-    stepTurnDone(null, { ...input, hidePassed: false }, Date.now),
-  );
-  const hidePassed = useDeadlinePassed(state.phase === "done" ? state.hideAt : null);
-  const next = stepTurnDone(state, { ...input, hidePassed }, Date.now);
-  if (next !== state) setState(next);
-  return next;
+  readonly below?: boolean | undefined;
 }
 
 /** Everything live in this conversation, as the one pill above its composer. */
@@ -246,13 +231,12 @@ export function ComposerPill(props: ComposerPillProps) {
           { helpers: !isBot },
         );
   const turn = deriveTurnWork(work.items, work.working ? work.runId : null);
-  // The key holds the step, so each one waits out the delay and a burst of tools never flickers.
-  const step = useDelayedStatus(
-    `${props.threadKey}:${work.runId}:${turn.step}`,
-    turn.step,
-    PILL_STEP_DELAY_MS,
-  );
-  const turnState = useTurn(props.threadKey, work);
+  const step = useSettledStep(`${props.threadKey}:${work.runId}`, turn.step);
+  const turnState = useTurn(environmentId, {
+    key: props.threadKey,
+    startedAt: work.working ? work.startedAt : null,
+    succeeded: work.succeeded,
+  });
   const done = turnState.phase === "done" ? turnState : null;
 
   const face =
@@ -266,7 +250,7 @@ export function ComposerPill(props: ComposerPillProps) {
     const quiet =
       bot === null
         ? (work.startingLabel ?? "Working")
-        : openingPhrase(turnState.phase === "running" ? turnState.startedAt : "");
+        : openingPhrase(turnState.phase === "running" ? turnState.seed : "");
     const label = work.compacting && !isBot ? "Compacting" : (step ?? quiet);
     const hasCard = turn.action !== null || turn.tasks !== null || progress.length > 0;
     return {
@@ -382,6 +366,7 @@ export function ComposerPill(props: ComposerPillProps) {
       behind={behind}
       tint={bot === null ? null : furLookFor(bot.avatar, bot.title).coat}
       scroll={props.scroll}
+      below={props.below}
     />
   );
 }

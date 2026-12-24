@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { useIsFocused, useNavigation } from "@react-navigation/native";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
@@ -5,20 +6,21 @@ import {
   arrangePill,
   deriveTurnWork,
   openingPhrase,
-  PILL_STEP_DELAY_MS,
-  stepTurnDone,
 } from "@t3tools/client-runtime/state/pill";
 import {
   botProgress,
   progressBesideThread,
   progressConversationId,
 } from "@t3tools/client-runtime/state/progress";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import type {
+  EnvironmentThreadShell,
+  ThreadStructureVisibleTurnItem,
+} from "@t3tools/client-runtime/state/shell";
 import type { SubagentPillSegment } from "@t3tools/client-runtime/state/thread-subagents";
-import type { EnvironmentId, ProjectAvatar } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectAvatar, ScopedThreadRef } from "@t3tools/contracts";
 import { formatDuration } from "@t3tools/shared/orchestrationTiming";
 import { progressView } from "@t3tools/shared/progress";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { Keyboard, Linking, Pressable, View } from "react-native";
 import type { SharedValue } from "react-native-reanimated";
 
@@ -26,11 +28,11 @@ import { AppActivityIndicator } from "../../../components/ui/AppActivityIndicato
 import { type AppSymbolName, SymbolView } from "../../../components/ui/AppSymbol";
 import { AppText as Text } from "../../../components/ui/AppText";
 import { useAppActive, useReduceMotionEnabled } from "../../../lib/appState";
-import { useDeadlinePassed, useNowMinuteMs } from "../../../lib/clock";
-import { useDelayedStatus } from "../../../lib/useDelayedStatus";
+import { useNowMinuteMs } from "../../../lib/clock";
 import { useProject } from "../../../state/entities";
 import { useProgress } from "../../../state/progress";
-import { useSelectedThreadVisibleTurnItems } from "../../../state/use-thread-detail";
+import { childThreadApprovalsAtom } from "../../../state/threads";
+import { useQuietThreadStructure } from "../../../state/use-thread-detail";
 import { BotAvatarSlot } from "../../bots/BotAvatarSlot";
 import { BrowserPreviewButton } from "../../browser/browser-preview-button";
 import { DevicePreviewButton } from "../../devices/device-preview-button";
@@ -41,12 +43,15 @@ import {
 } from "../../voice-input/ComposerDictationControl";
 import { useGlobalVoiceInput } from "../../voice-input/VoiceInputProvider";
 import type { PendingApprovalCardProps } from "../PendingApprovalCard";
+import { ChildThreadApprovals } from "../ChildThreadApprovals";
 import type { ConnectionStatus } from "../connection-status";
 import { PillApprovalCard } from "./PillApprovalCard";
 import { PillRow, PillShell, type PillState } from "./PillShell";
+import { useSettledStep, useTurn } from "./useTurn";
 import { useUsageLimitState } from "./useUsageLimitState";
 
 const MAX_PROGRESS_ROWS = 4;
+const NO_TURN_ITEMS: ReadonlyArray<ThreadStructureVisibleTurnItem> = [];
 
 const glyph = (name: AppSymbolName, tint = "accent-icon-muted", size = 14) => (
   <SymbolView name={name} size={size} tintColorClassName={tint} type="monochrome" />
@@ -65,6 +70,7 @@ function useVoiceState(draftKey: string | null): PillState | null {
         id: "voice:error",
         icon: glyph("exclamationmark.circle", "accent-danger-foreground"),
         label: error ?? "Dictation failed",
+        announce: true,
         action:
           errorAction === "settings"
             ? { label: "Settings", onPress: () => void Linking.openSettings() }
@@ -93,6 +99,7 @@ function useVoiceState(draftKey: string | null): PillState | null {
         id: `voice:${phase}`,
         icon: <AppActivityIndicator size="small" colorClassName="accent-icon-muted" />,
         label: phase === "transcribing" ? "Transcribing…" : "Starting the microphone…",
+        announce: phase === "transcribing",
       };
   }
 }
@@ -128,6 +135,7 @@ export interface ThreadPillProps {
   readonly environmentId: EnvironmentId;
   readonly thread: EnvironmentThreadShell;
   readonly threadKey: string;
+  readonly detailRef: ScopedThreadRef | null;
   readonly draftKey: string | null;
   readonly bot: { readonly name: string; readonly avatar: ProjectAvatar | null } | null;
   /** Hides what belongs to a loaded conversation until this one has loaded. */
@@ -160,17 +168,6 @@ export interface ThreadPillProps {
   readonly askCoverage: SharedValue<number>;
 }
 
-function useTurn(threadKey: string, work: ThreadPillProps["work"]) {
-  const input = { key: threadKey, startedAt: work.startedAt, succeeded: work.succeeded };
-  const [state, setState] = useState(() =>
-    stepTurnDone(null, { ...input, hidePassed: false }, Date.now),
-  );
-  const hidePassed = useDeadlinePassed(state.phase === "done" ? state.hideAt : null);
-  const next = stepTurnDone(state, { ...input, hidePassed }, Date.now);
-  if (next !== state) setState(next);
-  return next;
-}
-
 /** Everything live in this conversation, as the one pill above its composer. */
 export function ThreadPill(props: ThreadPillProps) {
   const { approval, bot, environmentId, ready, thread, threadKey, work } = props;
@@ -182,17 +179,19 @@ export function ThreadPill(props: ThreadPillProps) {
   const now = useNowMinuteMs();
   const project = useProject(scopeProjectRef(environmentId, thread.projectId));
   const entries = useProgress();
-  const turnItems = useSelectedThreadVisibleTurnItems();
+  // The quiet structure leaves streamed text out, so a reply being written re-renders nothing here.
+  const turnItems =
+    useQuietThreadStructure(props.detailRef)?.projection.visibleTurnItems ?? NO_TURN_ITEMS;
+  const childApprovals = useAtomValue(childThreadApprovalsAtom(props.detailRef));
   const voice = useVoiceState(props.draftKey);
   const limit = useUsageLimitState(thread, environmentId);
   const turn = deriveTurnWork(turnItems, work.startedAt === null ? null : work.runId);
-  // The key holds the step, so each one waits out the delay and a burst of tools never flickers.
-  const step = useDelayedStatus(
-    `${threadKey}:${work.runId}:${turn.step}`,
-    turn.step,
-    PILL_STEP_DELAY_MS,
-  );
-  const turnState = useTurn(threadKey, work);
+  const step = useSettledStep(`${threadKey}:${work.runId}`, turn.step);
+  const turnState = useTurn(environmentId, {
+    key: threadKey,
+    startedAt: work.startedAt,
+    succeeded: work.succeeded,
+  });
 
   const progress =
     project === null || !ready
@@ -261,9 +260,7 @@ export function ThreadPill(props: ThreadPillProps) {
       label: compacting
         ? "Compacting"
         : (step ??
-          (bot
-            ? openingPhrase(turnState.phase === "running" ? turnState.startedAt : "")
-            : "Working")),
+          (bot ? openingPhrase(turnState.phase === "running" ? turnState.seed : "") : "Working")),
       clock: { startedAt: work.startedAt, environmentId },
       card:
         action === null && tasks === null && progressRows === null ? undefined : (
@@ -324,6 +321,7 @@ export function ThreadPill(props: ThreadPillProps) {
           id: "connection",
           icon: glyph("wifi.slash", "accent-warning-foreground"),
           label: props.connection.label,
+          announce: true,
           card:
             props.connection.reason === null ? undefined : (
               <Text selectable className="px-2 py-1.5 text-sm text-foreground-muted">
@@ -343,10 +341,25 @@ export function ThreadPill(props: ThreadPillProps) {
           asks: true,
           card: <PillApprovalCard {...approval} />,
         },
+    childApprovals.length === 0
+      ? null
+      : {
+          kind: "approval",
+          id: "child-approvals",
+          icon: glyph("exclamationmark.shield", "accent-warning-foreground", 15),
+          label:
+            childApprovals.length === 1
+              ? `${childApprovals[0]!.title} needs your approval`
+              : `${childApprovals.length} approvals waiting`,
+          asks: true,
+          announce: true,
+          card: <ChildThreadApprovals approvals={childApprovals} />,
+        },
     props.error === null
       ? null
       : {
           kind: "error",
+          announce: true,
           id: `error:${props.error.message}`,
           icon: glyph("exclamationmark.circle", "accent-danger-foreground"),
           label: props.error.message,

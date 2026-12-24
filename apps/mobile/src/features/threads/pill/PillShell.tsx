@@ -1,7 +1,13 @@
 import { type PillKind, PILL_SPRING } from "@t3tools/client-runtime/state/pill";
 import { GlassContainer, GlassView } from "expo-glass-effect";
 import { type ReactNode, useEffect, useState } from "react";
-import { type LayoutChangeEvent, Pressable, useWindowDimensions, View } from "react-native";
+import {
+  AccessibilityInfo,
+  type LayoutChangeEvent,
+  Pressable,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import Animated, {
   Easing,
   FadeIn,
@@ -50,6 +56,8 @@ export interface PillState {
   /** Replaces icon, label and detail, such as a waveform. */
   readonly face?: ReactNode;
   readonly accessibilityLabel?: string;
+  /** Spoken when the state appears: news the user did not ask for or waits on. */
+  readonly announce?: boolean;
 }
 
 const PILL_HEIGHT = 40;
@@ -85,6 +93,12 @@ function useMeasured(initial: number) {
   const measure = (next: number) =>
     setSize((current) => (Math.abs(current - next) < 1 ? current : next));
   return [size, measure] as const;
+}
+
+interface PillToggle {
+  readonly id: string;
+  readonly open: boolean;
+  readonly asks: boolean;
 }
 
 export function PillRow(props: {
@@ -164,6 +178,7 @@ function Face(props: {
   readonly onToggle: () => void;
 }) {
   const { state, open, opens } = props;
+  const reducedMotion = useReducedMotion();
   const pressable = opens || state.onPress !== undefined;
   const detail = open && opens ? null : state.detail;
   const trailing = state.action != null || state.onDismiss !== undefined;
@@ -183,9 +198,16 @@ function Face(props: {
         {state.face ?? (
           <>
             {state.icon}
-            <Text className="shrink font-t3-medium text-sm text-foreground" numberOfLines={1}>
-              {state.label}
-            </Text>
+            <Animated.View
+              key={state.label}
+              className="shrink"
+              entering={reducedMotion ? undefined : FACE_ENTERING}
+              exiting={reducedMotion ? undefined : FACE_EXITING}
+            >
+              <Text className="font-t3-medium text-sm text-foreground" numberOfLines={1}>
+                {state.label}
+              </Text>
+            </Animated.View>
             {detail ? (
               <Text className="shrink-[100] text-sm text-foreground-muted" numberOfLines={1}>
                 {detail}
@@ -237,25 +259,39 @@ export function PillShell(props: {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
   const [overlayWidth, setOverlayWidth] = useState(windowWidth);
-  const [toggle, setToggle] = useState<{ readonly id: string; readonly open: boolean } | null>(
-    null,
-  );
+  const [toggle, setToggle] = useState<PillToggle | null>(null);
   const [rowWidth, measureRow] = useMeasured(0);
   const [cardHeight, measureCard] = useMeasured(0);
 
-  // What the pill said last stays in it while it fades out.
+  // What the pill said last stays in it while it fades out. A label may have moved on by then,
+  // which a fade does not show; keeping up with it would render everything twice.
   const visible = props.face !== null || segments !== null;
   const [last, setLast] = useState({ face: props.face, behind: props.behind, segments });
-  if (visible && (last.face !== props.face || last.segments !== segments)) {
+  const lastId = last.face?.id;
+  const faceId = props.face?.id;
+  const segmentsChanged = (last.segments === null) !== (segments === null);
+  if (visible && (lastId !== faceId || segmentsChanged)) {
     setLast({ face: props.face, behind: props.behind, segments });
   }
   const { face, behind, segments: shownSegments } = visible ? props : last;
+  // What someone opened or closed by hand holds for that state alone, not for its next turn. A
+  // question keeps its choice while something brief, such as dictation, holds the pill.
+  if (toggle !== null && toggle.id !== face?.id && !toggle.asks) setToggle(null);
+
+  const spoken =
+    props.face?.announce === true
+      ? [props.face.label, props.face.detail].filter(Boolean).join(", ")
+      : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells VoiceOver and TalkBack about a state that appeared by itself
+  useEffect(() => {
+    if (spoken !== null) AccessibilityInfo.announceForAccessibility(spoken);
+  }, [spoken]);
 
   const opens = face !== null && (face.card != null || behind.length > 0);
   const open = visible && opens && (toggle?.id === face.id ? toggle.open : face.asks === true);
   const maxWidth = Math.min(overlayWidth, windowWidth) - 24;
   const rowMaxWidth = maxWidth - (showScrollToEnd ? PILL_HEIGHT + ARROW_GAP : 0);
-  const cardWidth = Math.min(maxWidth, CARD_MAX_WIDTH);
+  const cardWidth = Math.min(rowMaxWidth, CARD_MAX_WIDTH);
   const width = open ? Math.max(cardWidth, rowWidth) : rowWidth;
   const height = PILL_HEIGHT + (open ? cardHeight : 0);
 
@@ -274,6 +310,15 @@ export function PillShell(props: {
   const frameStyle = useAnimatedStyle(() => ({
     width: frameWidth.value,
     height: frameHeight.value,
+  }));
+  // The content sits at the bottom center of a box whose size never animates, and the box follows
+  // the frame's own spring. Placed against the frame itself, a face that appears in the middle of
+  // a morph would start from wherever layout last saw the frame.
+  const stageStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: (frameWidth.value - maxWidth) / 2 },
+      { translateY: frameHeight.value - windowHeight },
+    ],
   }));
   const presence = useDerivedValue(() => withTiming(visible ? 1 : 0, FADE_TIMING), [visible]);
   const contentStyle = useAnimatedStyle(() => ({ opacity: presence.value }));
@@ -306,19 +351,19 @@ export function PillShell(props: {
           className="absolute inset-0 bg-screen/50"
         />
       ) : null}
-      {open && face !== null ? (
-        <View
-          pointerEvents="box-none"
-          className="absolute items-center self-center"
-          style={{ bottom: PILL_HEIGHT, width: cardWidth }}
-        >
+      <Animated.View
+        pointerEvents="box-none"
+        className="absolute left-0 top-0 items-center justify-end"
+        style={[{ width: maxWidth, height: windowHeight }, stageStyle]}
+      >
+        {open && face !== null ? (
           <Animated.View
             key={`card:${face.id}`}
             entering={reducedMotion ? undefined : FACE_ENTERING}
             exiting={reducedMotion ? undefined : FACE_EXITING}
             onLayout={(event: LayoutChangeEvent) => measureCard(event.nativeEvent.layout.height)}
-            className="px-2 pt-2"
-            style={{ width: cardWidth }}
+            className="absolute px-2 pt-2"
+            style={{ bottom: PILL_HEIGHT, width: cardWidth }}
           >
             {face.card}
             {behind.length > 0 ? (
@@ -340,16 +385,10 @@ export function PillShell(props: {
             ) : null}
             <View className="mx-2 mt-1.5 h-px bg-border" />
           </Animated.View>
-        </View>
-      ) : null}
-      {/* A row of fixed width, wider than the frame, so the text never wraps while the frame moves. */}
-      <View
-        pointerEvents="box-none"
-        className="absolute bottom-0 items-center self-center"
-        style={{ width: rowMaxWidth }}
-      >
+        ) : null}
         <View
-          className="max-w-full flex-row items-center"
+          className="flex-row items-center"
+          style={{ height: PILL_HEIGHT, maxWidth: rowMaxWidth }}
           onLayout={(event) => measureRow(event.nativeEvent.layout.width)}
         >
           {face === null ? null : (
@@ -363,13 +402,13 @@ export function PillShell(props: {
                 state={face}
                 open={open}
                 opens={opens}
-                onToggle={() => setToggle({ id: face.id, open: !open })}
+                onToggle={() => setToggle({ id: face.id, open: !open, asks: face.asks === true })}
               />
             </Animated.View>
           )}
           {shownSegments}
         </View>
-      </View>
+      </Animated.View>
     </Animated.View>
   );
   const arrow = (
@@ -412,7 +451,7 @@ export function PillShell(props: {
             right: -windowWidth,
             height: windowHeight,
           }}
-          onPressIn={() => face && setToggle({ id: face.id, open: false })}
+          onPressIn={() => face && setToggle({ id: face.id, open: false, asks: false })}
         />
       ) : null}
       {NATIVE_LIQUID_GLASS_SUPPORTED ? (

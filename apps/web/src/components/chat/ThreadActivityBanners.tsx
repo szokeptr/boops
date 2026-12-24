@@ -33,7 +33,7 @@ import { Fragment, type ReactNode } from "react";
 
 import { tickTextContent } from "~/lib/tickTextContent";
 
-import { InlineButton } from "../ui/button";
+import { Button, InlineButton } from "../ui/button";
 
 /** A state of the thread the pill above the composer can show. */
 export interface ThreadNowItem {
@@ -77,9 +77,9 @@ export function childInputNowItem(input: {
       </Fragment>
     )),
     actions: (
-      <InlineButton onClick={() => onOpenThread(first.id, first.environmentId)}>
+      <Button size="xs" variant="ghost" onClick={() => onOpenThread(first.id, first.environmentId)}>
         {first.hasPendingApprovals ? "Open approval" : "Open question"}
-      </InlineButton>
+      </Button>
     ),
   };
 }
@@ -106,20 +106,22 @@ export function goalNowItem(input: {
       <>
         {presentation.canResume && !isWorking ? (
           <>
-            <InlineButton
+            <Button
+              size="xs"
+              variant="ghost"
               onClick={() => void onSendCommand("/goal resume", "Failed to resume goal.")}
             >
               Resume
-            </InlineButton>
-            <span aria-hidden>·</span>
+            </Button>
           </>
         ) : null}
-        <InlineButton
-          tone="muted"
+        <Button
+          size="xs"
+          variant="ghost-muted"
           onClick={() => void onSendCommand("/goal clear", "Failed to clear goal.")}
         >
           Clear
-        </InlineButton>
+        </Button>
       </>
     ),
   };
@@ -156,9 +158,14 @@ export function runStopNowItem(input: {
           className="tabular-nums"
         />
         {unresponsive && input.canForceStop ? (
-          <InlineButton disabled={input.forceStopping} onClick={input.onForceStop}>
+          <Button
+            size="xs"
+            variant="ghost"
+            disabled={input.forceStopping}
+            onClick={input.onForceStop}
+          >
             {input.forceStopping ? "Force stopping..." : "Force stop"}
-          </InlineButton>
+          </Button>
         ) : null}
       </>
     ),
@@ -248,13 +255,18 @@ export function backgroundWorkNowItem(input: {
           />
         )}
         {onlyThreadId === undefined ? null : (
-          <InlineButton tone="muted" onClick={() => onOpenThread(onlyThreadId)}>
+          <Button size="xs" variant="ghost-muted" onClick={() => onOpenThread(onlyThreadId)}>
             Open
-          </InlineButton>
+          </Button>
         )}
-        <InlineButton disabled={input.stopDisabled} onClick={() => void input.onStop()}>
+        <Button
+          size="xs"
+          variant="ghost"
+          disabled={input.stopDisabled}
+          onClick={() => void input.onStop()}
+        >
           {input.stopping ? "Stopping..." : "Stop"}
-        </InlineButton>
+        </Button>
       </>
     ),
   };
