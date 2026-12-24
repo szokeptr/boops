@@ -131,6 +131,28 @@ export function BotAvatarSlot(props: {
   );
 }
 
+const DOTS_DELAY_MS = 400;
+let dotsUrl: string | null = null;
+
+/**
+ * The working dots, a moment late: encoding them blocks JS for a sixth of a second or more, and
+ * most blobs only stand in for a fur look that is about to load.
+ */
+function useWorkingDots(working: boolean): string | null {
+  const [url, setUrl] = useState(dotsUrl);
+  const missing = working && url === null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- encodes the dots on a timer that leaves with the blob
+  useEffect(() => {
+    if (!missing) return;
+    const timer = setTimeout(() => {
+      dotsUrl ??= workingDotsDataUrl();
+      setUrl(dotsUrl);
+    }, DOTS_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [missing]);
+  return url;
+}
+
 /** The drawn blob; the face carries the status and the working dots are an APNG over it. */
 function BlobAvatar(props: {
   readonly avatar: ProjectAvatar | null;
@@ -146,6 +168,7 @@ function BlobAvatar(props: {
       status === "hatching" ? hatchShapes(look, "egg", size) : avatarShapes(look, status, size),
     [look, status, size],
   );
+  const dots = useWorkingDots(status === "working");
   return (
     <>
       <Svg width={size} height={size} viewBox={`0 0 ${AVATAR_CANVAS} ${AVATAR_CANVAS}`}>
@@ -153,11 +176,11 @@ function BlobAvatar(props: {
           <Shape key={avatarShapeKey(shape)} shape={shape} />
         ))}
       </Svg>
-      {status === "working" ? (
+      {status === "working" && dots !== null ? (
         <Image
           // expo-image reads autoplay only when the image is set, so a change remounts it.
           key={animate ? "play" : "still"}
-          source={{ uri: workingDotsDataUrl() }}
+          source={{ uri: dots }}
           autoplay={animate}
           style={{ position: "absolute", ...workingDotsBox(look, size) }}
         />
