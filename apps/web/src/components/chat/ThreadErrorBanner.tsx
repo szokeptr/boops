@@ -1,3 +1,4 @@
+import { threadErrorHeadline } from "@t3tools/client-runtime/state/thread-execution";
 import type { OrchestrationV2ProviderFailureClass } from "@t3tools/contracts";
 import {
   CHATGPT_USAGE_LIMIT_CODE,
@@ -22,25 +23,6 @@ function copyAdminRequest() {
       }),
     () => toastManager.add({ type: "error", title: "Could not copy the request" }),
   );
-}
-
-export function getThreadErrorBannerMessage(error: string): string {
-  let payload: unknown;
-  try {
-    payload = JSON.parse(error);
-  } catch {
-    return error;
-  }
-  if (typeof payload !== "object" || payload === null || !("error" in payload)) {
-    return error;
-  }
-  const nestedError = payload.error;
-  if (typeof nestedError !== "object" || nestedError === null || !("message" in nestedError)) {
-    return error;
-  }
-  return typeof nestedError.message === "string" && nestedError.message.trim().length > 0
-    ? nestedError.message
-    : error;
 }
 
 export function getThreadErrorBannerKey(threadKey: string, error: string | null): string | null {
@@ -87,7 +69,7 @@ export function threadErrorNotice(input: {
     return {
       ...base,
       icon: <CircleAlertIcon />,
-      title: getThreadErrorBannerMessage(error),
+      title: threadErrorHeadline(error),
       description: error,
     };
   }

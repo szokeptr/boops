@@ -49,6 +49,7 @@ import { PendingApprovalCard, type PendingApprovalCardProps } from "../PendingAp
 import { HelperApproval, HelperQuestion } from "./HelperAsk";
 import { PillQuestionCard, type PillQuestionCardProps } from "./PillQuestionCard";
 import { PillRow, PillShell, type PillState } from "./PillShell";
+import { useRunFailureState } from "./useRunFailureState";
 import { useSettledStep, useTurn } from "./useTurn";
 import { useUsageLimitState } from "./useUsageLimitState";
 
@@ -198,6 +199,7 @@ export function ThreadPill(props: ThreadPillProps) {
   const children = useAtomValue(childThreadRequestsAtom(props.detailRef));
   const voice = useVoiceState(props.draftKey);
   const limit = useUsageLimitState(thread, environmentId);
+  const failure = useRunFailureState(thread);
   const turn = deriveTurnWork(turnItems, work.startedAt === null ? null : work.runId);
   const step = useSettledStep(`${threadKey}:${work.runId}`, turn.step);
   const turnState = useTurn(environmentId, {
@@ -410,6 +412,8 @@ export function ThreadPill(props: ThreadPillProps) {
           ),
           onDismiss: props.error.onDismiss,
         },
+    // Elsewhere the failed turn says so itself, in the conversation.
+    bot === null || !ready ? null : failure,
     limit,
     props.unseenAsk === null
       ? null
