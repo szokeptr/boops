@@ -117,7 +117,13 @@ export function PillRow(props: {
 }) {
   const content = (
     <>
-      <View className="w-5 items-center justify-center">{props.icon}</View>
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        className="w-5 items-center justify-center"
+      >
+        {props.icon}
+      </View>
       <View className="min-w-0 flex-1">
         <Text className="font-t3-medium text-sm text-foreground" numberOfLines={2}>
           {props.label}
@@ -273,7 +279,7 @@ export function PillShell(props: {
   /** On the screen in front, so a conversation under it stays quiet. */
   readonly speaks: boolean;
 }) {
-  const { segments, showScrollToEnd } = props;
+  const { segments } = props;
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
   const [overlayWidth, setOverlayWidth] = useState(windowWidth);
@@ -313,6 +319,8 @@ export function PillShell(props: {
 
   const opens = carded !== null && (carded.card != null || behind.length > 0);
   const open = visible && opens && (toggle?.id === carded.id ? toggle.open : asks);
+  // An open card takes the whole width; the arrow comes back with the small pill.
+  const showScrollToEnd = props.showScrollToEnd && !open;
   const maxWidth = Math.min(overlayWidth, windowWidth) - 24;
   const rowMaxWidth = maxWidth - (showScrollToEnd ? PILL_HEIGHT + ARROW_GAP : 0);
   const cardWidth = Math.min(rowMaxWidth, CARD_MAX_WIDTH);
@@ -394,6 +402,9 @@ export function PillShell(props: {
               ref={cardScroll}
               alwaysBounceVertical={false}
               keyboardShouldPersistTaps="handled"
+              persistentScrollbar
+              // Says that there is more below, which a list cut off between two rows does not.
+              onContentSizeChange={() => cardScroll.current?.flashScrollIndicators()}
               style={{ maxHeight: props.cardMaxHeight }}
             >
               {carded.card}
