@@ -96,6 +96,7 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -529,6 +530,20 @@ function ThreadDetailBody(
   const queuedCount = useThreadQueuedCount(props.selectedThreadDetailRef);
   const turnSubagents = useThreadTurnSubagents(props.selectedThreadDetailRef);
   const directMessage = props.botName != null;
+  const { botName = null, botAvatar = null, botParentProjectId = null } = props;
+  // Memoized by hand: left to the compiler it is rebuilt with the feed's other props, so every
+  // streamed chunk rendered every visible message again.
+  const directMessageFeed = useMemo(
+    () =>
+      botName === null
+        ? null
+        : {
+            ownBubble: botBubbleColors(botAvatar ?? specFor(botName)),
+            bot: { name: botName, avatar: botAvatar },
+            parentProjectId: botParentProjectId,
+          },
+    [botAvatar, botName, botParentProjectId],
+  );
   // A bot's helpers live in its Activity view, and its typing row shows it working.
   const agentsSegment = directMessage ? null : resolveSubagentPillSegment(turnSubagents);
   const defaultComposerEditorRef = useRef<ComposerEditorHandle>(null);
@@ -1612,15 +1627,7 @@ function ThreadDetailBody(
                 }
                 worktreeSetup={directMessage ? null : props.worktreeSetup}
                 setupWorkingStartedAt={directMessage ? null : props.setupWorkingStartedAt}
-                directMessage={
-                  directMessage
-                    ? {
-                        ownBubble: botBubbleColors(props.botAvatar ?? specFor(props.botName ?? "")),
-                        bot: { name: props.botName ?? "", avatar: props.botAvatar ?? null },
-                        parentProjectId: props.botParentProjectId ?? null,
-                      }
-                    : null
-                }
+                directMessage={directMessageFeed}
                 queuedMessages={props.queuedMessages}
                 dispatchingMessageId={props.dispatchingMessageId}
                 // A native subagent has no composer to edit a pending message in;
