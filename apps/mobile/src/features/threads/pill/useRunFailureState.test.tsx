@@ -1,3 +1,4 @@
+import { RegistryContext } from "@effect/atom-react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -6,6 +7,7 @@ import { expect, it, vi } from "vite-plus/test";
 vi.mock("../../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
 vi.mock("../../../components/ui/AppText", () => ({ AppText: () => null }));
 
+import { appAtomRegistry } from "../../../state/atom-registry";
 import { useRunFailureState } from "./useRunFailureState";
 
 const thread = (runId: string, runtime: Record<string, unknown>) =>
@@ -28,7 +30,13 @@ it("says why the newest turn failed until it is put away, and leaves limits to t
   const root = createRoot(container);
   using _root = { [Symbol.dispose]: () => act(() => root.unmount()) };
   const label = (shown: EnvironmentThreadShell) => {
-    act(() => root.render(<FailurePill thread={shown} />));
+    act(() =>
+      root.render(
+        <RegistryContext value={appAtomRegistry}>
+          <FailurePill thread={shown} />
+        </RegistryContext>,
+      ),
+    );
     return container.textContent;
   };
   expect(label(thread("run-1", { lastErrorClass: "provider_error" }))).toBe("Refused (503)");
