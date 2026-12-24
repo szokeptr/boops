@@ -304,6 +304,10 @@ fileprivate final class T3ImagePage: UIViewController, UIScrollViewDelegate {
     (parent?.parent as? T3ImageViewerController)?.setBars(hidden: true)
   }
 
+  func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
+    if !isZoomed { (parent?.parent as? T3ImageViewerController)?.setBars(hidden: false) }
+  }
+
   @objc private func toggleBars() { (parent?.parent as? T3ImageViewerController)?.toggleBars() }
 
   @objc private func toggleZoom(_ gesture: UITapGestureRecognizer) {
