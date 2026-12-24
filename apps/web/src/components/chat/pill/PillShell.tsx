@@ -208,7 +208,7 @@ function Pill(props: {
     setToggle({ id: state.id, open: false });
   });
   const closesOutside = open && state.asks !== true;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listens for presses outside the open card, which nothing inside it can see
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listens for a press outside the open card and for Escape, which nothing inside it can see
   useEffect(() => {
     if (!closesOutside) return;
     const onPointerDown = (event: PointerEvent) => {
@@ -219,8 +219,18 @@ function Pill(props: {
       }
       close();
     };
+    // Opening the card leaves focus in the composer, whose own use of Escape comes first.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      close();
+    };
     document.addEventListener("pointerdown", onPointerDown, true);
-    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown);
+    };
   }, [closesOutside]);
 
   return (
@@ -236,13 +246,6 @@ function Pill(props: {
       }}
       onPointerLeave={(event) => {
         if (event.pointerType === "mouse") hover(false);
-      }}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape" || !open || event.defaultPrevented) return;
-        event.preventDefault();
-        event.stopPropagation();
-        setHovered(false);
-        setToggle({ id: state.id, open: false });
       }}
     >
       <div
