@@ -85,20 +85,28 @@ describe("deriveTurnWork", () => {
         item({ type: "command_execution", input: "old", runId: "earlier" }),
         plan("completed", "running", "pending"),
         item({ type: "command_execution", input: "ls", status: "completed" }),
-        item({ type: "command_execution", input: "npm test" }),
+        item({ type: "command_execution", input: "npm test", id: "test" }),
       ),
       "run",
     );
     expect(work).toEqual({
       step: "Running npm",
-      command: "npm test",
+      action: { id: "test", label: "Running npm", command: "npm test", running: true },
       tasks: { done: 1, total: 3, current: "Step 1" },
+    });
+  });
+
+  it("keeps the last action between two steps, as something it did", () => {
+    const search = item({ type: "file_search", status: "completed", id: "search" });
+    expect(deriveTurnWork(rows(search, item({ type: "reasoning" })), "run")).toMatchObject({
+      step: "Thinking",
+      action: { id: "search", label: "Searched files", command: null, running: false },
     });
   });
 
   it("says nothing about an earlier turn, a finished plan or a settled thread", () => {
     const earlier = rows(plan("running"), item({ type: "reasoning" }));
-    const nothing = { step: null, command: null, tasks: null };
+    const nothing = { step: null, action: null, tasks: null };
     expect(deriveTurnWork(earlier, "next")).toEqual(nothing);
     expect(deriveTurnWork(earlier, null)).toEqual(nothing);
     expect(deriveTurnWork(rows(plan("completed", "completed")), "run")).toEqual(nothing);

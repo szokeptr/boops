@@ -185,6 +185,8 @@ export interface ComposerPillProps {
     readonly runId: string | null;
     readonly items: ReadonlyArray<ThreadStructureVisibleTurnItem>;
     readonly working: boolean;
+    /** The turn is open, but it waits for the user rather than works. */
+    readonly waiting: boolean;
     readonly compacting: boolean;
     readonly startingLabel: string | null;
     readonly succeeded: boolean;
@@ -260,13 +262,13 @@ export function ComposerPill(props: ComposerPillProps) {
       <BotAvatar avatar={bot.avatar ?? null} name={bot.title} status="working" size={24} />
     );
   const workingState = (): PillState | null => {
-    if (!work.working) return null;
+    if (!work.working || work.waiting) return null;
     const quiet =
       bot === null
         ? (work.startingLabel ?? "Working")
         : openingPhrase(turnState.phase === "running" ? turnState.startedAt : "");
     const label = work.compacting && !isBot ? "Compacting" : (step ?? quiet);
-    const hasCard = turn.step !== null || turn.tasks !== null || progress.length > 0;
+    const hasCard = turn.action !== null || turn.tasks !== null || progress.length > 0;
     return {
       kind: "working",
       id: "working",
@@ -282,7 +284,7 @@ export function ComposerPill(props: ComposerPillProps) {
   const [first] = progress;
   const progressState = (): PillState | null => {
     // Beside a running turn the card already lists it.
-    if (first === undefined || work.working) return null;
+    if (first === undefined || (work.working && !work.waiting)) return null;
     const view = progressView(first.item, nowMs);
     const only = progress.length === 1;
     return {

@@ -61,6 +61,19 @@ function followContent(content: HTMLDivElement | null) {
 const faceLeaves = leaveGhost(FACE_LEAVE, 140);
 const pillLeaves = leaveGhost(PILL_LEAVE, 170);
 
+/** A question is about the end of the conversation, so the conversation makes room for its card. */
+function makeRoom(card: HTMLDivElement | null) {
+  const overlay = card?.closest<HTMLElement>("[data-chat-composer-overlay]");
+  if (!card || !overlay) return;
+  const room = () => overlay.style.setProperty("--pill-ask-height", `${card.offsetHeight}px`);
+  room();
+  const stop = observeResize(card, room);
+  return () => {
+    stop();
+    overlay.style.removeProperty("--pill-ask-height");
+  };
+}
+
 export function PillRow(props: {
   readonly icon?: ReactNode;
   readonly label: ReactNode;
@@ -243,6 +256,7 @@ function Pill(props: {
         {open || state.asks ? (
           <div
             key={`card:${state.id}`}
+            ref={state.asks ? makeRoom : null}
             hidden={!open}
             className="pill-card-in min-w-0 p-1.5 pb-0 text-xs"
           >

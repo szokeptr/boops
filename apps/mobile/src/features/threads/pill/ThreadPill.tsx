@@ -134,6 +134,8 @@ export interface ThreadPillProps {
   readonly ready: boolean;
   readonly work: {
     readonly startedAt: string | null;
+    /** The turn is open, but it waits for the user rather than works. */
+    readonly waiting: boolean;
     readonly runId: string | null;
     readonly compacting: boolean;
     readonly succeeded: boolean;
@@ -155,6 +157,7 @@ export interface ThreadPillProps {
   readonly showScrollToEnd: boolean;
   readonly onScrollToEnd: () => void;
   readonly lift: SharedValue<number>;
+  readonly askCoverage: SharedValue<number>;
 }
 
 function useTurn(threadKey: string, work: ThreadPillProps["work"]) {
@@ -235,10 +238,10 @@ export function ThreadPill(props: ThreadPillProps) {
     );
 
   const workingState = (): PillState | null => {
-    if (work.startedAt === null || !ready) return null;
+    if (work.startedAt === null || work.waiting || !ready) return null;
     // A bot keeps its compaction to itself; it reads as the turn's own work.
     const compacting = work.compacting && bot === null;
-    const { command, step: current, tasks } = turn;
+    const { action, tasks } = turn;
     return {
       kind: "working",
       id: "working",
@@ -263,7 +266,7 @@ export function ThreadPill(props: ThreadPillProps) {
             : "Working")),
       clock: { startedAt: work.startedAt, environmentId },
       card:
-        current === null && tasks === null && progressRows === null ? undefined : (
+        action === null && tasks === null && progressRows === null ? undefined : (
           <>
             {tasks === null ? null : (
               <PillRow
@@ -272,18 +275,22 @@ export function ThreadPill(props: ThreadPillProps) {
                 detail={`${tasks.done} of ${tasks.total} done`}
               />
             )}
-            {current === null || command !== null ? null : (
-              <PillRow icon={glyph("sparkles")} label={current} />
-            )}
-            {command === null ? null : (
+            {action === null ? null : action.command === null ? (
+              <PillRow
+                icon={glyph(action.running ? "sparkles" : "checkmark", "accent-icon-muted", 13)}
+                label={action.label}
+              />
+            ) : (
               <View className="m-1 flex-row items-start gap-2.5 rounded-2xl bg-subtle px-2.5 py-2.5">
-                <View className="pt-0.5">{glyph("terminal", "accent-icon-muted", 13)}</View>
+                <View className="pt-0.5">
+                  {glyph(action.running ? "terminal" : "checkmark", "accent-icon-muted", 13)}
+                </View>
                 <Text
                   selectable
                   className="min-w-0 flex-1 font-mono text-xs leading-normal text-foreground-secondary"
                   numberOfLines={4}
                 >
-                  {command}
+                  {action.command}
                 </Text>
               </View>
             )}
@@ -295,7 +302,7 @@ export function ThreadPill(props: ThreadPillProps) {
   const progressState = (): PillState | null => {
     const [first] = progress;
     // Beside a running turn the card already lists it.
-    if (first === undefined || work.startedAt !== null) return null;
+    if (first === undefined || (work.startedAt !== null && !work.waiting)) return null;
     const view = progressView(first.item, now);
     const only = progress.length === 1;
     return {
@@ -428,6 +435,7 @@ export function ThreadPill(props: ThreadPillProps) {
       showScrollToEnd={props.showScrollToEnd}
       onScrollToEnd={props.onScrollToEnd}
       lift={props.lift}
+      askCoverage={props.askCoverage}
     />
   );
 }

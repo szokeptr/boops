@@ -1,6 +1,6 @@
 import { type PillKind, PILL_SPRING } from "@t3tools/client-runtime/state/pill";
 import { GlassContainer, GlassView } from "expo-glass-effect";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { type LayoutChangeEvent, Pressable, useWindowDimensions, View } from "react-native";
 import Animated, {
   Easing,
@@ -227,6 +227,11 @@ export function PillShell(props: {
   readonly onScrollToEnd: () => void;
   /** Lifts the pill over whatever covers its place, such as the mention list. */
   readonly lift: SharedValue<number>;
+  /**
+   * Follows the height of an open card that asks something. What it asks about is at the end of
+   * the conversation, so there the conversation makes room.
+   */
+  readonly askCoverage: SharedValue<number>;
 }) {
   const { segments, showScrollToEnd } = props;
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
@@ -260,6 +265,12 @@ export function PillShell(props: {
     [measured, visible, width],
   );
   const frameHeight = useDerivedValue(() => withSpring(height, SPRING), [height]);
+  const { askCoverage } = props;
+  const askHeight = open && face?.asks === true ? cardHeight : 0;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- springs the shared value the feed's inset reads when a question opens, grows or closes
+  useEffect(() => {
+    askCoverage.set(withSpring(askHeight, SPRING));
+  }, [askCoverage, askHeight]);
   const frameStyle = useAnimatedStyle(() => ({
     width: frameWidth.value,
     height: frameHeight.value,
@@ -285,6 +296,15 @@ export function PillShell(props: {
 
   const content = (
     <Animated.View style={[frameStyle, contentStyle]} pointerEvents="box-none">
+      {/* The card holds text to read, so the conversation behind it steps further back. */}
+      {open ? (
+        <Animated.View
+          pointerEvents="none"
+          entering={reducedMotion ? undefined : FACE_ENTERING}
+          exiting={reducedMotion ? undefined : FACE_EXITING}
+          className="absolute inset-0 bg-screen/60"
+        />
+      ) : null}
       {open && face !== null ? (
         <View
           pointerEvents="box-none"

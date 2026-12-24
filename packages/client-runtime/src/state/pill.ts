@@ -53,11 +53,19 @@ export const PILL_DONE_MIN_TURN_MS = 10_000;
 /** How long the pill says a turn is done. */
 const PILL_DONE_VISIBLE_MS = 2_600;
 
+export interface TurnAction {
+  readonly id: string;
+  readonly label: string;
+  /** The command it runs, in full. */
+  readonly command: string | null;
+  readonly running: boolean;
+}
+
 export interface TurnWork {
   /** What the bot does at this moment, in a few words; null when nothing says more than "Working". */
   readonly step: string | null;
-  /** The command it runs, in full. */
-  readonly command: string | null;
+  /** The newest thing it did or does, so a list of it does not empty between two steps. */
+  readonly action: TurnAction | null;
   readonly tasks: {
     readonly done: number;
     readonly total: number;
@@ -65,7 +73,7 @@ export interface TurnWork {
   } | null;
 }
 
-const NO_TURN_WORK: TurnWork = { step: null, command: null, tasks: null };
+const NO_TURN_WORK: TurnWork = { step: null, action: null, tasks: null };
 
 const baseName = (path: string) => path.split(/[\\/]/u).findLast((part) => part !== "") ?? path;
 
@@ -115,6 +123,31 @@ export function turnItemStep(item: ThreadStructureTurnItem): string | null {
   }
 }
 
+const PAST_TENSE: ReadonlyArray<readonly [present: RegExp, past: string]> = [
+  [/^Running /u, "Ran "],
+  [/^Searching /u, "Searched "],
+  [/^Editing /u, "Edited "],
+  [/^Reading /u, "Read "],
+  [/^Waiting for /u, "Heard back from "],
+  [/^Using /u, "Used "],
+];
+
+const inPast = (label: string) =>
+  PAST_TENSE.reduce((text, [present, past]) => text.replace(present, past), label);
+
+function turnAction(item: ThreadStructureTurnItem): TurnAction | null {
+  if (item.type === "reasoning" || item.type === "assistant_message") return null;
+  const label = turnItemStep(item);
+  if (label === null) return null;
+  const running = item.status === "running";
+  return {
+    id: item.id,
+    label: running ? label : inPast(label),
+    command: item.type === "command_execution" ? commandDisplayText(item.input) : null,
+    running,
+  };
+}
+
 /** What a running turn is doing, for the pill and its card. */
 export function deriveTurnWork(
   rows: ReadonlyArray<ThreadStructureVisibleTurnItem>,
@@ -122,21 +155,26 @@ export function deriveTurnWork(
 ): TurnWork {
   if (runId === null) return NO_TURN_WORK;
   let current: ThreadStructureTurnItem | null = null;
+  let action: TurnAction | null = null;
   let plan: Extract<ThreadStructureTurnItem, { type: "todo_list" }> | null = null;
   // Newest first: only the end of the conversation can belong to the running turn.
-  for (let index = rows.length - 1; index >= 0 && (current === null || plan === null); index -= 1) {
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
     const item = rows[index]!.item;
     if (item.runId !== runId) {
       if (item.runId === null) continue;
       break;
     }
-    if (item.type === "todo_list") plan ??= item;
-    else if (item.status === "running") current ??= item;
+    if (item.type === "todo_list") {
+      plan ??= item;
+      continue;
+    }
+    if (item.status === "running") current ??= item;
+    action ??= turnAction(item);
   }
   const next = plan?.steps.find((step) => step.status !== "completed");
   return {
     step: current === null ? null : turnItemStep(current),
-    command: current?.type === "command_execution" ? commandDisplayText(current.input) : null,
+    action,
     tasks:
       plan === null || next === undefined
         ? null
