@@ -402,9 +402,11 @@ final class T3ImageViewerController: UIViewController, UIPageViewControllerDataS
       bar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       bar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
     ])
-    barItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
+    let close = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
       self?.dismiss(animated: true)
     })
+    close.accessibilityLabel = "Close image"
+    barItem.leftBarButtonItem = close
     barItem.rightBarButtonItem = shareItem
     bar.items = [barItem]
     for item in items { item.onChange = { [weak self] in self?.updateBar() } }
