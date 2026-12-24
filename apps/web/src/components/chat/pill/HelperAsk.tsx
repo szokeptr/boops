@@ -138,12 +138,11 @@ export function HelperQuestion(props: {
       [draftKey]: { ...state[draftKey], [questionId]: next(question, drafts[questionId]) },
     }));
   };
+  const showQuestion = (index: number) =>
+    usePendingUserInputQuestionIndex.setState((state) => ({ ...state, [draftKey]: index }));
   const advance = () => {
     if (questionIndex < questions.length - 1) {
-      usePendingUserInputQuestionIndex.setState((state) => ({
-        ...state,
-        [draftKey]: questionIndex + 1,
-      }));
+      showQuestion(questionIndex + 1);
       return;
     }
     const answers = buildPendingUserInputAnswers(questions, drafts);
@@ -170,6 +169,7 @@ export function HelperQuestion(props: {
           )
         }
         onAdvance={advance}
+        onBack={() => showQuestion(Math.max(questionIndex - 1, 0))}
         onDismiss={() =>
           void answer(() => dismiss({ environmentId, input: { threadId, requestId } }))
         }

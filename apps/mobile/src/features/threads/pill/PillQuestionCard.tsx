@@ -29,6 +29,7 @@ export interface PillQuestionCardProps {
   readonly onSelectOption: (question: ThreadUserInputQuestion, value: string) => void;
   readonly onChangeCustomAnswer: (question: ThreadUserInputQuestion, text: string) => void;
   readonly onAdvance: () => void;
+  readonly onBack: () => void;
   readonly onSubmit: (answers: Record<string, PendingUserInputAnswer>) => void;
   readonly onDismiss: () => void;
   /** The bot's colour, which a picked option wears. */
@@ -94,6 +95,23 @@ export function PillQuestionCard(props: PillQuestionCardProps) {
             bold
           />
         </View>
+        {questionIndex > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Previous question"
+            hitSlop={10}
+            disabled={props.responding}
+            onPress={props.onBack}
+            className="h-6 w-5 items-center justify-center active:opacity-60"
+          >
+            <SymbolView
+              name="chevron.left"
+              size={12}
+              tintColorClassName="accent-foreground-muted"
+              type="monochrome"
+            />
+          </Pressable>
+        ) : null}
         {questions.length > 1 ? (
           <Text className="pt-0.5 font-sans text-xs tabular-nums text-foreground-muted">
             {questionIndex + 1} of {questions.length}
