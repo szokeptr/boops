@@ -72,6 +72,31 @@ const RECONNECTING = {
   actions: <button type="button">Retry now</button>,
 } as const;
 
+const FILM = {
+  environmentId: NOTHING.environmentId,
+  canAct: true,
+  item: {
+    id: "film",
+    projectId: "bot",
+    conversationId: NOTHING.threadId,
+    title: "Render the film",
+    state: "working",
+    note: null,
+    choices: [],
+    steps: [],
+    step: null,
+    count: { done: 14, total: 40 },
+    eta: null,
+    firstEta: null,
+    follows: { type: "script" },
+    startedAt: "2026-12-24T00:00:00.000Z",
+    activeAt: "2026-12-24T00:00:00.000Z",
+    updatedAt: "2026-12-24T00:00:00.000Z",
+    endedAt: null,
+  },
+} as unknown as ProgressEntry;
+const BOT = { id: "bot", title: "Scout", avatar: null } as unknown as ComposerPillProps["project"];
+
 function setup() {
   state.progress = [];
   publishDictation("draft", null);
@@ -91,6 +116,7 @@ const pill = (overrides: Partial<ComposerPillProps> = {}) => (
 
 it("says one thing at a time and keeps the rest in its card", async () => {
   setup();
+  state.progress = [FILM];
   await using screen = await render(pill());
   const frame = () => screen.container.querySelector<HTMLElement>("[data-pill]");
   expect(frame()).toBeNull();
@@ -101,12 +127,13 @@ it("says one thing at a time and keeps the rest in its card", async () => {
   expect(frame()?.dataset.pill).toBe("working");
 
   // Without the machine nothing below can be trusted, so it takes the pill.
-  await screen.rerender(pill({ work, notices: [RECONNECTING] }));
+  await screen.rerender(pill({ work, project: BOT, notices: [RECONNECTING] }));
   await expect.element(screen.getByText("Laptop is reconnecting").first()).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "Retry now" })).toBeVisible();
   await expect.element(screen.getByText("Working")).not.toBeInTheDocument();
   await screen.getByRole("button", { name: /Laptop is reconnecting/ }).click();
   await expect.element(screen.getByText("Working")).toBeVisible();
+  await expect.element(screen.getByText("Render the film")).toBeVisible();
 
   publishDictation("draft", {
     phase: "transcribing",
@@ -145,6 +172,15 @@ it("opens on request, and closes on Escape or a press elsewhere", async () => {
   await expect.element(command).toBeVisible();
   await screen.getByTestId("composer").click();
   await expect.element(command).not.toBeInTheDocument();
+});
+
+it("lists work in progress once, also behind something else", async () => {
+  setup();
+  state.progress = [FILM];
+  await using screen = await render(pill({ project: BOT, notices: [RECONNECTING] }));
+  await screen.getByRole("button", { name: /Laptop is reconnecting/ }).click();
+  // Strict locators fail on a second match.
+  await expect.element(screen.getByText("Render the film")).toBeVisible();
 });
 
 it("does not open what takes over under a resting pointer", async () => {
