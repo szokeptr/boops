@@ -44,13 +44,10 @@ export function leaveGhost(keyframes: Keyframe[], duration: number) {
           pointerEvents: "none",
         });
         host.append(ghost);
-        const leaving = ghost.animate(keyframes, {
-          duration,
-          easing: "ease-out",
-          fill: "forwards",
-        });
-        leaving.onfinish = () => ghost.remove();
-        leaving.oncancel = () => ghost.remove();
+        ghost.animate(keyframes, { duration, easing: "ease-out", fill: "forwards" });
+        // By the clock: a window that draws no frames never finishes an animation, and copies of a
+        // busy bot's pill would pile up behind it.
+        window.setTimeout(() => ghost.remove(), duration);
       });
     };
   };

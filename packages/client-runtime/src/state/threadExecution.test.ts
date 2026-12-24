@@ -34,6 +34,7 @@ import {
   presentProviderGoal,
   presentRunStop,
   threadRuntimeHasInterruptibleRun,
+  threadErrorHeadline,
 } from "./threadExecution.ts";
 
 const now = DateTime.makeUnsafe("2026-07-28T10:00:00.000Z");
@@ -641,5 +642,21 @@ describe("presentPendingBackgroundWork", () => {
       },
     ]);
     expect(presentation?.items[0]?.label).toBe("mv a.ts b.ts\ncat > b.ts <<'EOF'\nexport {};\nEOF");
+  });
+});
+
+describe("threadErrorHeadline", () => {
+  it("extracts a readable nested message without trimming its whitespace", () => {
+    const message =
+      "  This model is not supported with a ChatGPT account.\nChoose another model.  ";
+    const error = ` \n${JSON.stringify({ error: { message, code: "unsupported_model" } })}\t `;
+
+    expect(threadErrorHeadline(error)).toBe(message);
+  });
+
+  it("keeps the diagnostics when the nested message is blank", () => {
+    const error = JSON.stringify({ error: { message: " \n\t ", code: "unsupported_model" } });
+
+    expect(threadErrorHeadline(error)).toBe(error);
   });
 });
