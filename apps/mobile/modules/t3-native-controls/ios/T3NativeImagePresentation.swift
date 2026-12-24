@@ -46,7 +46,7 @@ final class T3NativeImagePresentation {
     guard !finished, !viewer.isBeingPresented, !viewer.isBeingDismissed else { return }
     guard let presenter = viewer.presentingViewController else { finish(); return }
     // Through the presenter, so an open share sheet closes with the viewer.
-    presenter.dismiss(animated: true)
+    presenter.dismiss(animated: true) { [weak self] in self?.finish() }
   }
 
   /// The image on screen loads first; its neighbours never compete with it for a slow link.

@@ -87,6 +87,7 @@ fileprivate final class T3ImagePage: UIViewController, UIScrollViewDelegate {
   private var loading: Task<Void, Never>?
   private var sharp: (image: UIImage, url: URL)?
   private var onScreen = false
+  private var animating = false
   private let backdrop: UIColor
 
   init(index: Int, item: T3ViewerImage, backdrop: UIColor) {
@@ -202,7 +203,7 @@ fileprivate final class T3ImagePage: UIViewController, UIScrollViewDelegate {
 
   /// Swapping a full-size bitmap in mid-zoom drops frames, so a preview holds until the page settles.
   private func sharpen() {
-    guard let sharp, onScreen || imageView.image == nil else { return }
+    guard let sharp, !animating, onScreen || imageView.image == nil else { return }
     if imageView.image !== sharp.image { show(sharp.image) }
     guard onScreen else { return }
     if T3ImageDecoder.isAnimated(sharp.url) {
@@ -243,15 +244,20 @@ fileprivate final class T3ImagePage: UIViewController, UIScrollViewDelegate {
     let previous = imageView.image?.size
     imageView.image = image
     let sameShape = previous.map {
-      abs($0.width / max($0.height, 1) - image.size.width / max(image.size.height, 1)) < 0.02
+      abs(($0.width * image.size.height) / max($0.height * image.size.width, 1) - 1) < 0.05
     } ?? false
     // The sharp copy replaces the preview in place, wherever the reader has zoomed to.
     if !sameShape { fit() }
   }
 
   private func animate(_ url: URL) {
+    animating = true
     CGAnimateImageAtURLWithBlock(url as CFURL, nil) { [weak self] _, frame, stop in
-      guard let self, onScreen else { stop.pointee = true; return }
+      guard let self, onScreen else {
+        self?.animating = false
+        stop.pointee = true
+        return
+      }
       imageView.image = UIImage(cgImage: frame)
     }
   }
