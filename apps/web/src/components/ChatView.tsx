@@ -3432,11 +3432,15 @@ export default function ChatView(props: ChatViewProps) {
               className={
                 isDraftHeroState
                   ? "pointer-events-none absolute inset-0 z-20 flex items-center"
-                  : // The top padding is the pill's room. It is always there, so the pill comes and
-                    // goes without moving a message; only a card that asks something adds to it.
-                    "pointer-events-none absolute inset-x-0 bottom-0 z-20 pill-room"
+                  : "pointer-events-none absolute inset-x-0 bottom-0 z-20"
               }
             >
+              {isDraftHeroState ? null : (
+                // The pill's room. It is always there, so the pill comes and goes without moving a
+                // message; only a card that asks something adds to it. An element, not padding,
+                // because the timeline's inset follows this overlay's content box.
+                <div aria-hidden className="pill-room" />
+              )}
               {isDraftHeroState ? null : (
                 // The conversation dissolves behind the composer instead of showing through below it.
                 <div
