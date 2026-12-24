@@ -590,6 +590,7 @@ function ThreadDetailBody(
   const [sendingWithKeyboard, setSendingWithKeyboard] = useState(false);
   if (sendingWithKeyboard && !isKeyboardVisible) setSendingWithKeyboard(false);
   const [isAtEnd, setIsAtEnd] = useState(true);
+  const reduceMotion = useReducedMotion();
   // Keep the bottom padding fixed while the keyboard animates. Changing it at
   // keyboardDidHide makes the composer land low, then jump back above the safe area.
   const bottomBarInset = useDuoBottomBarInset();
@@ -1167,6 +1168,15 @@ function ThreadDetailBody(
   const screenAreaHeight = screenHeight ?? windowHeight;
   // Focus comes before the keyboard, so the card makes way in time for it.
   const [questionFieldFocused, setQuestionFieldFocused] = useState(false);
+  // The keyboard and the card trade room as one opens and the other shrinks, which leaves the
+  // feed short of its end. Someone who answered from there stays there.
+  const answeringFromEnd = useRef(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the native list once the keyboard has come or gone
+  useEffect(() => {
+    if (!answeringFromEnd.current) return;
+    if (!isKeyboardVisible && !questionFieldFocused) answeringFromEnd.current = false;
+    void listRef.current?.scrollToEnd({ animated: !reduceMotion });
+  }, [isKeyboardVisible, listRef, questionFieldFocused, reduceMotion]);
   const pillCardMaxHeight = Math.min(
     PILL_CARD_MAX_HEIGHT,
     screenAreaHeight -
@@ -1184,6 +1194,7 @@ function ThreadDetailBody(
       foreground: themeVariables["--color-primary-foreground"],
     },
     onInputFocusChange: (focused: boolean) => {
+      if (focused) answeringFromEnd.current = isAtEnd;
       setQuestionFieldFocused(focused);
       handleOwnedInputFocusChange(focused);
     },
@@ -1260,7 +1271,6 @@ function ThreadDetailBody(
   const userInputCardCoverage = useSharedValue(0);
   const pillAskCoverage = useSharedValue(0);
   const composerPopoverHeight = useSharedValue(0);
-  const reduceMotion = useReducedMotion();
   const userInputCoverageApplies = Platform.OS === "ios" && sheetUserInput !== null;
   const combinedContentInsetEndAdjustment = useSharedValue(estimatedOverlayHeight);
   useAnimatedReaction(

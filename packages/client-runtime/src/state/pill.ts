@@ -73,7 +73,8 @@ export function arrangeRequests<A extends { readonly kind: PillKind; readonly id
   return {
     face: shown,
     request,
-    behind: states.filter((state) => state !== shown && state !== request),
+    // "Done" is a moment's news, not something to open a card for.
+    behind: states.filter((state) => state !== shown && state !== request && state.kind !== "done"),
   };
 }
 
