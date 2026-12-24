@@ -6,7 +6,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { EnvironmentId, ProjectId, type ProjectAvatar } from "@t3tools/contracts";
 import { useNavigation, usePreventRemove, type StaticScreenProps } from "@react-navigation/native";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Platform, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -119,6 +119,13 @@ function BotEditor(props: { readonly project: EnvironmentProject }) {
     navigation.goBack();
   };
 
+  // The native header keeps the button it was given, so the button reaches for the latest draft.
+  const latestDone = useRef(done);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands the native header's button the committed render's save
+  useLayoutEffect(() => {
+    latestDone.current = done;
+  });
+
   // A short phone gives the choices more room than the bot.
   const stageHeight = Math.round(Math.min(260, height * 0.28));
   return (
@@ -138,6 +145,7 @@ function BotEditor(props: { readonly project: EnvironmentProject }) {
               ],
             }
           : {
+              optionsVersion: saving,
               options: {
                 headerBackVisible: false,
                 unstable_headerLeftItems: () => [
@@ -154,7 +162,7 @@ function BotEditor(props: { readonly project: EnvironmentProject }) {
                     label: "Done",
                     variant: "done",
                     disabled: saving,
-                    onPress: () => void done(),
+                    onPress: () => void latestDone.current(),
                   }),
                 ],
               },
