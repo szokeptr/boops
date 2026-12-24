@@ -39,6 +39,22 @@ connection. Pull request diffs and provider settings keep working after the
 previous credential expires. A failed renewal affects that request; it does not
 disconnect an otherwise healthy conversation.
 
+### Choose your address
+
+A machine on Boops Connect gets a generated address, such as `prod-1a2b3c4d5e6f7a8b.getboops.com`,
+and the links you share start with it. To use a name of your own, such as `peter.getboops.com`,
+type it under **Boops Connect address** in **Settings → Sharing & access** on that machine. On
+mobile, open the machine under **Settings → Environments**. Names have 3 to 32 letters, numbers
+and hyphens, and each belongs to one machine.
+
+- Links and devices that use the generated address keep working.
+- After you change the name, your last two names keep opening the machine too. An older one closes,
+  and links that start with it stop working, but it stays reserved for your account.
+- Unlinking the machine keeps its names reserved as well. To use a name on another of your
+  machines, unlink the first one or give the name up there.
+- Going back to the generated address gives up all of the machine's names. Links that use them stop
+  working, and anyone can take them.
+
 ### Scripts and agents
 
 `boops up` asks nothing when you name a choice: `--connect`, `--lan`, or their

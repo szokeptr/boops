@@ -1,0 +1,208 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "ae05f41f-d5da-4791-83fb-0f13da3c0401",
+  "prevIds": ["d4ddd131-7f98-4824-9421-b1868b153730"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "relay_custom_addresses"],
+      "writes": [
+        "s|tbl|public.relay_custom_addresses",
+        "n|tbl|public.relay_custom_addresses",
+        "e|tbl|public.relay_custom_addresses",
+        "n|rel|public.relay_custom_addresses",
+        "n|type|public.relay_custom_addresses",
+        "n|rel|public.relay_custom_addresses_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "relay_custom_addresses",
+        "idx_relay_custom_addresses_machine"
+      ],
+      "writes": [
+        "s|idx|public.idx_relay_custom_addresses_machine",
+        "n|idx|public.idx_relay_custom_addresses_machine",
+        "e|idx|public.idx_relay_custom_addresses_machine",
+        "n|rel|public.idx_relay_custom_addresses_machine"
+      ],
+      "reads": [
+        "n|tbl|public.relay_custom_addresses",
+        "n|sch|public",
+        "n|col|public.relay_custom_addresses.user_id",
+        "n|col|public.relay_custom_addresses.environment_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "relay_custom_addresses",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "relay_custom_addresses",
+        "name": "label",
+        "type": "varchar(63)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "relay_custom_addresses",
+        "name": "user_id",
+        "type": "varchar(191)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "relay_custom_addresses",
+        "name": "environment_id",
+        "type": "varchar(191)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "relay_custom_addresses",
+        "name": "dns_record_id",
+        "type": "varchar(191)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "relay_custom_addresses",
+        "name": "replaced_at",
+        "type": "varchar(64)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "relay_custom_addresses",
+        "name": "created_at",
+        "type": "varchar(64)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "relay_custom_addresses",
+        "name": "updated_at",
+        "type": "varchar(64)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "relay_custom_addresses",
+        "name": "idx_relay_custom_addresses_machine",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "environment_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "relay_custom_addresses",
+        "name": "relay_custom_addresses_pkey",
+        "columns": ["label"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

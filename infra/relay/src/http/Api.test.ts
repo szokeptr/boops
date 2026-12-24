@@ -42,7 +42,11 @@ import {
   RelayEnvironmentLinkRequest,
 } from "@t3tools/contracts/relay";
 import { relayProtectedErrorMessage } from "@t3tools/client-runtime/relay";
-import { RELAY_MANAGED_TUNNEL_RECOVERY_TYP, signRelayJwt } from "@t3tools/shared/relayJwt";
+import {
+  RELAY_CUSTOM_ADDRESS_TYP,
+  RELAY_MANAGED_TUNNEL_RECOVERY_TYP,
+  signRelayJwt,
+} from "@t3tools/shared/relayJwt";
 
 import {
   RELAY_HTTP_ROUTER_CONFIG,
@@ -52,6 +56,7 @@ import {
   traceRelayHttpRequestWith,
   unlinkEnvironmentRecord,
   verifyRelayClientBearerToken,
+  changeEnvironmentCustomAddress,
   verifyEnvironmentTunnelRecoveryProof,
   withoutCapturedParentSpan,
 } from "./Api.ts";
@@ -516,6 +521,7 @@ function layerRelayUnlinkTest(input?: {
   readonly provision?: ManagedEndpointProvider.ManagedEndpointProvider["Service"]["provision"];
   readonly reconcileOrigin?: ManagedEndpointProvider.ManagedEndpointProvider["Service"]["reconcileOrigin"];
   readonly release?: ManagedEndpointProvider.ManagedEndpointProvider["Service"]["release"];
+  readonly customAddress?: ManagedEndpointProvider.ManagedEndpointProvider["Service"]["customAddress"];
   readonly clearInbox?: HookInbox.HookInbox["Service"]["clear"];
 }) {
   return Layer.mergeAll(
@@ -556,6 +562,7 @@ function layerRelayUnlinkTest(input?: {
         prepareDeprovision: input?.prepareDeprovision ?? (() => Effect.succeed(null)),
         deprovision: input?.deprovision ?? (() => Effect.succeed(true)),
         release: input?.release ?? (() => Effect.die("unused release")),
+        customAddress: input?.customAddress ?? (() => Effect.die("unused customAddress")),
       }),
     ),
   );
@@ -572,6 +579,86 @@ const linkedEnvironmentRecord = {
   environmentPublicKey: "public-key",
   linkedAt: "2026-07-28T00:00:00.000Z",
 } as const;
+
+describe("relay custom address", () => {
+  it.effect("changes only the name the linked environment signed for", () =>
+    Effect.gen(function* () {
+      const keyPair = NodeCrypto.generateKeyPairSync("ed25519", {
+        privateKeyEncoding: { format: "pem", type: "pkcs8" },
+        publicKeyEncoding: { format: "pem", type: "spki" },
+      });
+      const issuedAt = Math.floor((yield* DateTime.now).epochMilliseconds / 1_000);
+      const proof = yield* signRelayJwt({
+        privateKey: keyPair.privateKey,
+        typ: RELAY_CUSTOM_ADDRESS_TYP,
+        payload: {
+          iss: "t3-env:environment-1",
+          aud: "https://relay.example.test",
+          sub: "environment-1",
+          jti: "address-proof",
+          iat: issuedAt,
+          exp: issuedAt + 60,
+          environmentId: "environment-1",
+          cloudUserId: "user-1",
+          label: "peter",
+        },
+      });
+      const request = {
+        cloudUserId: "user-1",
+        label: "peter",
+        proof,
+        environmentId: "environment-1",
+        environmentPublicKey: keyPair.publicKey,
+      };
+      const changes: Array<unknown> = [];
+      const change = (
+        input: Parameters<typeof changeEnvironmentCustomAddress>[0],
+        linkedKey = keyPair.publicKey,
+      ) =>
+        changeEnvironmentCustomAddress(input).pipe(
+          Effect.provide(
+            layerRelayUnlinkTest({
+              getForUser: () =>
+                Effect.succeed({ ...linkedEnvironmentRecord, environmentPublicKey: linkedKey }),
+              customAddress: (applied) =>
+                Effect.sync(() => {
+                  changes.push(applied);
+                  return {
+                    status: "ok" as const,
+                    domain: "example.test",
+                    label: applied.label ?? null,
+                    previousLabels: [],
+                  };
+                }),
+            }),
+          ),
+        );
+
+      for (const forged of [
+        change({ ...request, cloudUserId: "user-2" }),
+        change({ ...request, label: "someone-else" }),
+        change({
+          cloudUserId: "user-1",
+          proof,
+          environmentId: "environment-1",
+          environmentPublicKey: keyPair.publicKey,
+        }),
+        change({ ...request, environmentId: "environment-2" }),
+        change(request, "a-newer-key"),
+      ]) {
+        expect(yield* Effect.flip(forged)).toMatchObject({ _tag: "Unauthorized" });
+      }
+      expect(changes).toEqual([]);
+      yield* change(request);
+      expect(changes).toEqual([
+        { userId: "user-1", environmentId: "environment-1", label: "peter" },
+      ]);
+    }).pipe(
+      Effect.provideService(RelayConfiguration.RelayConfiguration, relaySettings),
+      Effect.provide(NodeCryptoLayer.layerSignature),
+    ),
+  );
+});
 
 describe("relay managed tunnel recovery", () => {
   it.effect("binds recovery requests to the host, cloud user, and Boops service origin", () =>

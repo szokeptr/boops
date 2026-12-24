@@ -13,6 +13,7 @@ import * as Redacted from "effect/Redacted";
 
 import * as RelayConfiguration from "../Config.ts";
 import * as CloudflareApiPause from "./CloudflareApiPause.ts";
+import * as CustomAddresses from "./CustomAddresses.ts";
 import * as ManagedEndpointAllocations from "./ManagedEndpointAllocations.ts";
 import * as ManagedEndpointProvider from "./ManagedEndpointProvider.ts";
 import * as ManagedTunnelLimits from "./ManagedTunnelLimits.ts";
@@ -389,6 +390,10 @@ function makeTunnelLimits(
   });
 }
 
+const layerNoCustomAddresses = Layer.mock(CustomAddresses.CustomAddresses)({
+  list: () => Effect.succeed([]),
+});
+
 function layerProvider(
   tunnelClient = makeTunnelClient(),
   dnsClient = makeDnsClient(),
@@ -404,6 +409,7 @@ function layerProvider(
       Layer.succeed(ManagedEndpointAllocations.ManagedEndpointAllocations, allocations),
     ),
     Layer.provide(Layer.succeed(ManagedTunnelLimits.ManagedTunnelLimits, tunnelLimits)),
+    Layer.provide(layerNoCustomAddresses),
   );
 }
 
@@ -788,6 +794,7 @@ describe("ManagedEndpointProvider", () => {
           Layer.succeed(ManagedEndpointAllocations.ManagedEndpointAllocations, makeAllocations()),
         ),
         Layer.provide(Layer.succeed(ManagedTunnelLimits.ManagedTunnelLimits, makeTunnelLimits())),
+        Layer.provide(layerNoCustomAddresses),
         Layer.provide(
           Layer.succeed(
             CloudflareApiPause.CloudflareApiPause,
@@ -838,6 +845,7 @@ describe("ManagedEndpointProvider", () => {
         Layer.succeed(ManagedEndpointAllocations.ManagedEndpointAllocations, makeAllocations()),
       ),
       Layer.provide(Layer.succeed(ManagedTunnelLimits.ManagedTunnelLimits, makeTunnelLimits())),
+      Layer.provide(layerNoCustomAddresses),
       Layer.provide(
         Layer.succeed(
           CloudflareApiPause.CloudflareApiPause,

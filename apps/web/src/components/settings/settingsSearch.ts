@@ -1041,6 +1041,16 @@ export const SETTINGS_SEARCH_ITEMS = [
     cloudOnly: true,
   },
   {
+    id: "connect-address",
+    localEnvironmentOnly: true,
+    title: "Boops Connect address",
+    to: "/settings/access",
+    targetId: "connections-environment",
+    searchTerms: ["custom subdomain domain name url vanity share link getboops.com"],
+    cloudOnly: true,
+    managedTunnelOnly: true,
+  },
+  {
     id: "hold-webhooks-while-offline",
     localEnvironmentOnly: true,
     title: "Hold webhooks while offline",

@@ -192,6 +192,7 @@ function harness(input?: {
   const provider = ManagedEndpointProvider.ManagedEndpointProvider.of({
     provision: () => Effect.die("unused"),
     reconcileOrigin: () => Effect.die("unused"),
+    customAddress: () => Effect.die("unused"),
     prepareDeprovision: () => Effect.die("unused"),
     deprovision: () => Effect.die("unused"),
     release: (request) =>

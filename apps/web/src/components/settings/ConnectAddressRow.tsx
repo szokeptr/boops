@@ -18,8 +18,9 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { Button } from "../ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
 import { SettingResetButton, SettingsRow } from "./settingsLayout";
+import { searchableSetting } from "./settingsSearch";
 
-const NOUN = "Boops Connect address";
+const NOUN = searchableSetting("connect-address").title;
 
 function ReadyConnectAddressRow(props: {
   readonly environmentId: EnvironmentId;
@@ -53,7 +54,7 @@ function ReadyConnectAddressRow(props: {
       ? previousLabels[1]
       : undefined;
   const giveUp = async () => {
-    const names = [label, ...previousLabels].map((held) => `${held}.${domain}`).join(", ");
+    const names = [label, ...previousLabels].map((held) => `${held}.${domain}`).join(" and ");
     const confirmed = await ensureLocalApi().dialogs.confirm(
       `Go back to the generated address?\nLinks that start with ${names} stop working, and other people can take ${previousLabels.length > 0 ? "those names" : "that name"}.`,
     );

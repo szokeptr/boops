@@ -49,6 +49,8 @@ import {
   RelayEnvironmentPrincipal,
   type RelayEnvironmentConnectRequest,
   type RelayManagedEndpointOrigin,
+  RelayCustomAddressProofPayload,
+  type RelayCustomAddressRequest,
   RelayManagedEndpointRecoveryProofPayload,
   type RelayDpopAccessTokenScope,
   RelayInternalError,
@@ -56,6 +58,7 @@ import {
 } from "@t3tools/contracts/relay";
 import {
   normalizeRelayIssuer,
+  RELAY_CUSTOM_ADDRESS_TYP,
   RELAY_MANAGED_TUNNEL_RECOVERY_TYP,
   verifyRelayJwt,
 } from "@t3tools/shared/relayJwt";
@@ -615,6 +618,46 @@ export const verifyEnvironmentTunnelRecoveryProof = Effect.fn(
   ) {
     return yield* new HttpApiError.Unauthorized({});
   }
+});
+
+export const changeEnvironmentCustomAddress = Effect.fn(
+  "relay.api.server.changeEnvironmentCustomAddress",
+)(function* (
+  input: RelayCustomAddressRequest & {
+    readonly environmentId: string;
+    readonly environmentPublicKey: string;
+  },
+) {
+  const config = yield* RelayConfiguration.RelayConfiguration;
+  const links = yield* EnvironmentLinks.EnvironmentLinks;
+  const managedEndpointProvider = yield* ManagedEndpointProvider.ManagedEndpointProvider;
+  const verified = yield* verifyRelayJwt(RelayCustomAddressProofPayload, {
+    publicKey: input.environmentPublicKey,
+    token: input.proof,
+    typ: RELAY_CUSTOM_ADDRESS_TYP,
+    issuer: `t3-env:${input.environmentId}`,
+    audience: normalizeRelayIssuer(config.relayIssuer),
+  }).pipe(Effect.mapError(() => new HttpApiError.Unauthorized({})));
+  const link = yield* links.getForUser({
+    userId: input.cloudUserId,
+    environmentId: input.environmentId,
+  });
+  if (
+    verified.environmentId !== input.environmentId ||
+    verified.sub !== input.environmentId ||
+    verified.cloudUserId !== input.cloudUserId ||
+    verified.label !== input.label ||
+    link === null ||
+    link.environmentPublicKey !== input.environmentPublicKey ||
+    link.endpoint.providerKind !== "cloudflare_tunnel"
+  ) {
+    return yield* new HttpApiError.Unauthorized({});
+  }
+  return yield* managedEndpointProvider.customAddress({
+    userId: input.cloudUserId,
+    environmentId: input.environmentId,
+    ...(input.label === undefined ? {} : { label: input.label }),
+  });
 });
 
 export const registerEnvironmentTunnelRecovery = Effect.fn(
@@ -1376,6 +1419,31 @@ export const layerServerApi = HttpApiBuilder.group(
             ManagedEndpointProvisioningFailed: () =>
               relayInternalErrorResponse("upstream_unavailable"),
             ManagedEndpointDeprovisioningFailed: () =>
+              relayInternalErrorResponse("upstream_unavailable"),
+            ManagedTunnelLimitExceeded: () => relayInternalErrorResponse("upstream_unavailable"),
+          }),
+          mapRelayCommonApiErrors("not_authorized"),
+        ),
+      )
+      .handle(
+        "customAddress",
+        Effect.fn("relay.api.server.customAddress")(
+          function* ({ params, payload }) {
+            yield* requireOwnEnvironment(params.environmentId);
+            const principal = yield* RelayEnvironmentPrincipal;
+            return yield* changeEnvironmentCustomAddress({
+              ...payload,
+              environmentId: params.environmentId,
+              environmentPublicKey: principal.environmentPublicKey,
+            });
+          },
+          Effect.tapError(appendCloudflareRetryAfter),
+          Effect.catchTags({
+            ManagedEndpointOriginNotAllowed: () =>
+              relayInternalErrorResponse("upstream_unavailable"),
+            ManagedEndpointProvisioningNotConfigured: () =>
+              relayInternalErrorResponse("upstream_unavailable"),
+            ManagedEndpointProvisioningFailed: () =>
               relayInternalErrorResponse("upstream_unavailable"),
             ManagedTunnelLimitExceeded: () => relayInternalErrorResponse("upstream_unavailable"),
           }),

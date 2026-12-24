@@ -112,6 +112,24 @@ export const relayManagedEndpointAllocations = pgTable(
   ],
 );
 
+// Names people chose for a machine's hostname. A row outlives an unlink, so nobody else can take
+// over the links it was shared under.
+export const relayCustomAddresses = pgTable(
+  "relay_custom_addresses",
+  {
+    label: varchar("label", { length: 63 }).primaryKey(),
+    userId: varchar("user_id", { length: 191 }).notNull(),
+    environmentId: varchar("environment_id", { length: 191 }).notNull(),
+    // Null while the machine is unlinked.
+    dnsRecordId: varchar("dns_record_id", { length: 191 }),
+    // When a newer name took over; null for the name in use.
+    replacedAt: varchar("replaced_at", { length: 64 }),
+    createdAt: varchar("created_at", { length: 64 }).notNull(),
+    updatedAt: varchar("updated_at", { length: 64 }).notNull(),
+  },
+  (table) => [index("idx_relay_custom_addresses_machine").on(table.userId, table.environmentId)],
+);
+
 // One row per upstream API whose rate limit is shared by every Worker
 // isolate, so a 429 seen by one isolate pauses the rest.
 export const relayUpstreamApiPauses = pgTable("relay_upstream_api_pauses", {

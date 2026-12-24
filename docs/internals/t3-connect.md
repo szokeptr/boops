@@ -139,6 +139,24 @@ and clients keep their bindings. Every mutation on an allocation bumps its
 `generation`, and deletion locks the row at the generation it claimed, so a
 host that reconnects mid-sweep wins.
 
+## Chosen names are aliases
+
+A name such as `peter.getboops.com` is a second hostname on the same tunnel. The generated hostname
+stays the environment's endpoint for clients, webhooks and pairing, so changing or losing a name
+cannot cut a device off. Only links people see use the name.
+
+The tunnel's routes list the generated hostname first and the name in use second. The environment
+server reads its public hostname from that order in the running connector, so it never offers a name
+that does not route here.
+
+Names are published after the generated endpoint is ready, in their own step. A failed or slow step
+leaves the machine reachable without its names, and the next registration tries again.
+
+Names share the zone with the relay, the site, and Clerk. Records a name owns carry a comment, and
+only those are ever rewritten or deleted. A name whose record has no such comment is refused, even
+for the account that holds it
+([provider](../../infra/relay/src/environments/ManagedEndpointProvider.ts)).
+
 ## Tunnel cap
 
 Each account gets the default cap unless a manual override row replaces it. An

@@ -19,7 +19,7 @@ export class RelayPublicDomainLabelTooLongError extends Schema.TaggedError<Relay
   }
 }
 
-function normalizeZoneName(zoneName: string): string {
+export function normalizeZoneName(zoneName: string): string {
   return zoneName
     .trim()
     .toLowerCase()
@@ -92,6 +92,10 @@ export function managedEndpointDigestInput(
 
 export function managedEndpointHostname(stage: string, baseDomain: string, hash: string): string {
   const label = appendDnsSafeSuffix(relayStageSlug(stage), stableSuffix(hash));
+  return `${label}.${normalizeZoneName(baseDomain)}`;
+}
+
+export function customAddressHostname(label: string, baseDomain: string): string {
   return `${label}.${normalizeZoneName(baseDomain)}`;
 }
 

@@ -15,21 +15,35 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import type {
+  RelayCustomAddressResponse,
   RelayManagedEndpoint,
   RelayManagedEndpointOrigin,
   RelayManagedEndpointRuntimeConfig,
 } from "@t3tools/contracts/relay";
 
+import { customAddressProblem } from "@t3tools/shared/customAddress";
+
 import * as RelayConfiguration from "../Config.ts";
 import {
+  customAddressHostname,
   managedEndpointDigestInput,
   managedEndpointForHostname,
   managedEndpointHostname,
   managedEndpointTunnelName,
+  normalizeZoneName,
 } from "../deploymentConfig.ts";
 import * as CloudflareApiPause from "./CloudflareApiPause.ts";
+import * as CustomAddresses from "./CustomAddresses.ts";
 import * as ManagedEndpointAllocations from "./ManagedEndpointAllocations.ts";
 import * as ManagedTunnelLimits from "./ManagedTunnelLimits.ts";
+
+/** The name in use and two earlier ones, so a rename keeps shared links open. */
+const OPEN_NAMES_PER_MACHINE = 3;
+/** Marks the DNS records names own, so no other record in the zone is ever rewritten or removed. */
+const CUSTOM_ADDRESS_COMMENT = "boops custom address";
+/** Names are extra: requests end after 9 s, and the machine's own endpoint must fit in that. */
+const PUBLISH_NAMES_TIMEOUT = "4 seconds";
+const WITHDRAW_NAMES_TIMEOUT = "3 seconds";
 
 export class ManagedEndpointProvisioningNotConfigured extends Schema.TaggedError<ManagedEndpointProvisioningNotConfigured>()(
   "ManagedEndpointProvisioningNotConfigured",
@@ -62,6 +76,8 @@ const ManagedEndpointProvisioningStage = Schema.Literals([
   "verify-endpoint",
   "verify-tunnel",
   "sync-origin",
+  "read-custom-address",
+  "change-custom-address",
 ]);
 
 const ManagedEndpointProvisioningFailureReason = Schema.Literals([
@@ -98,6 +114,7 @@ const ManagedEndpointDeprovisioningStage = Schema.Literals([
   "claim-deprovision",
   "delete-dns-record",
   "delete-tunnel",
+  "withdraw-custom-addresses",
   "remove-allocation",
 ]);
 
@@ -166,6 +183,12 @@ export class ManagedEndpointProvider extends Context.Service<
       readonly origin: RelayManagedEndpointOrigin;
       readonly endpoint: RelayManagedEndpoint;
     }) => Effect.Effect<ManagedEndpointOriginSyncResult, ManagedEndpointProviderError>;
+    /** `label` null gives up every name; absent only reads. */
+    readonly customAddress: (input: {
+      readonly userId: string;
+      readonly environmentId: string;
+      readonly label?: string | null;
+    }) => Effect.Effect<RelayCustomAddressResponse, ManagedEndpointProviderError>;
     /** Capture before revocation so a concurrent relink's newer allocation survives deprovision. */
     readonly prepareDeprovision: (input: {
       readonly userId: string;
@@ -292,6 +315,7 @@ interface ManagedEndpointCnameRecordInput {
   readonly content: string;
   readonly ttl: 1;
   readonly proxied: true;
+  readonly comment?: string;
 }
 
 const ManagedEndpointDnsClientOperation = Schema.Literals([
@@ -321,7 +345,10 @@ export class ManagedEndpointDnsClient extends Context.Service<
   {
     readonly listRecords: (
       hostname: string,
-    ) => Effect.Effect<ReadonlyArray<{ readonly id: string }>, ManagedEndpointDnsClientError>;
+    ) => Effect.Effect<
+      ReadonlyArray<{ readonly id: string; readonly comment?: string | null }>,
+      ManagedEndpointDnsClientError
+    >;
     readonly createRecord: (
       request: ManagedEndpointCnameRecordInput,
     ) => Effect.Effect<{ readonly id: string }, ManagedEndpointDnsClientError>;
@@ -561,6 +588,24 @@ const ignoreNotFound = <A>(
     }),
   );
 
+interface Machine {
+  readonly userId: string;
+  readonly environmentId: string;
+}
+
+interface ReadyTunnel {
+  readonly tunnelId: string;
+  readonly origin: RelayManagedEndpointOrigin;
+  readonly hostname: string;
+  readonly generation: number;
+  readonly baseDomain: string;
+}
+
+const ownsRecord = (
+  record: { readonly id: string; readonly comment?: string | null },
+  heldRecordId: string | null,
+) => record.id === heldRecordId || record.comment === CUSTOM_ADDRESS_COMMENT;
+
 const make = Effect.gen(function* () {
   const config = yield* RelayConfiguration.RelayConfiguration;
   const digest = yield* Digest.Digest;
@@ -568,6 +613,7 @@ const make = Effect.gen(function* () {
   const dns = yield* ManagedEndpointDnsClient;
   const allocations = yield* ManagedEndpointAllocations.ManagedEndpointAllocations;
   const tunnelLimits = yield* ManagedTunnelLimits.ManagedTunnelLimits;
+  const customAddresses = yield* CustomAddresses.CustomAddresses;
 
   const updateExistingDnsRecords = Effect.fnUntraced(function* (
     records: ReadonlyArray<{ readonly id: string }>,
@@ -700,6 +746,222 @@ const make = Effect.gen(function* () {
     });
   });
 
+  /** The record that points `hostname` at the tunnel, or null when the zone uses that name itself. */
+  const pointName = Effect.fnUntraced(function* (
+    hostname: string,
+    dnsRecordId: string | null,
+    tunnelId: string,
+  ) {
+    const records = yield* dns.listRecords(hostname);
+    if (records.some((record) => !ownsRecord(record, dnsRecordId))) return null;
+    const request = {
+      type: "CNAME",
+      name: hostname,
+      content: `${tunnelId}.cfargotunnel.com`,
+      ttl: 1,
+      proxied: true,
+      comment: CUSTOM_ADDRESS_COMMENT,
+    } as const;
+    const [record] = records;
+    if (record === undefined) return (yield* dns.createRecord(request)).id;
+    yield* dns.updateRecord(record.id, request);
+    return record.id;
+  });
+
+  /**
+   * Points the machine's open names at its tunnel and routes the ones that have DNS. The generated
+   * hostname's route comes first and the name in use second; the environment server reads its
+   * addresses from that order. Runs inside the allocation's claim.
+   */
+  const routeNames = Effect.fnUntraced(function* (machine: Machine, target: ReadyTunnel) {
+    const names = (yield* customAddresses.list(machine)).slice(0, OPEN_NAMES_PER_MACHINE);
+    const pointed = yield* Effect.forEach(
+      names,
+      ({ label, dnsRecordId }) => {
+        const hostname = customAddressHostname(label, target.baseDomain);
+        return pointName(hostname, dnsRecordId, target.tunnelId).pipe(
+          Effect.catch((cause) =>
+            // An existing record still points here: a replaced tunnel clears it first.
+            Effect.logWarning("Could not point a name at its tunnel", { hostname, cause }).pipe(
+              Effect.as(dnsRecordId),
+            ),
+          ),
+          Effect.map((nextRecordId) => ({ label, dnsRecordId, nextRecordId, hostname })),
+        );
+      },
+      { concurrency: OPEN_NAMES_PER_MACHINE },
+    );
+    for (const { label, dnsRecordId, nextRecordId } of pointed) {
+      if (nextRecordId !== dnsRecordId) yield* customAddresses.setDnsRecord(label, nextRecordId);
+    }
+    const open = pointed.filter((name) => name.nextRecordId !== null);
+    const service = formatOriginService(target.origin);
+    yield* tunnels.putConfiguration(target.tunnelId, {
+      ingress: [
+        { hostname: target.hostname, service },
+        ...open.map(({ hostname }) => ({ hostname, service })),
+        { service: "http_status:404" },
+      ],
+    });
+    return open.map(({ label }) => label);
+  });
+
+  const readyTunnel = (
+    allocation: ManagedEndpointAllocations.ManagedEndpointAllocation | null,
+    baseDomain: string,
+  ): ReadyTunnel | null =>
+    allocation === null ||
+    allocation.tunnelId === null ||
+    allocation.readyAt === null ||
+    allocation.origin === null
+      ? null
+      : {
+          tunnelId: allocation.tunnelId,
+          origin: allocation.origin,
+          hostname: allocation.hostname,
+          generation: allocation.generation,
+          baseDomain,
+        };
+
+  /** Never fails: a machine without its names is still reachable, and the next check tries again. */
+  const publishNames = Effect.fn("relay.managed_endpoint_provider.publish_names")(function* (
+    machine: Machine,
+    baseDomain: string,
+    options?: { readonly tunnelReplaced: boolean },
+  ) {
+    yield* Effect.gen(function* () {
+      const names = yield* customAddresses.list(machine);
+      if (names.length === 0) return;
+      if (options?.tunnelReplaced === true) {
+        for (const { label } of names) yield* customAddresses.setDnsRecord(label, null);
+      }
+      const target = readyTunnel(yield* allocations.get(machine), baseDomain);
+      if (target === null) return;
+      yield* allocations.withClaimedTunnel({ ...machine, ...target }, routeNames(machine, target));
+    }).pipe(
+      Effect.timeout(PUBLISH_NAMES_TIMEOUT),
+      Effect.catch((cause) => Effect.logWarning("Could not publish a machine's names", { cause })),
+    );
+  });
+
+  /** Removes the names' DNS. A record that survives keeps its mark, so a later claim reuses it. */
+  const withdrawNames = Effect.fnUntraced(function* (
+    names: ReadonlyArray<CustomAddresses.CustomAddress>,
+  ) {
+    yield* Effect.forEach(
+      names,
+      ({ label, dnsRecordId }) =>
+        dnsRecordId === null
+          ? Effect.void
+          : ignoreNotFound(dns.deleteRecord(dnsRecordId)).pipe(
+              Effect.timeout(WITHDRAW_NAMES_TIMEOUT),
+              Effect.catch((cause) =>
+                Effect.logWarning("Could not remove a name's DNS record", { label, cause }),
+              ),
+            ),
+      { concurrency: OPEN_NAMES_PER_MACHINE, discard: true },
+    );
+  });
+
+  const customAddress: ManagedEndpointProvider["Service"]["customAddress"] = Effect.fn(
+    "relay.managed_endpoint_provider.custom_address",
+  )(function* ({ label, ...machine }) {
+    const { baseDomain } = yield* requireCloudflareSettings(config, machine);
+    const stage = label === undefined ? "read-custom-address" : "change-custom-address";
+    const failed = Effect.mapError(
+      (cause: unknown) => new ManagedEndpointProvisioningFailed({ ...machine, stage, cause }),
+    );
+    const answer = (openNames: ReadonlyArray<string>) =>
+      ({
+        status: "ok",
+        domain: normalizeZoneName(baseDomain),
+        label: openNames[0] ?? null,
+        previousLabels: openNames.slice(1),
+      }) satisfies RelayCustomAddressResponse;
+
+    if (label === undefined) {
+      const openNames = customAddresses
+        .list(machine)
+        .pipe(Effect.map((names) => names.slice(0, OPEN_NAMES_PER_MACHINE)));
+      if ((yield* openNames.pipe(failed)).some((name) => name.dnsRecordId === null)) {
+        yield* publishNames(machine, baseDomain);
+      }
+      const names = yield* openNames.pipe(failed);
+      return answer(names.flatMap((name) => (name.dnsRecordId === null ? [] : [name.label])));
+    }
+
+    const target = readyTunnel(yield* allocations.get(machine).pipe(failed), baseDomain);
+    if (target === null) return yield* new ManagedEndpointProvisioningFailed({ ...machine, stage });
+    // Moving the generation on makes a provision that overlaps this change start again.
+    const changing = <A, E>(change: Effect.Effect<A, E>) =>
+      allocations
+        .withClaimedTunnel(
+          { ...machine, ...target },
+          change.pipe(Effect.tap(() => allocations.markReady({ ...machine, ...target }))),
+        )
+        .pipe(
+          failed,
+          Effect.flatMap(
+            Option.match({
+              onSome: Effect.succeed,
+              onNone: () =>
+                Effect.fail(
+                  new ManagedEndpointProvisioningFailed({
+                    ...machine,
+                    stage,
+                    reason: "claim-lost",
+                  }),
+                ),
+            }),
+          ),
+        );
+
+    if (label === null) {
+      const names = yield* customAddresses.list(machine).pipe(failed);
+      yield* changing(
+        customAddresses
+          .forget(names.map((name) => name.label))
+          .pipe(Effect.andThen(routeNames(machine, target))),
+      );
+      yield* withdrawNames(names);
+      return answer([]);
+    }
+
+    const problem = customAddressProblem(label);
+    if (problem !== null) return { status: "refused", reason: problem } as const;
+    const hostname = customAddressHostname(label, baseDomain);
+    const records = yield* dns.listRecords(hostname).pipe(failed);
+    if (records.length > 0) {
+      const heldRecordId = yield* customAddresses.dnsRecordOf(label).pipe(failed);
+      if (records.some((record) => !ownsRecord(record, heldRecordId))) {
+        return { status: "refused", reason: "taken" } as const;
+      }
+    }
+    const outcome = yield* changing(
+      Effect.gen(function* () {
+        const refusal = yield* customAddresses.use({ ...machine, label });
+        if (refusal !== null) return { refusal } as const;
+        const open = yield* routeNames(machine, target);
+        // Rolls the claim back: a name without DNS must not replace one that works.
+        if (open[0] !== label) {
+          return yield* new ManagedEndpointProvisioningFailed({ ...machine, stage, hostname });
+        }
+        return { open } as const;
+      }),
+    );
+    if ("refusal" in outcome) return { status: "refused", reason: outcome.refusal } as const;
+
+    // Names past the limit stay reserved for the account, without DNS.
+    const closed = (yield* customAddresses.list(machine).pipe(failed))
+      .slice(OPEN_NAMES_PER_MACHINE)
+      .filter((name) => name.dnsRecordId !== null);
+    yield* withdrawNames(closed);
+    yield* Effect.forEach(closed, (name) => customAddresses.setDnsRecord(name.label, null)).pipe(
+      failed,
+    );
+    return answer(outcome.open);
+  });
+
   const prepareDeprovision = Effect.fn("relay.managed_endpoint_provider.prepare_deprovision")(
     function* (input: { readonly userId: string; readonly environmentId: string }) {
       return yield* allocations.get(input).pipe(
@@ -812,6 +1074,20 @@ const make = Effect.gen(function* () {
         });
         // A path-restricted rule leaves other paths to later rules, so it cannot prove routing.
         if (rule?.service === originService && !rule.path) {
+          const routed = configuration.value.ingress.flatMap((entry) =>
+            entry.hostname == null || normalizeHostname(entry.hostname) === hostname
+              ? []
+              : [normalizeHostname(entry.hostname)],
+          );
+          const names = yield* customAddresses.list(input).pipe(
+            Effect.map((held) =>
+              held
+                .slice(0, OPEN_NAMES_PER_MACHINE)
+                .map((name) => customAddressHostname(name.label, cf.baseDomain)),
+            ),
+            Effect.orElseSucceed(() => routed),
+          );
+          if (names.join() !== routed.join()) yield* publishNames(input, cf.baseDomain);
           return "ready";
         }
       }
@@ -872,13 +1148,16 @@ const make = Effect.gen(function* () {
           reason: "claim-lost",
         });
       }
-      return updated.value === "configured" ? "ready" : "recovery_required";
+      if (updated.value !== "configured") return "recovery_required";
+      yield* publishNames(input, cf.baseDomain);
+      return "ready";
     },
   );
 
   return ManagedEndpointProvider.of({
     prepareDeprovision,
     reconcileOrigin,
+    customAddress,
     deprovision: Effect.fn("relay.managed_endpoint_provider.deprovision")(function* (input) {
       yield* Effect.annotateCurrentSpan({
         "relay.user_id": input.userId,
@@ -941,6 +1220,23 @@ const make = Effect.gen(function* () {
           );
           tunnelDeleted = true;
         }
+        // Unlinking keeps the names reserved for the account, without DNS.
+        yield* customAddresses.list(input).pipe(
+          Effect.tap(withdrawNames),
+          Effect.flatMap(
+            Effect.forEach((name) => customAddresses.setDnsRecord(name.label, null), {
+              discard: true,
+            }),
+          ),
+          Effect.mapError(
+            (cause) =>
+              new ManagedEndpointDeprovisioningFailed({
+                ...input,
+                stage: "withdraw-custom-addresses",
+                cause,
+              }),
+          ),
+        );
         return yield* allocations
           .removeClaimed({
             userId: input.userId,
@@ -1560,6 +1856,10 @@ const make = Effect.gen(function* () {
           dnsRecordId,
         });
       }
+
+      yield* publishNames(input, cf.baseDomain, {
+        tunnelReplaced: allocation.tunnelId !== tunnel.id,
+      });
 
       return {
         endpoint: managedEndpointForHostname(hostname),

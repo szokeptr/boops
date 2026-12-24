@@ -1283,6 +1283,12 @@ const RelayServerGroup = HttpApiGroup.make("server")
       success: RelayManagedEndpointRecoveryResponse,
       error: RelayAuthAndInternalErrors,
     }).annotate(OpenApi.Summary, "Recover an environment's managed tunnel"),
+    HttpApiEndpoint.post("customAddress", "/v1/environments/:environmentId/address", {
+      params: Schema.Struct({ environmentId: EnvironmentId }),
+      payload: RelayCustomAddressRequest,
+      success: RelayCustomAddressResponse,
+      error: RelayAuthAndInternalErrors,
+    }).annotate(OpenApi.Summary, "Read or change the name in front of an environment's hostname"),
     HttpApiEndpoint.post(
       "publishAgentActivity",
       "/v1/environments/:environmentId/threads/:threadId/agent-activity",
