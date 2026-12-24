@@ -224,7 +224,7 @@ function Face(props: {
               </Text>
             </Animated.View>
             {detail ? (
-              <Text className="shrink-[100] text-sm text-foreground-muted" numberOfLines={1}>
+              <Text className="shrink-[1000000] text-sm text-foreground-muted" numberOfLines={1}>
                 {detail}
               </Text>
             ) : null}
