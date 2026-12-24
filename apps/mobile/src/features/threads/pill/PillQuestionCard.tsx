@@ -10,7 +10,7 @@ import type { ThreadUserInputQuestion } from "@t3tools/client-runtime/state/thre
 import type { EnvironmentId } from "@t3tools/contracts";
 import { markdownProseDirection } from "@t3tools/shared/textDirection";
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Keyboard, Pressable, View } from "react-native";
 
 import { SymbolView } from "../../../components/ui/AppSymbol";
 import {
@@ -65,6 +65,9 @@ export function PillQuestionCard(props: PillQuestionCardProps) {
     [question.question, ...question.options.map((option) => option.label)].join(" "),
   );
   const finishOrAdvance = (answered: Record<string, PendingUserInputDraftAnswer>) => {
+    // While the field is still there: a keyboard that goes with its field leaves what follows it,
+    // the composer included, floating where it was.
+    if (opened || written !== "") Keyboard.dismiss();
     if (!isLast) {
       props.onAdvance();
       return;
