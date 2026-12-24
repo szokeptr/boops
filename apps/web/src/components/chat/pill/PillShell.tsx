@@ -241,7 +241,11 @@ function Pill(props: {
       >
         {/* Mounted while closed only when it asks, so a half-read request keeps its place. */}
         {open || state.asks ? (
-          <div key={state.id} hidden={!open} className="pill-card-in min-w-0 p-1.5 pb-0 text-xs">
+          <div
+            key={`card:${state.id}`}
+            hidden={!open}
+            className="pill-card-in min-w-0 p-1.5 pb-0 text-xs"
+          >
             {state.card}
             {behind.length > 0 ? (
               <div
@@ -266,7 +270,7 @@ function Pill(props: {
             <div aria-hidden className="mx-2 mt-1.5 h-px bg-foreground/8" />
           </div>
         ) : null}
-        <div key={state.id} ref={faceLeaves} className="pill-face-in">
+        <div key={`face:${state.id}`} ref={faceLeaves} className="pill-face-in">
           <Face
             state={state}
             open={open}

@@ -1602,7 +1602,6 @@ describe("ThreadFeed reactions", () => {
             anchorMessageId: null,
             keyboardOffset: 0,
             directMessage: {
-              typingSince: null,
               ownBubble: { background: "#000000", foreground: "#ffffff" },
               bot: { name: "Pip", avatar: null },
               parentProjectId: null,

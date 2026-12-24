@@ -312,7 +312,6 @@ import {
 } from "./pending-thread-feed";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
 import { resolveThreadFeedFixedItemSize } from "./thread-feed-item-size";
-import { ThreadTypingRow } from "./thread-typing-row";
 import { htmlRenderFrameHeight } from "@t3tools/shared/htmlRender";
 import { htmlRenderRowHeight, ThreadHtmlRender } from "./HtmlRenderWebView";
 import { ThreadArtifactCard } from "../artifacts/ThreadArtifactCard";
@@ -461,9 +460,8 @@ export interface ThreadFeedProps {
   readonly latestRun: ThreadFeedLatestRun | null;
   readonly activeWorkStartedAt: string | null;
   readonly runlessWorkActive?: boolean;
-  /** Set in a bot's main conversation, which reads like a DM: bubbles and a typing row, not the work. */
+  /** Set in a bot's main conversation, which reads like a DM: bubbles, not the work. */
   readonly directMessage?: {
-    readonly typingSince: string | null;
     /** Your bubbles wear the bot's colour. */
     readonly ownBubble: { readonly background: string; readonly foreground: string };
     readonly bot: { readonly name: string; readonly avatar: ProjectAvatar | null };
@@ -2209,16 +2207,6 @@ function renderFeedEntry(
     );
   }
 
-  if (entry.type === "thinking" && props.directMessage) {
-    return (
-      <ThreadTypingRow
-        bot={props.conversationBot}
-        startedAt={entry.createdAt}
-        minHeight={props.workRowSizing.estimatedRowHeight}
-      />
-    );
-  }
-
   if (entry.type === "thinking") {
     return (
       <ThreadThinkingRow
@@ -3432,11 +3420,7 @@ function useThreadFeedPresentation(
   if (props.directMessage) {
     return withTimeMarkers(
       appendPendingThreadMessages(
-        deriveDirectMessageFeed(
-          props.feed,
-          props.directMessage.typingSince,
-          props.directMessage.parentProjectId,
-        ),
+        deriveDirectMessageFeed(props.feed, props.directMessage.parentProjectId),
         props.feed,
         props.queuedMessages,
       ),

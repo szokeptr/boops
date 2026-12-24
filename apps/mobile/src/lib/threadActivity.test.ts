@@ -1064,10 +1064,7 @@ describe("buildThreadFeed", () => {
       projected(assistantMessage(), 5),
     ]);
     const dmIds = ["message-user", "message-opening", "message-middle", "message-assistant"];
-    expect(deriveDirectMessageFeed(dmFeed, null).map((entry) => entry.id)).toEqual(dmIds);
-    expect(
-      deriveDirectMessageFeed(dmFeed, "2026-06-20T00:00:01.000Z").map((entry) => entry.type),
-    ).toEqual(["message", "message", "message", "message", "thinking"]);
+    expect(deriveDirectMessageFeed(dmFeed).map((entry) => entry.id)).toEqual(dmIds);
 
     // An answered question stays a card where it was asked: what the bot asked and what you picked.
     const hatchRequestId = RuntimeRequestId.make("hatch-question");
@@ -1091,7 +1088,7 @@ describe("buildThreadFeed", () => {
       projected(assistantMessage(), 2),
     ]);
     expect(
-      deriveDirectMessageFeed(answeredFeed, null).map((entry) =>
+      deriveDirectMessageFeed(answeredFeed).map((entry) =>
         entry.type === "message"
           ? [entry.message.role, entry.message.text]
           : entry.type === "answered-question"
@@ -1177,7 +1174,6 @@ describe("buildThreadFeed", () => {
         ),
         projected(reply("asked", 7, "2026-06-20T00:00:08.000Z"), 7),
       ]),
-      null,
     );
     expect(
       exchange.map((entry) =>

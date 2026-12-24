@@ -1,3 +1,4 @@
+import { approvalTitle } from "@t3tools/client-runtime/state/pill";
 import {
   FULL_ACCESS_OVERRIDE_QUESTION,
   fullAccessOverrideExplanation,
@@ -11,14 +12,6 @@ import { InlineButton } from "../../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../../ui/popover";
 import { ComposerPendingApprovalActions } from "../ComposerPendingApprovalActions";
 
-const APPROVAL_ASK: Record<PendingApproval["requestKind"], string> = {
-  command: "wants to run a command",
-  "file-change": "wants to change files",
-  "file-read": "wants to read a file",
-  permission: "needs your permission",
-  "mcp-elicitation": "is asking you",
-};
-
 const DETAIL_LABEL: Record<PendingApproval["requestKind"], string> = {
   command: "Command",
   "file-change": "File change",
@@ -26,10 +19,6 @@ const DETAIL_LABEL: Record<PendingApproval["requestKind"], string> = {
   permission: "Permission request",
   "mcp-elicitation": "Request",
 };
-
-/** "Scout wants to run a command in Terminal". */
-export const approvalTitle = (approval: PendingApproval, name: string) =>
-  `${name} ${APPROVAL_ASK[approval.requestKind]}${approval.appName ? ` in ${approval.appName}` : ""}`;
 
 /** What an approval is about and its answers, for the pill's card. */
 export function ApprovalCard(props: {

@@ -199,6 +199,52 @@ export const CompactVoiceWaveform = memo(function CompactVoiceWaveform(props: {
   );
 });
 
+const PILL_WAVEFORM_BAR_COUNT = 26;
+const PILL_WAVEFORM_HEIGHT = 20;
+
+/** The microphone's level in the pill above the composer: the newest sample on the right. */
+export const PillVoiceWaveform = memo(function PillVoiceWaveform(props: {
+  readonly audioLevels: SharedValue<ReadonlyArray<number>>;
+}) {
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      className="flex-row items-center gap-[2.5px]"
+      style={{ height: PILL_WAVEFORM_HEIGHT }}
+    >
+      {Array.from({ length: PILL_WAVEFORM_BAR_COUNT }, (_, index) => {
+        const place = index / (PILL_WAVEFORM_BAR_COUNT - 1);
+        return (
+          <View key={index} style={{ opacity: Math.min(1, place / 0.3, (1 - place) / 0.12 + 0.3) }}>
+            <WaveformBar
+              audioLevels={props.audioLevels}
+              height={PILL_WAVEFORM_HEIGHT}
+              sampleIndex={VOICE_WAVEFORM_SAMPLE_COUNT - PILL_WAVEFORM_BAR_COUNT + index}
+            />
+          </View>
+        );
+      })}
+    </View>
+  );
+});
+
+/** The draft while dictation writes into it; the pill above shows the recording itself. */
+export function ComposerDictationDraft(props: { readonly draft: string }) {
+  const draft = props.draft.trim();
+  return (
+    <View className="h-11 min-w-0 flex-1 justify-center px-1">
+      <Text
+        className={cn("text-base", draft ? "text-foreground" : "text-foreground-muted")}
+        ellipsizeMode="head"
+        numberOfLines={1}
+      >
+        {draft || "Say your message"}
+      </Text>
+    </View>
+  );
+}
+
 const VoiceWaveform = memo(function VoiceWaveform(props: {
   readonly audioLevels: SharedValue<ReadonlyArray<number>>;
 }) {

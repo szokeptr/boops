@@ -1845,11 +1845,10 @@ const DIRECT_MESSAGE_ITEM_TYPES: ReadonlySet<string> = new Set([
 
 /**
  * A bot's conversation reads like a DM: what was said, the cards that need the user, and what the
- * bot shows. One typing row stands in for the work until the reply starts streaming.
+ * bot shows. The pill above the composer says what the bot is doing.
  */
 export function deriveDirectMessageFeed(
   feed: ReadonlyArray<ThreadFeedEntry>,
-  typingSince: string | null,
   parentProjectId: ProjectId | null = null,
 ): ThreadFeedEntry[] {
   const calls = foldBotCallMessages(
@@ -1886,24 +1885,14 @@ export function deriveDirectMessageFeed(
     sentBotMessages(feed, parentProjectId),
     toldUserRunIds(feed),
   );
-  const last = folded.at(-1);
-  const replying = last?.type === "message" && last.message.streaming;
   const userMessageOf = (entry: ThreadFeedEntry) =>
     entry.type === "message" && entry.message.role === "user" ? entry.message : null;
-  return foldRepeatedRoutineRuns(
-    withoutSilentRoutineWakes(
-      typingSince === null || replying
-        ? folded
-        : [...folded, thinkingRow(typingSince, null, undefined)],
-      userMessageOf,
-    ),
-    {
-      userMessageOf,
-      isSettledReply: (entry) =>
-        entry.type === "message" && entry.message.role === "assistant" && !entry.message.streaming,
-      fold: routineRunsRow,
-    },
-  );
+  return foldRepeatedRoutineRuns(withoutSilentRoutineWakes(folded, userMessageOf), {
+    userMessageOf,
+    isSettledReply: (entry) =>
+      entry.type === "message" && entry.message.role === "assistant" && !entry.message.streaming,
+    fold: routineRunsRow,
+  });
 }
 
 const reactedEntries = new WeakMap<

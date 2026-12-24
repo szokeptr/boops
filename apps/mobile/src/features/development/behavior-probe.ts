@@ -99,9 +99,9 @@ function scanTree() {
       feed.following = props.maintainScrollAtEnd !== false;
     if (typeof props.value === "string" && "chipsInert" in props)
       editors.push({ value: props.value, expanded: props.chipsInert === false });
-    if ("status" in props && "showScrollToEnd" in props) {
-      const status = props.status as { kind?: string } | null;
-      floatingStatus = status?.kind ?? null;
+    if ("face" in props && "showScrollToEnd" in props) {
+      const face = props.face as { kind?: string } | null;
+      floatingStatus = face?.kind ?? null;
     }
     if (homeList === null && Array.isArray(props.data) && "renderItem" in props) {
       const data = props.data as ReadonlyArray<{

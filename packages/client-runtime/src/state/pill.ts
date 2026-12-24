@@ -1,3 +1,4 @@
+import type { ProviderRequestKind } from "@t3tools/contracts";
 import { dynamicToolSurface, dynamicToolTitle } from "@t3tools/shared/toolActivity";
 import { resolveT3McpToolDefinition } from "@t3tools/shared/t3McpToolPresentation";
 
@@ -41,6 +42,9 @@ export function arrangePill<A extends { readonly kind: PillKind }>(
   ).filter((state) => state !== null);
   return { face, behind };
 }
+
+/** How the pill moves: quick, with a few percent of overshoot. The web spells the same curve in CSS. */
+export const PILL_SPRING = { mass: 1, stiffness: 340, damping: 27 } as const;
 
 /** How long a step has to last before the pill names it, so a burst of tools stays "Working". */
 export const PILL_STEP_DELAY_MS = 1_500;
@@ -179,7 +183,8 @@ export function stepTurnDone(
 ): TurnDoneState {
   const { key, startedAt } = input;
   if (startedAt !== null) {
-    return state?.phase === "running" && state.key === key && state.startedAt === startedAt
+    // The server's start replaces the local one a moment in; it is still the same turn.
+    return state?.phase === "running" && state.key === key
       ? state
       : { phase: "running", key, startedAt };
   }
@@ -192,6 +197,21 @@ export function stepTurnDone(
     ? { phase: "done", key, tookMs, hideAt: endedAt + PILL_DONE_VISIBLE_MS }
     : { phase: "idle", key };
 }
+
+const APPROVAL_ASK: Record<ProviderRequestKind, string> = {
+  command: "wants to run a command",
+  "file-change": "wants to change files",
+  "file-read": "wants to read a file",
+  permission: "needs your permission",
+  "mcp-elicitation": "is asking you",
+};
+
+/** "Scout wants to run a command in Terminal". */
+export const approvalTitle = (
+  approval: { readonly requestKind: ProviderRequestKind; readonly appName?: string | undefined },
+  name: string,
+) =>
+  `${name} ${APPROVAL_ASK[approval.requestKind]}${approval.appName ? ` in ${approval.appName}` : ""}`;
 
 /** The phrases a bot's pill opens a turn with; one per turn, so the pill does not fidget. */
 const OPENING_PHRASES = ["On it", "Thinking it over", "Working on it", "Piecing it together"];
