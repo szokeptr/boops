@@ -2,6 +2,7 @@ import { useOpenThreadInspector } from "./thread-inspector-navigation";
 import { useSidebarWorkspaceTabs } from "../workspace/useSystemWorkspaceTabBar";
 import { useWorkspaceTabs } from "../workspace/WorkspaceTabsContext";
 import {
+  type AtomCommandResult,
   isAtomCommandInterrupted,
   settlePromise,
   squashAtomCommandFailure,
@@ -11,7 +12,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import { createThreadVisitTracker } from "@t3tools/client-runtime/state/thread-visits";
-import { useChildThreadInputs, useThreadReportedModelSelection } from "../../state/entities";
+import { useThreadReportedModelSelection } from "../../state/entities";
 import { setComposerReply, type ComposerReply } from "../../state/composer-reply";
 import { useFocusEffect, useNavigation, useIsFocused } from "@react-navigation/native";
 import {
@@ -53,7 +54,6 @@ import {
   type CodexArtifactTemplate,
 } from "@t3tools/shared/codexArtifactTemplates";
 import {
-  childThreadsAskingElsewhere,
   declinePendingApprovals,
   sendApprovalFeedback,
   type ApprovalResponder,
@@ -144,7 +144,11 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import { collectProviderUsageLimits } from "@t3tools/shared/usageLimits";
 import type { ComposerEditorHandle } from "../../components/ComposerEditor";
 import type { StatusTone } from "../../components/StatusPill";
-import { getComposerDraftSnapshot } from "../../state/use-composer-drafts";
+import {
+  composerDraftWordlessAtom,
+  getComposerDraftSnapshot,
+} from "../../state/use-composer-drafts";
+import { stepDraftQuestion } from "@t3tools/client-runtime/state/pill";
 import { RenderErrorBoundary, RenderFailureView } from "../../components/RenderErrorBoundary";
 import {
   ANDROID_READING_MAX_WIDTH,
@@ -183,8 +187,8 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useDelayedStatus } from "../../lib/useDelayedStatus";
 import {
+  answerPendingUserInputInWords,
   buildPendingUserInputAnswers,
-  setPendingUserInputCustomAnswer,
   type PendingUserInputAnswer,
   type PendingUserInputDraftAnswer,
 } from "@t3tools/client-runtime/state/pending-user-input";
@@ -205,6 +209,7 @@ import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { PILL_ROOM, type PillState } from "./pill/PillShell";
+import { useFrontRequest } from "./pill/useFrontRequest";
 import { ThreadPill } from "./pill/ThreadPill";
 import { connectionStatus } from "./connection-status";
 import {
@@ -338,15 +343,16 @@ export interface ThreadDetailScreenProps {
   ) => void;
   readonly onSubmitUserInput: (
     answers?: Record<string, PendingUserInputAnswer>,
-  ) => Promise<unknown>;
+  ) => Promise<AtomCommandResult<unknown, unknown> | undefined>;
   readonly onDismissUserInput: () => Promise<unknown>;
   readonly showContent?: boolean;
 }
 
 // iOS questions overlay the controls; Android questions stack with child approvals.
 const ComposerPanels = Platform.OS === "android" ? Animated.ScrollView : Animated.View;
-const QUESTION_CARD_MIN_HEIGHT = 160;
-const QUESTION_CARD_MAX_HEIGHT = 460;
+const PILL_CARD_MAX_HEIGHT = 460;
+/** The card's own padding and rule, and air under the header. */
+const PILL_CARD_MARGIN = 24;
 const USAGE_LIMITS_PANEL_GAP = 12;
 const USAGE_LIMITS_PANEL_MIN_HEIGHT = 44;
 
@@ -526,13 +532,8 @@ function ThreadDetailBody(
   const controlInsets = deriveBottomControlInsets(nativeMetrics);
   const selectedThreadKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
   // What a child asks is answered in the pill; the rest needs its own conversation.
-  const childThreadInputs = childThreadsAskingElsewhere(
-    useChildThreadInputs({
-      environmentId: props.environmentId,
-      threadId: props.selectedThread.id,
-    }),
-    useAtomValue(childThreadRequestsAtom(props.selectedThreadDetailRef)),
-  );
+  const childRequests = useAtomValue(childThreadRequestsAtom(props.selectedThreadDetailRef));
+  const childThreadInputs = childRequests.elsewhere;
   const composerError = useAtomValue(threadComposerErrorsAtom)[selectedThreadKey]?.message ?? null;
   const queuedCount = useThreadQueuedCount(props.selectedThreadDetailRef);
   const turnSubagents = useThreadTurnSubagents(props.selectedThreadDetailRef);
@@ -1064,6 +1065,32 @@ function ThreadDetailBody(
   const botQuestion = directMessage
     ? props.activePendingUserInput?.questions[botQuestionIndex]
     : undefined;
+  // In the pill's own order. The pill and the composer both follow the one in front.
+  const [frontRequest, bringRequestToFront] = useFrontRequest([
+    ...(props.activePendingApproval === null ? [] : [props.activePendingApproval.requestId]),
+    ...childRequests.approvals.map(({ approval }) => approval.requestId),
+    ...(directMessage && activeUserInputRequestId !== null ? [activeUserInputRequestId] : []),
+    ...childRequests.questions.map(({ question }) => question.requestId),
+  ]);
+  const questionInFront =
+    botQuestion &&
+    frontRequest === activeUserInputRequestId &&
+    props.activePendingUserInput?.responseCapability !== "not_resumable"
+      ? botQuestion
+      : null;
+  const draftEmpty = useAtomValue(
+    composerDraftWordlessAtom(props.composerDraftKey ?? selectedThreadKey),
+  );
+  const [draftQuestion, setDraftQuestion] = useState<string | null>(null);
+  const questionKey =
+    questionInFront === null ? null : `${activeUserInputRequestId}:${questionInFront.id}`;
+  const nextDraftQuestion = stepDraftQuestion(draftQuestion, {
+    draftEmpty,
+    question: questionKey,
+  });
+  if (nextDraftQuestion !== draftQuestion) setDraftQuestion(nextDraftQuestion);
+  /** The question the composer's words answer, if any. */
+  const composerQuestion = nextDraftQuestion === questionKey ? questionInFront : null;
   const questionInFlow = Platform.OS === "android" && sheetUserInput !== null;
   const composerSlotHidden = sheetUserInput !== null || props.creationState?.kind === "failed";
   const pendingMessageEditBlocked =
@@ -1140,22 +1167,22 @@ function ThreadDetailBody(
   const screenAreaHeight = screenHeight ?? windowHeight;
   // Focus comes before the keyboard, so the card makes way in time for it.
   const [questionFieldFocused, setQuestionFieldFocused] = useState(false);
+  const pillCardMaxHeight = Math.min(
+    PILL_CARD_MAX_HEIGHT,
+    screenAreaHeight -
+      navigationHeaderHeight -
+      composerOverlapHeight -
+      PILL_ROOM -
+      PILL_CARD_MARGIN -
+      (isKeyboardVisible || questionFieldFocused
+        ? reservedKeyboardHeight - controlInsets.bottom
+        : 0),
+  );
   const questionLayout = {
     accent: directMessageFeed?.ownBubble ?? {
       background: themeVariables["--color-primary"],
       foreground: themeVariables["--color-primary-foreground"],
     },
-    maxHeight: Math.max(
-      QUESTION_CARD_MIN_HEIGHT,
-      Math.min(
-        QUESTION_CARD_MAX_HEIGHT,
-        screenAreaHeight -
-          navigationHeaderHeight -
-          composerOverlapHeight -
-          PILL_ROOM -
-          (isKeyboardVisible || questionFieldFocused ? reservedKeyboardHeight : 0),
-      ),
-    ),
     onInputFocusChange: (focused: boolean) => {
       setQuestionFieldFocused(focused);
       handleOwnedInputFocusChange(focused);
@@ -1359,9 +1386,8 @@ function ThreadDetailBody(
     // Runs only once the send path has validated the draft and is about to deliver it, so an
     // empty submit, a queued-message edit, or `/feedback` leaves approvals alone.
     const approvalsToDecline = props.activePendingApprovals;
-    // In a bot's chat the composer answers the question its card shows.
-    const answeringQuestion = botQuestion;
-    const answeringInput = directMessage ? props.activePendingUserInput : null;
+    const answeringQuestion = composerQuestion;
+    const answeringInput = props.activePendingUserInput;
     const answerBeforeDispatch =
       answeringQuestion && answeringInput
         ? async (text: string, hasAttachmentsOrContext: boolean) => {
@@ -1370,34 +1396,41 @@ function ThreadDetailBody(
               return false;
             }
             if (hasAttachmentsOrContext) {
-              Dialog.alert("Answer", "Send your answer without attachments or added context.");
+              Dialog.alert(
+                "Answer",
+                "Send your answer without attachments, a quote or added context.",
+              );
               return false;
             }
             const questions = answeringInput.questions;
+            const answered = answerPendingUserInputInWords(
+              answeringQuestion,
+              props.activePendingUserInputDrafts[answeringQuestion.id],
+              text,
+            );
             if (questions.at(-1)?.id !== answeringQuestion.id) {
               props.onChangeUserInputCustomAnswer(
                 answeringInput.requestId,
                 answeringQuestion.id,
-                text,
+                answered.customAnswer ?? text,
               );
               stepBotQuestion(1);
               return "responded" as const;
             }
             const answers = buildPendingUserInputAnswers(questions, {
               ...props.activePendingUserInputDrafts,
-              [answeringQuestion.id]: setPendingUserInputCustomAnswer(
-                answeringQuestion,
-                props.activePendingUserInputDrafts[answeringQuestion.id],
-                text,
-              ),
+              [answeringQuestion.id]: answered,
             });
             if (answers === null) return false;
-            await props.onSubmitUserInput(answers);
-            return "responded" as const;
+            // Words that did not arrive stay in the composer.
+            const sent = await props.onSubmitUserInput(answers);
+            return sent?._tag === "Success" ? ("responded" as const) : false;
           }
         : undefined;
     const declineBeforeDispatch =
-      approvalsToDecline.length > 0 && props.activePendingUserInput === null
+      approvalsToDecline.length > 0 &&
+      (props.activePendingUserInput === null ||
+        frontRequest === props.activePendingApproval?.requestId)
         ? async (text: string, hasAttachmentsOrContext: boolean) => {
             if (scope.aborted || stillSendable?.() === false || props.respondingApprovalId !== null)
               return false;
@@ -1835,6 +1868,10 @@ function ThreadDetailBody(
                         : null
                     }
                     questionLayout={questionLayout}
+                    front={frontRequest}
+                    onFront={bringRequestToFront}
+                    cardMaxHeight={pillCardMaxHeight}
+                    typingInCard={questionFieldFocused}
                     canOperateThread={props.canOperateThread}
                     onOpenThread={openLinkedThread}
                     unseenAsk={
@@ -2051,8 +2088,8 @@ function ThreadDetailBody(
                               : props.botName != null
                                 ? `Or tell ${props.botName} what to do`
                                 : "Send a message to decline and redirect the agent"
-                            : botQuestion
-                              ? botQuestion.allowCustomAnswer === false
+                            : composerQuestion
+                              ? composerQuestion.allowCustomAnswer === false
                                 ? "Choose an option above"
                                 : "Or type your answer"
                               : props.botName != null

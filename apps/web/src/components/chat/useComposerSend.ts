@@ -578,21 +578,31 @@ export function useComposerSend(input: ComposerSendInput) {
         sendCtx.previewAnnotations.length > 0 ||
         sendCtx.reviewComments.length > 0 ||
         sendCtx.threadContexts.length > 0 ||
-        sendCtx.environmentContexts.length > 0;
-      if (sendCtx.pillQuestion.allowCustomAnswer === false || more) {
+        sendCtx.environmentContexts.length > 0 ||
+        Boolean(useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.replyTo);
+      if (!sendCtx.pillQuestion.takesWords || more) {
         toastManager.add(
           stackedThreadToast({
             type: "warning",
             title: more ? "Answers take text only" : "Choose one of the options",
             description: more
-              ? "Remove the attachments and context, or answer the question first."
+              ? "Remove the attachments, quote and context, or answer the question first."
               : "This question needs one of the answers above.",
           }),
         );
         return;
       }
       if (answer === "") return;
-      onAnswerActivePendingUserInputInWords(answer);
+      if (!onAnswerActivePendingUserInputInWords(answer)) {
+        toastManager.add(
+          stackedThreadToast({
+            type: "info",
+            title: "Still sending your answer",
+            description: "Send this once it goes through.",
+          }),
+        );
+        return;
+      }
       promptRef.current = "";
       setComposerDraftPrompt(composerDraftTarget, "");
       composerRef.current?.resetCursorState();

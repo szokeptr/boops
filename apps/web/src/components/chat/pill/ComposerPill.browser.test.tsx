@@ -18,6 +18,7 @@ vi.mock("../../../state/progress", () => ({
 
 import { ComposerPill, type ComposerPillProps } from "./ComposerPill";
 import { publishDictation } from "./dictationStore";
+import { useFrontRequest } from "./useFrontRequest";
 
 const NOTHING = {
   environmentId: EnvironmentId.make("env"),
@@ -39,6 +40,8 @@ const NOTHING = {
   },
   approval: null,
   question: null,
+  front: null,
+  onFront: () => undefined,
   onOpenThread: () => undefined,
   unseenAsk: null,
   notices: [],
@@ -247,7 +250,17 @@ it("opens an approval by itself, keeps it open, and makes room for it", async ()
   await expect.element(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
 });
 
-it("asks one thing at a time, and brings another request to the front on a press", async () => {
+/** The pill as its conversation drives it: whichever request came first stays in front. */
+function Asking(props: Pick<ComposerPillProps, "approval" | "question">) {
+  const { approval, question } = props;
+  const [front, onFront] = useFrontRequest([
+    ...(approval ? [approval.request.requestId] : []),
+    ...(question ? [question.prompt.requestId] : []),
+  ]);
+  return pill({ approval, question, front, onFront });
+}
+
+it("asks one thing at a time, and changes it only when the user does", async () => {
   setup();
   const onToggleOption = vi.fn();
   const question = {
@@ -291,17 +304,42 @@ it("asks one thing at a time, and brings another request to the front on a press
     cwd: undefined,
     onRespond: async () => undefined,
   } satisfies ComposerPillProps["approval"];
-  await using screen = await render(pill({ approval, question }));
-  const option = screen.getByRole("button", { name: "Vienna" });
-  await expect.element(screen.getByText("npm run db:reset")).toBeVisible();
-  await expect.element(option).not.toBeInTheDocument();
-  await screen.getByRole("button", { name: "The agent has a question" }).click();
-  await expect.element(screen.getByText("npm run db:reset")).not.toBeInTheDocument();
-  await option.click();
+  await using screen = await render(<Asking approval={null} question={question} />);
+  const command = screen.getByText("npm run db:reset");
+  await screen.getByRole("button", { name: "Something else" }).click();
+  const field = screen.getByRole("textbox", { name: "Your answer" });
+  await expect.element(field).toHaveFocus();
+
+  // An approval presses more, but it must not take the place of an answer being written.
+  await screen.rerender(<Asking approval={approval} question={question} />);
+  const waiting = screen.getByRole("button", { name: "The agent wants to run a command" });
+  await expect.element(waiting).toBeVisible();
+  await expect.element(field).toHaveFocus();
+  await expect.element(command).not.toBeInTheDocument();
+  // Nor does speaking hide the question it may be the answer to.
+  await act(() =>
+    publishDictation("draft", {
+      phase: "transcribing",
+      error: null,
+      errorAction: null,
+      startedAt: null,
+      stream: null,
+      start: () => undefined,
+      cancel: () => undefined,
+    }),
+  );
+  await expect.element(screen.getByText("Transcribing…").first()).toBeVisible();
+  await expect.element(field).toHaveFocus();
+  await act(() => publishDictation("draft", null));
+
+  await screen.getByRole("button", { name: "Vienna" }).click();
   expect(onToggleOption).toHaveBeenCalledWith("city", "Vienna");
-  // Answered, it leaves; what waited behind it is in front again.
-  await screen.rerender(pill({ approval }));
-  await expect.element(screen.getByText("npm run db:reset")).toBeVisible();
+  await waiting.click();
+  await expect.element(command).toBeVisible();
+  await screen.getByRole("button", { name: "The agent has a question" }).click();
+  await expect.element(command).not.toBeInTheDocument();
+  await screen.rerender(<Asking approval={approval} question={null} />);
+  await expect.element(command).toBeVisible();
 });
 
 it("comes and goes without changing the height its conversation is laid out against", async () => {

@@ -227,7 +227,7 @@ import { useKnownTerminalSessions, useThreadRunningTerminalIds } from "../state/
 import { useEnvironmentQuery } from "../state/query";
 import { useEnvironmentScope } from "~/state/session";
 import { primaryServerAvailableEditorsAtom, primaryServerKeybindingsAtom } from "../state/server";
-import { threadEnvironment } from "../state/threads";
+import { childThreadRequestsAtom, threadEnvironment } from "../state/threads";
 import { resolveProviderSkillsForCwd } from "@t3tools/client-runtime/providerSkills";
 import { vcsEnvironment } from "../state/vcs";
 import {
@@ -343,6 +343,7 @@ import { ChatTerminalDrawers } from "./chat/ChatTerminalDrawers";
 import { ChatRightPanel } from "./chat/ChatRightPanel";
 import { useDraftEnvironmentRouting } from "./chat/useDraftEnvironmentRouting";
 import { ComposerPill } from "./chat/pill/ComposerPill";
+import { useFrontRequest } from "./chat/pill/useFrontRequest";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import { useDelayedStatus } from "../hooks/useDelayedStatus";
 import { useTimelineFollow } from "./chat/useTimelineFollow";
@@ -3012,6 +3013,35 @@ export default function ChatView(props: ChatViewProps) {
     (folders: Parameters<ChatComposerHandle["addDroppedFolders"]>[0]) =>
       composerRef.current?.addDroppedFolders(folders),
   );
+  const pillApproval = pendingApprovals.find(
+    (approval) => !heldApprovalRequestIds.has(approval.requestId),
+  );
+  const pillQuestion =
+    isBotConversation &&
+    activePendingUserInput !== null &&
+    !heldApprovalRequestIds.has(activePendingUserInput.requestId)
+      ? activePendingUserInput
+      : null;
+  const childRequests = useAtomValue(childThreadRequestsAtom(activeThreadRef));
+  // In the pill's own order. The pill and the composer both follow the one in front.
+  const [frontRequest, bringRequestToFront] = useFrontRequest([
+    ...(pillApproval === undefined ? [] : [pillApproval.requestId]),
+    ...childRequests.approvals.map(({ approval }) => approval.requestId),
+    ...(pillQuestion === null ? [] : [pillQuestion.requestId]),
+    ...childRequests.questions.map(({ question }) => question.requestId),
+  ]);
+  const shownQuestion = activePendingProgress?.activeQuestion;
+  const composerPillQuestion =
+    pillQuestion !== null &&
+    shownQuestion &&
+    frontRequest === pillQuestion.requestId &&
+    pillQuestion.responseCapability !== "not_resumable"
+      ? {
+          key: `${pillQuestion.requestId}:${shownQuestion.id}`,
+          takesWords: shownQuestion.allowCustomAnswer !== false,
+        }
+      : null;
+
   // Above the early return, where React Compiler can cache it for the side chat pane.
   const sideChatParentPanel = { runShellCommand: runSideChatShellCommandStable };
 
@@ -3027,15 +3057,6 @@ export default function ChatView(props: ChatViewProps) {
           activeThreadShell?.hasPendingUserInput === true
         ? "input"
         : null;
-  const pillApproval = pendingApprovals.find(
-    (approval) => !heldApprovalRequestIds.has(approval.requestId),
-  );
-  const pillQuestion =
-    isBotConversation &&
-    activePendingUserInput !== null &&
-    !heldApprovalRequestIds.has(activePendingUserInput.requestId)
-      ? activePendingUserInput
-      : null;
   const composerPill = (
     <ComposerPill
       key={routeThreadKey}
@@ -3087,6 +3108,8 @@ export default function ChatView(props: ChatViewProps) {
               onChangeCustomAnswer: onChangeActivePendingUserInputCustomAnswer,
             }
       }
+      front={frontRequest}
+      onFront={bringRequestToFront}
       onOpenThread={onOpenRelatedThreadStable}
       unseenAsk={
         // A question is on the pill or the composer already; anything else sits in the timeline.
@@ -3585,6 +3608,7 @@ export default function ChatView(props: ChatViewProps) {
                               pendingApprovals={pendingApprovals}
                               onHeldRequestIdsChange={onHeldRequestIdsChange}
                               pendingUserInputs={pendingUserInputs}
+                              pillQuestion={composerPillQuestion}
                               activePendingProgress={activePendingProgress}
                               activePendingResolvedAnswers={activePendingResolvedAnswers}
                               activePendingIsResponding={activePendingIsResponding}

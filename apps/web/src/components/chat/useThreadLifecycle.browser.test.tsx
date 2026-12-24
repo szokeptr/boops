@@ -30,11 +30,6 @@ vi.mock(import("../../hooks/useThreadActions"), async (importOriginal) => ({
   useAcknowledgeThreadWoke: (() => () => undefined) as never,
 }));
 
-vi.mock(import("../../state/entities"), async (importOriginal) => ({
-  ...(await importOriginal()),
-  useChildThreadInputs: (() => []) as never,
-}));
-
 import { render } from "../../../test/render";
 import { useThreadLifecycle } from "./useThreadLifecycle";
 

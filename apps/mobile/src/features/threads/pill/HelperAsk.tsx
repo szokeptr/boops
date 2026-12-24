@@ -91,6 +91,7 @@ export function HelperApproval(props: {
         canOperateThread={canRespond}
         approval={approval}
         respondingApprovalId={responding ? approval.requestId : null}
+        goneHint="Open its conversation to go on."
         onRespond={(requestId, decision) =>
           answer(() =>
             respond({
@@ -105,7 +106,7 @@ export function HelperApproval(props: {
 }
 
 export function HelperQuestion(
-  props: Pick<PillQuestionCardProps, "accent" | "maxHeight" | "onInputFocusChange"> & {
+  props: Pick<PillQuestionCardProps, "accent" | "onInputFocusChange"> & {
     readonly entry: ChildThreadQuestion;
     readonly onOpen: () => void;
   },
@@ -118,8 +119,10 @@ export function HelperQuestion(
   const dismiss = useAtomCommand(threadEnvironment.dismissUserInput, { reportFailure: false });
   const { answer, error, responding } = useChildAnswer("Failed to send your answer.");
   // The same drafts the child's own conversation shows, should the user go there halfway.
-  const { drafts, setCustomAnswer, setOption } = useUserInputDrafts(thread, request);
-  const [questionIndex, setQuestionIndex] = useState(0);
+  const { drafts, questionIndex, setCustomAnswer, setOption, showQuestion } = useUserInputDrafts(
+    thread,
+    request,
+  );
   return (
     <FromChild title={title} error={error} onOpen={props.onOpen}>
       <PillQuestionCard
@@ -131,8 +134,8 @@ export function HelperQuestion(
         responding={responding}
         onSelectOption={setOption}
         onChangeCustomAnswer={setCustomAnswer}
-        onAdvance={() => setQuestionIndex(questionIndex + 1)}
-        onBack={() => setQuestionIndex(questionIndex - 1)}
+        onAdvance={() => showQuestion(questionIndex + 1)}
+        onBack={() => showQuestion(questionIndex - 1)}
         onSubmit={(answers) =>
           void answer(() => respond({ environmentId, input: { threadId, requestId, answers } }))
         }
@@ -140,7 +143,6 @@ export function HelperQuestion(
           void answer(() => dismiss({ environmentId, input: { threadId, requestId } }))
         }
         accent={props.accent}
-        maxHeight={props.maxHeight}
         onInputFocusChange={props.onInputFocusChange}
       />
     </FromChild>

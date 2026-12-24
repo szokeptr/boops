@@ -19,7 +19,6 @@ import { applyOrchestrationV2ProjectionEvent } from "./orchestrationV2Projection
 import { v2Now, v2Projection, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 import {
   createQuestionHistoryProjector,
-  childThreadsAskingElsewhere,
   createChildThreadRequestsAtom,
   type PendingThreadRequests,
   derivePendingThreadRequests,
@@ -609,25 +608,26 @@ it("carries what children ask to their parent, each to its own thread", () => {
       userInputs: [],
     }),
   );
-  const readDetails = vi.fn((ref: ScopedThreadRef) => details(threadKey(ref)));
+  const readDetails = (ref: ScopedThreadRef) => details(threadKey(ref));
+  const remoteKey = threadKey({ environmentId: remote, threadId: childId });
+  const errors = Atom.family((_key: string) => Atom.make<string | null>(null));
   const requestsAtom = createChildThreadRequestsAtom({
     childThreadInputsAtom: () => children,
     pendingRequestsAtom: readDetails,
+    errorAtom: (ref) => errors(threadKey(ref)),
   });
   const registry = AtomRegistry.make();
   const unmount = registry.mount(requestsAtom(parent));
-  const pending = registry.get(requestsAtom(parent));
+  const read = () => registry.get(requestsAtom(parent));
+  const pending = read();
   expect(pending.approvals.map((entry) => entry.thread)).toEqual(
     [local, remote].map((environmentId) => ({ environmentId, threadId: childId })),
   );
   expect(pending.approvals.map((entry) => entry.title)).toEqual(["local", "remote"]);
   expect(pending.questions).toEqual([]);
 
-  registry.set(details(threadKey({ environmentId: remote, threadId: childId })), {
-    approvals: [],
-    userInputs: [question],
-  });
-  const mixed = registry.get(requestsAtom(parent));
+  registry.set(details(remoteKey), { approvals: [], userInputs: [question] });
+  const mixed = read();
   expect(mixed.approvals).toEqual([pending.approvals[0]]);
   expect(mixed.questions).toEqual([
     {
@@ -637,29 +637,26 @@ it("carries what children ask to their parent, each to its own thread", () => {
       question,
     },
   ]);
+  expect(mixed.elsewhere).toEqual([]);
   // A child that streams on re-announces itself without asking anything new.
   registry.set(
     children,
     registry.get(children).map((child) => ({ ...child })),
   );
-  expect(registry.get(requestsAtom(parent))).toBe(mixed);
-  // What nothing here can answer, such as a secret, still needs the way into its thread.
-  expect(childThreadsAskingElsewhere(registry.get(children), mixed)).toEqual([]);
-  expect(
-    childThreadsAskingElsewhere(registry.get(children), { ...mixed, questions: [] }).map(
-      (child) => child.environmentId,
-    ),
-  ).toEqual([remote]);
+  expect(read()).toBe(mixed);
 
-  readDetails.mockClear();
-  registry.set(
-    children,
-    registry
-      .get(children)
-      .map((child) => ({ ...child, hasPendingApprovals: false, hasPendingUserInput: false })),
-  );
-  expect(registry.get(requestsAtom(parent))).toEqual({ approvals: [], questions: [] });
-  expect(readDetails).not.toHaveBeenCalled();
+  // What nothing here can answer, such as a secret, still needs the way into its thread. So does
+  // a child that cannot be read, but not one that is only loading.
+  const elsewhere = () => read().elsewhere.map((child) => child.environmentId);
+  registry.set(details(remoteKey), { approvals: [], userInputs: [] });
+  expect(elsewhere()).toEqual([remote]);
+  registry.set(details(remoteKey), null);
+  expect(elsewhere()).toEqual([]);
+  registry.set(errors(remoteKey), "offline");
+  expect(elsewhere()).toEqual([remote]);
+
+  registry.set(children, []);
+  expect(read()).toEqual({ approvals: [], questions: [], elsewhere: [] });
   unmount();
   registry.dispose();
 });

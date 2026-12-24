@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  answerPendingUserInputInWords,
   buildPendingUserInputAnswers,
   isPendingUserInputOptionSelected,
   resolvePendingUserInputAnswer,
@@ -104,6 +105,17 @@ describe("resolvePendingUserInputAnswer", () => {
       ),
     ).toBeNull();
   });
+});
+
+it("adds a message to the options already picked, where several can be right", () => {
+  const picked = { selectedOptionValues: ["Node.js"] };
+  const many = { ...singleSelectQuestion, multiSelect: true };
+  expect(answerPendingUserInputInWords(many, picked, "and Bun").customAnswer).toBe(
+    "Node.js, and Bun",
+  );
+  expect(answerPendingUserInputInWords(singleSelectQuestion, picked, "Bun").customAnswer).toBe(
+    "Bun",
+  );
 });
 
 describe("togglePendingUserInputOptionSelection", () => {

@@ -1,7 +1,7 @@
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import type { RuntimeRequestId, ScopedThreadRef } from "@t3tools/contracts";
 import { CheckIcon, ChevronLeftIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
 import { cn } from "~/lib/utils";
 import { markdownProseDirection, textDirection } from "~/textDirection";
@@ -49,6 +49,12 @@ export function QuestionCard(props: QuestionCardProps) {
     shortcutIndex: NO_SHORTCUT,
   });
   const [customOpenQuestionId, setCustomOpenQuestionId] = useState<string | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const focused = useRef(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a control that leaves with its question drops the browser's focus, which belongs in the card
+  useLayoutEffect(() => {
+    if (focused.current && document.activeElement === document.body) root.current?.focus();
+  });
   if (!activeQuestion) return null;
 
   const { options } = activeQuestion;
@@ -70,8 +76,16 @@ export function QuestionCard(props: QuestionCardProps) {
       )}
       role="group"
       aria-label={activeQuestion.header || "Question"}
-      data-pill-question=""
-      className="flex flex-col text-sm"
+      data-pill-request="question"
+      ref={root}
+      tabIndex={-1}
+      onFocus={() => {
+        focused.current = true;
+      }}
+      onBlur={(event) => {
+        focused.current = event.currentTarget.contains(event.relatedTarget);
+      }}
+      className="flex flex-col text-sm outline-none"
     >
       <div className="max-h-[min(26rem,45dvh)] overflow-y-auto overscroll-contain [scrollbar-width:thin]">
         <div className="flex items-start gap-3 px-2.5 pt-2 pb-1.5">

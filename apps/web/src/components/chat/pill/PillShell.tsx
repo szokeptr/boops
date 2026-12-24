@@ -1,4 +1,4 @@
-import { bringToFront, type PillKind } from "@t3tools/client-runtime/state/pill";
+import { arrangeRequests, isRequest, type PillKind } from "@t3tools/client-runtime/state/pill";
 import { ArrowDownIcon, ChevronDownIcon } from "lucide-react";
 import {
   type CSSProperties,
@@ -82,15 +82,20 @@ function makeRoom(card: HTMLDivElement | null) {
   };
 }
 
-/** Focus inside a card that closes goes to the pill, or to the composer once nothing opens there. */
-function keepFocus(card: HTMLDivElement) {
+/**
+ * Focus inside a card that closes goes to the request that takes its place. Otherwise it goes on
+ * to the composer once a request is answered, and back to the pill from a card someone opened.
+ */
+function keepFocus(card: HTMLDivElement, asks: boolean) {
   if (!card.contains(document.activeElement)) return;
   const pill = card.closest("[data-pill]");
   const composer = card.closest("[data-chat-composer-stack]");
   queueMicrotask(() => {
     if (card.isConnected) return;
+    const find = (selector: string) => pill?.querySelector<HTMLElement>(selector);
     const next =
-      pill?.querySelector<HTMLElement>("[data-pill-face]:enabled") ??
+      find("[data-pill-request]:not([inert] *)") ??
+      (asks ? null : find("[data-pill-face]:enabled")) ??
       composer?.querySelector<HTMLElement>('[data-testid="composer-editor"]');
     next?.focus();
   });
@@ -103,7 +108,7 @@ function attachCard(asks: boolean) {
     const releaseRoom = asks ? makeRoom(card) : undefined;
     const leave = faceLeaves(card);
     return () => {
-      keepFocus(card);
+      keepFocus(card, asks);
       leave?.();
       releaseRoom?.();
     };
@@ -159,6 +164,8 @@ function Face(props: {
   readonly state: PillState;
   readonly open: boolean;
   readonly opens: boolean;
+  /** Its card waits for an answer rather than informs. */
+  readonly asks: boolean;
   readonly onToggle: () => void;
 }) {
   const { state, open, opens } = props;
@@ -198,7 +205,7 @@ function Face(props: {
         onClick={props.onToggle}
       >
         {face}
-        {opens && state.asks ? (
+        {opens && props.asks ? (
           <ChevronDownIcon
             aria-hidden
             className={cn(
@@ -224,21 +231,25 @@ function Face(props: {
 
 function Pill(props: {
   readonly state: PillState;
+  /** The open request; under a face that presses more it keeps its card. */
+  readonly request: PillState | null;
   readonly behind: ReadonlyArray<PillState>;
   readonly tint: string | null;
-  readonly onPick: (id: string) => void;
+  readonly onFront: (id: string) => void;
 }) {
   const { state, behind } = props;
+  const shown = props.request ?? state;
+  const asks = shown.asks === true;
   const [toggle, setToggle] = useState<PillToggle | null>(null);
-  // What someone opened or closed by hand holds for that state alone, not for its next turn. A
-  // question keeps its choice while something brief, such as dictation, holds the pill.
-  if (toggle !== null && toggle.id !== state.id && !toggle.asks) setToggle(null);
+  // What someone opened or closed by hand holds for that card alone, not for its next turn. A
+  // request keeps its choice while another one is in front.
+  if (toggle !== null && toggle.id !== shown.id && !toggle.asks) setToggle(null);
   // The state the pointer rests on, by id: what replaces it under the pointer does not open.
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const hovered = hoveredId === state.id;
-  const opens = state.card != null || behind.length > 0;
-  const asked = toggle?.id === state.id ? toggle.open : null;
-  const open = opens && (asked ?? (state.asks === true || hovered));
+  const opens = shown.card != null || behind.length > 0;
+  const asked = toggle?.id === shown.id ? toggle.open : null;
+  const open = opens && (asked ?? (asks || hovered));
   const hoverTimer = useRef<number | undefined>(undefined);
   const hover = (id: string | null) => {
     window.clearTimeout(hoverTimer.current);
@@ -254,10 +265,10 @@ function Pill(props: {
     window.clearTimeout(hoverTimer.current);
     setHoveredId(null);
     // Closed is how everything but a question rests, so only a question has to remember it.
-    setToggle(next || state.asks ? { id: state.id, open: next, asks: state.asks === true } : null);
+    setToggle(next || asks ? { id: shown.id, open: next, asks } : null);
   };
   const close = useEffectEvent(() => setOpen(false));
-  const closesOutside = open && state.asks !== true;
+  const closesOutside = open && !asks;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listens for a press outside the open card and for Escape, which nothing inside it can see
   useEffect(() => {
     if (!closesOutside) return;
@@ -307,11 +318,11 @@ function Pill(props: {
       >
         {open ? (
           <div
-            key={`card:${state.id}`}
-            ref={state.asks ? attachAskCard : attachInfoCard}
+            key={`card:${shown.id}`}
+            ref={asks ? attachAskCard : attachInfoCard}
             className="pill-card-in min-w-0 p-1.5 pb-0 text-xs"
           >
-            {state.card}
+            {shown.card}
             {state.wideActions && state.actions ? (
               <div className="flex flex-wrap items-center gap-1 px-1 pt-1 @lg:hidden">
                 {state.actions}
@@ -321,28 +332,24 @@ function Pill(props: {
               <div
                 className={cn(
                   "max-h-[min(20rem,40dvh)] overflow-y-auto overscroll-contain [scrollbar-width:thin]",
-                  state.card != null && "mt-1.5 border-t border-foreground/8 pt-1.5",
+                  shown.card != null && "mt-1.5 border-t border-foreground/8 pt-1.5",
                 )}
               >
-                {behind.map((item) => {
-                  // One request is open at a time; a waiting one is a row that takes its place.
-                  const waits = item.asks === true && item.actions === undefined;
-                  return (
-                    <div key={item.id}>
-                      {/* A list of work in progress names each piece itself. */}
-                      {item.kind === "progress" && item.card != null ? null : (
-                        <PillRow
-                          icon={item.icon}
-                          label={item.label}
-                          detail={item.clock ?? (item.card == null ? item.detail : undefined)}
-                          actions={item.actions}
-                          onClick={waits && state.asks ? () => props.onPick(item.id) : undefined}
-                        />
-                      )}
-                      {waits ? null : item.card}
-                    </div>
-                  );
-                })}
+                {behind.map((item) => (
+                  <div key={item.id}>
+                    {/* A list of work in progress names each piece itself. */}
+                    {item.kind === "progress" && item.card != null ? null : (
+                      <PillRow
+                        icon={item.icon}
+                        label={item.label}
+                        detail={item.clock ?? (item.card == null ? item.detail : undefined)}
+                        actions={item.actions}
+                        onClick={isRequest(item) ? () => props.onFront(item.id) : undefined}
+                      />
+                    )}
+                    {isRequest(item) ? null : item.card}
+                  </div>
+                ))}
               </div>
             ) : null}
             <div aria-hidden className="mx-2 mt-1.5 h-px bg-foreground/8" />
@@ -353,8 +360,9 @@ function Pill(props: {
             state={state}
             open={open}
             opens={opens}
+            asks={asks}
             // Opened by the pointer resting on it, a click keeps it open.
-            onToggle={() => setOpen(!open || (asked === null && state.asks !== true))}
+            onToggle={() => setOpen(!open || (asked === null && !asks))}
           />
         </div>
       </div>
@@ -374,6 +382,9 @@ function Pill(props: {
 export function PillShell(props: {
   readonly face: PillState | null;
   readonly behind: ReadonlyArray<PillState>;
+  /** The request whose card is open, by the id of its state. */
+  readonly front: string | null;
+  readonly onFront: (id: string) => void;
   /** The bot's coat, mixed faintly into the glass. */
   readonly tint: string | null;
   readonly scroll: { readonly summary: string | null; readonly onClick: () => void } | null;
@@ -381,8 +392,7 @@ export function PillShell(props: {
   readonly below?: boolean | undefined;
 }) {
   const { below = false, scroll } = props;
-  const [picked, setPicked] = useState<string | null>(null);
-  const { face, behind } = bringToFront(props, picked);
+  const { face, request, behind } = arrangeRequests(props, props.front);
   return (
     <div
       data-pill-anchor=""
@@ -394,7 +404,13 @@ export function PillShell(props: {
     >
       <div data-pill-ghosts="" className="group/pill relative">
         {face === null ? null : (
-          <Pill state={face} behind={behind} tint={props.tint} onPick={setPicked} />
+          <Pill
+            state={face}
+            request={request}
+            behind={behind}
+            tint={props.tint}
+            onFront={props.onFront}
+          />
         )}
         {scroll === null ? null : (
           <div

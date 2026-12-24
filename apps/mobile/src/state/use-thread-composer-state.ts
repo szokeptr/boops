@@ -668,7 +668,7 @@ export function useThreadComposerState() {
     if (beforeDispatch !== undefined) {
       const response = await beforeDispatch(
         text,
-        attachments.length > 0 || draft.context !== undefined,
+        attachments.length > 0 || draft.context !== undefined || reply !== null,
       );
       if (!response) return null;
       // A context paste still landing, or any draft or settings change while approvals were

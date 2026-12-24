@@ -24,6 +24,8 @@ const DETAIL_LABEL: Record<PendingApproval["requestKind"], string> = {
 export function ApprovalCard(props: {
   readonly approval: PendingApproval;
   readonly name: string;
+  /** What to do about a request that can no longer be answered. */
+  readonly goneHint?: string;
   readonly cwd: string | undefined;
   readonly threadRef: ScopedThreadRef | undefined;
   readonly disabled: boolean;
@@ -35,9 +37,11 @@ export function ApprovalCard(props: {
   return (
     <div
       role="group"
+      data-pill-request=""
+      tabIndex={-1}
       aria-label={approvalTitle(approval, name)}
       data-v2-item-type="approval_request"
-      className="flex flex-col gap-2.5 p-2 pb-1 text-sm"
+      className="flex flex-col gap-2.5 p-2 pb-1 text-sm outline-none"
     >
       {approval.reason ? (
         <p className="select-text text-foreground/80 text-pretty wrap-anywhere">
@@ -75,7 +79,7 @@ export function ApprovalCard(props: {
         </div>
       ) : (
         <p className="text-warning-foreground">
-          This request can no longer be answered. Stop {name} and ask again.
+          This request can no longer be answered. {props.goneHint ?? `Stop ${name} and ask again.`}
         </p>
       )}
       {approval.fullAccessOverride ? (

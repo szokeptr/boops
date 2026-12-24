@@ -58,6 +58,12 @@ const userInputDraftsByRequestKeyAtom = Atom.make<
   Record<string, Record<string, PendingUserInputDraftAnswer>>
 >({}).pipe(Atom.keepAlive, Atom.withLabel("mobile:user-input-drafts"));
 
+/** Which of a request's questions is on show, for a card that comes and goes. */
+const questionIndexByRequestKeyAtom = Atom.make<Record<string, number>>({}).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("mobile:question-index"),
+);
+
 // Writes start from the suggested answer the user was looking at.
 function seededDraft(
   drafts: Record<string, PendingUserInputDraftAnswer> | undefined,
@@ -113,6 +119,12 @@ export function useUserInputDrafts(
   const stored = useAtomValue(userInputDraftsByRequestKeyAtom)[requestKey];
   return {
     drafts: seedUserInputDraftAnswers(request.questions, stored ?? {}),
+    questionIndex: useAtomValue(questionIndexByRequestKeyAtom)[requestKey] ?? 0,
+    showQuestion: (index: number) =>
+      appAtomRegistry.set(questionIndexByRequestKeyAtom, {
+        ...appAtomRegistry.get(questionIndexByRequestKeyAtom),
+        [requestKey]: index,
+      }),
     setOption: (question: ThreadUserInputQuestion, value: string) =>
       setUserInputDraftOption(requestKey, question, value),
     setCustomAnswer: (question: ThreadUserInputQuestion, text: string) =>
@@ -134,6 +146,14 @@ function pruneResolvedRequestDrafts(
     pendingRequestIds,
   );
   if (prunedDrafts !== drafts) appAtomRegistry.set(userInputDraftsByRequestKeyAtom, prunedDrafts);
+  const indexes = appAtomRegistry.get(questionIndexByRequestKeyAtom);
+  const prunedIndexes = pruneResolvedUserInputDrafts(
+    indexes,
+    environmentId,
+    threadId,
+    pendingRequestIds,
+  );
+  if (prunedIndexes !== indexes) appAtomRegistry.set(questionIndexByRequestKeyAtom, prunedIndexes);
 
   const prefix = questionAttachmentDraftPrefix(environmentId, threadId);
   const attachmentDrafts = appAtomRegistry.get(questionAttachmentDraftsAtom(prefix));

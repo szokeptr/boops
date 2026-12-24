@@ -199,10 +199,6 @@ export function useQuietThreadShell(ref: ScopedThreadRef | null): EnvironmentThr
   );
 }
 
-export function useChildThreadInputs(ref: ScopedThreadRef) {
-  return useAtomValue(environmentThreadShells.childThreadInputsAtom(ref));
-}
-
 const NO_SIDE_CHATS_ATOM = Atom.make<ReadonlyArray<EnvironmentThreadShell>>([]).pipe(
   Atom.withLabel("mobile-side-chats:none"),
 );

@@ -9,11 +9,15 @@ import {
 import type { ThreadUserInputQuestion } from "@t3tools/client-runtime/state/thread-requests";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { markdownProseDirection } from "@t3tools/shared/textDirection";
-import { type ReactNode, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import { Pressable, View } from "react-native";
 
 import { SymbolView } from "../../../components/ui/AppSymbol";
-import { AppText as Text, AppTextInput as TextInput } from "../../../components/ui/AppText";
+import {
+  AppText as Text,
+  AppTextInput as TextInput,
+  type AppTextInputProps,
+} from "../../../components/ui/AppText";
 import { cn } from "../../../lib/cn";
 import type { PendingUserInput } from "../../../lib/threadActivity";
 import { type BotAccent, LetterBadge } from "../BotAnsweredQuestionCard";
@@ -34,8 +38,6 @@ export interface PillQuestionCardProps {
   readonly onDismiss: () => void;
   /** The bot's colour, which a picked option wears. */
   readonly accent: BotAccent;
-  /** What the header, the keyboard and the composer leave for the card. */
-  readonly maxHeight: number;
   readonly onInputFocusChange: (focused: boolean) => void;
 }
 
@@ -80,12 +82,7 @@ export function PillQuestionCard(props: PillQuestionCardProps) {
   };
 
   return (
-    <ScrollView
-      keyboardShouldPersistTaps="handled"
-      nestedScrollEnabled
-      alwaysBounceVertical={false}
-      style={{ maxHeight: props.maxHeight }}
-    >
+    <View>
       <View className="flex-row items-start gap-2 pb-1 pl-2 pr-1 pt-1.5">
         <View className="min-w-0 flex-1">
           <QuestionText
@@ -171,7 +168,7 @@ export function PillQuestionCard(props: PillQuestionCardProps) {
           {question.options.length === 0 ? null : (
             <LetterBadge letter={optionLetter(question.options.length)} accent={accent} />
           )}
-          <TextInput
+          <AnswerInput
             // Opened by hand it takes the keyboard; a question that only takes words does not.
             autoFocus={opened}
             multiline
@@ -186,10 +183,9 @@ export function PillQuestionCard(props: PillQuestionCardProps) {
             editable={!disabled}
             value={written}
             onChangeText={(text) => props.onChangeCustomAnswer(question, text)}
-            onFocus={() => props.onInputFocusChange(true)}
-            onBlur={() => {
-              props.onInputFocusChange(false);
-              setOpenedId(null);
+            onFocusChange={(focused) => {
+              props.onInputFocusChange(focused);
+              if (!focused) setOpenedId(null);
             }}
             className="max-h-28 min-h-6.5 min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 pb-0 pt-0.5"
           />
@@ -234,8 +230,26 @@ export function PillQuestionCard(props: PillQuestionCardProps) {
             : "This question can no longer be answered."}
         </Text>
       )}
-    </ScrollView>
+    </View>
   );
+}
+
+/** A field that also reports losing focus when it unmounts, which never emits a blur. */
+function AnswerInput({
+  onFocusChange,
+  ...input
+}: AppTextInputProps & { readonly onFocusChange: (focused: boolean) => void }) {
+  const focused = useRef(false);
+  const change = (next: boolean) => {
+    focused.current = next;
+    onFocusChange(next);
+  };
+  const release = useEffectEvent(() => {
+    if (focused.current) change(false);
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- gives the keyboard's room back on unmount
+  useEffect(() => () => release(), []);
+  return <TextInput {...input} onFocus={() => change(true)} onBlur={() => change(false)} />;
 }
 
 const optionLetter = (index: number) =>

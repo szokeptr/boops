@@ -385,34 +385,34 @@ export interface ChildThreadQuestion extends ChildThreadRequest {
 export interface ChildThreadRequests {
   readonly approvals: ReadonlyArray<ChildThreadApproval>;
   readonly questions: ReadonlyArray<ChildThreadQuestion>;
+  /** Children that wait for something their parent cannot answer for them, such as a secret. */
+  readonly elsewhere: ReadonlyArray<EnvironmentThreadShell>;
 }
 
-const NO_CHILD_REQUESTS: ChildThreadRequests = { approvals: [], questions: [] };
+const NO_CHILD_REQUESTS: ChildThreadRequests = { approvals: [], questions: [], elsewhere: [] };
 
 /** `previous` while its entries still say the same, so a child's streaming re-renders nothing. */
-function keepEntries<T extends ChildThreadRequest>(
+function keepEntries<T>(
   previous: ReadonlyArray<T>,
   next: ReadonlyArray<T>,
-  request: (entry: T) => object,
+  same: (left: T, right: T) => boolean,
 ): ReadonlyArray<T> {
-  const same =
-    next.length === previous.length &&
-    next.every((entry, index) => {
-      const old = previous[index]!;
-      return (
-        request(old) === request(entry) &&
-        old.title === entry.title &&
-        threadKey(old.thread) === threadKey(entry.thread)
-      );
-    });
-  return same ? previous : next;
+  return next.length === previous.length &&
+    next.every((entry, index) => same(previous[index]!, entry))
+    ? previous
+    : next;
 }
+
+const sameAsker = (left: ChildThreadRequest, right: ChildThreadRequest) =>
+  left.title === right.title && threadKey(left.thread) === threadKey(right.thread);
 
 export function createChildThreadRequestsAtom(input: {
   readonly childThreadInputsAtom: (
     ref: ScopedThreadRef,
   ) => Atom.Atom<ReadonlyArray<EnvironmentThreadShell>>;
   readonly pendingRequestsAtom: (ref: ScopedThreadRef) => Atom.Atom<PendingThreadRequests | null>;
+  /** Why a child's requests could not be read, or null. */
+  readonly errorAtom: (ref: ScopedThreadRef) => Atom.Atom<string | null>;
 }) {
   const family = Atom.family((key: string) => {
     let previous = NO_CHILD_REQUESTS;
@@ -420,29 +420,41 @@ export function createChildThreadRequestsAtom(input: {
       // Only a child that asks something is in this list, so only it needs a detail subscription.
       const children = get(input.childThreadInputsAtom(parseThreadKey(key))).map((child) => {
         const thread = { environmentId: child.environmentId, threadId: child.id };
-        const pending =
-          child.hasPendingApprovals || child.hasPendingUserInput
-            ? get(input.pendingRequestsAtom(thread))
-            : null;
         const asker = { thread, title: child.title, sideChat: child.lineage.sideChat === true };
-        return { asker, pending };
+        return { child, asker, pending: get(input.pendingRequestsAtom(thread)) };
       });
       const approvals = keepEntries(
         previous.approvals,
         children.flatMap(({ asker, pending }) =>
           (pending?.approvals ?? []).map((approval) => ({ ...asker, approval })),
         ),
-        (entry) => entry.approval,
+        (left, right) => left.approval === right.approval && sameAsker(left, right),
       );
       const questions = keepEntries(
         previous.questions,
         children.flatMap(({ asker, pending }) =>
           (pending?.userInputs ?? []).map((question) => ({ ...asker, question })),
         ),
-        (entry) => entry.question,
+        (left, right) => left.question === right.question && sameAsker(left, right),
       );
-      if (approvals !== previous.approvals || questions !== previous.questions) {
-        previous = { approvals, questions };
+      const elsewhere = keepEntries(
+        previous.elsewhere,
+        children
+          .filter(({ asker, pending }) =>
+            // Still loading says nothing yet; it would show for a blink before the request does.
+            pending === null
+              ? get(input.errorAtom(asker.thread)) !== null
+              : pending.approvals.length + pending.userInputs.length === 0,
+          )
+          .map(({ child }) => child),
+        Object.is,
+      );
+      if (
+        approvals !== previous.approvals ||
+        questions !== previous.questions ||
+        elsewhere !== previous.elsewhere
+      ) {
+        previous = { approvals, questions, elsewhere };
       }
       return previous;
     });
@@ -450,19 +462,3 @@ export function createChildThreadRequestsAtom(input: {
   const empty = Atom.make(NO_CHILD_REQUESTS);
   return (ref: ScopedThreadRef | null) => (ref === null ? empty : family(threadKey(ref)));
 }
-
-/** Children that wait for something their parent cannot answer for them, such as a secret. */
-export const childThreadsAskingElsewhere = <
-  Child extends Pick<EnvironmentThreadShell, "environmentId" | "id">,
->(
-  children: ReadonlyArray<Child>,
-  requests: ChildThreadRequests,
-): ReadonlyArray<Child> => {
-  const answerable = new Set(
-    [...requests.approvals, ...requests.questions].map(({ thread }) => threadKey(thread)),
-  );
-  return children.filter(
-    (child) =>
-      !answerable.has(threadKey({ environmentId: child.environmentId, threadId: child.id })),
-  );
-};
