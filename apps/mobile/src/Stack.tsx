@@ -53,6 +53,7 @@ import { McpAppFullscreenScreen } from "./features/threads/McpAppFullscreenScree
 import { ConnectionsRouteScreen } from "./features/connection/ConnectionsRouteScreen";
 import { ConnectionsNewRouteScreen } from "./features/connection/ConnectionsNewRouteScreen";
 import { BotActivityRouteScreen } from "./features/bots/BotActivityRouteScreen";
+import { BotEditRouteScreen } from "./features/bots/look/BotEditRouteScreen";
 import { BotProfileRouteScreen } from "./features/bots/BotProfileRouteScreen";
 import { ArtifactRouteScreen } from "./features/artifacts/ArtifactRouteScreen";
 import { AddProjectDestinationRoute } from "./features/projects/AddProjectDestinationRoute";
@@ -592,6 +593,19 @@ const RootStackConfig = createWorkspaceStackNavigator({
       screen: SharedContentRouteScreen,
       linking: "bots/:environmentId/:projectId/shared",
       options: { ...DETAIL_HEADER_OPTIONS, title: "Shared" },
+    }),
+    BotEdit: createNativeStackScreen({
+      screen: BotEditRouteScreen,
+      linking: "bots/:environmentId/:projectId/edit",
+      // Over the profile like a contact's edit card: it closes with Cancel or Done, never a swipe,
+      // which is how the bot is turned.
+      options: {
+        ...DETAIL_HEADER_OPTIONS,
+        title: "Edit",
+        presentation: "fullScreenModal",
+        animation: "slide_from_bottom",
+        headerBackVisible: false,
+      },
     }),
     BotProfile: createNativeStackScreen({
       screen: BotProfileRouteScreen,

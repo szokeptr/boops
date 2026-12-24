@@ -193,6 +193,7 @@ function ProjectOverviewContent(props: {
   readonly onProjectRemoved: (projectKey: string | null) => void;
 }) {
   const { isRemoving, setIsRemoving, startRemoval, finishRemoval } = props;
+  const navigation = useNavigation();
   const representative = props.members[0]!;
   const displayName = deriveProjectGroupLabel({ representative, members: props.members });
   const [draftName, setDraftName] = useState<string | null>(null);
@@ -453,6 +454,18 @@ function ProjectOverviewContent(props: {
       </View>
 
       <SettingsSection title="Bot">
+        {props.members.length === 1 && canRemoveGroup ? (
+          <SettingsActionRow
+            icon="sparkles"
+            label="Edit look"
+            onPress={() =>
+              navigation.navigate("BotEdit", {
+                environmentId: String(representative.environmentId),
+                projectId: String(representative.id),
+              })
+            }
+          />
+        ) : null}
         <View className="gap-3 p-4">
           <Text className="text-sm font-t3-medium text-foreground-muted">Name</Text>
           <View className="flex-row items-center gap-3">

@@ -5,7 +5,12 @@ import {
   deriveBotConversations,
   type BotConversationTab,
 } from "@t3tools/client-runtime/state/bot-list";
-import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  EnvironmentId,
+  ProjectId,
+  ThreadId,
+} from "@t3tools/contracts";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -20,6 +25,7 @@ import { uuidv4 } from "../../lib/uuid";
 import { useArtifacts } from "../../state/artifacts";
 import { useChatThreadIds } from "../../state/chatChannels";
 import { useProject } from "../../state/entities";
+import { useEnvironmentsWithScope } from "../../state/session";
 import { environmentThreadShells } from "../../state/threads";
 import { ListRow, ListSection } from "../projects/AddProjectScreen";
 import { BotProfileShared } from "../shared-content/BotProfileShared";
@@ -36,6 +42,7 @@ type BotProfileRouteScreenProps = StaticScreenProps<{
 }>;
 
 const HERO_SIZE = 120;
+const NO_PROJECTS: ReadonlyArray<{ readonly environmentId: EnvironmentId }> = [];
 const ROW_ICON_SIZE = Platform.OS === "android" ? 24 : 17;
 
 function RowIcon(props: { readonly name: Parameters<typeof SymbolView>[0]["name"] }) {
@@ -116,6 +123,16 @@ export function BotProfileRouteScreen(props: BotProfileRouteScreenProps) {
         projectId: String(projectId),
       }),
     );
+  const canEdit = useEnvironmentsWithScope(
+    project === null ? NO_PROJECTS : [project],
+    AuthOrchestrationOperateScope,
+  ).has(environmentId);
+  const openEditor = () =>
+    // navigate, not push: a quick double tap must not open two editors.
+    navigation.navigate("BotEdit", {
+      environmentId: String(environmentId),
+      projectId: String(projectId),
+    });
   const startConversation = () =>
     selectDetail({
       name: "Thread",
@@ -151,12 +168,20 @@ export function BotProfileRouteScreen(props: BotProfileRouteScreenProps) {
             }}
           >
             <View className="items-center gap-3 pb-4">
-              <BotAvatarSlot
-                avatar={project.avatar ?? null}
-                name={project.title}
-                status={status}
-                size={HERO_SIZE}
-              />
+              {/* The Edit button below says the same to VoiceOver. */}
+              <Pressable
+                accessible={false}
+                disabled={!canEdit}
+                onPress={openEditor}
+                className="active:opacity-70"
+              >
+                <BotAvatarSlot
+                  avatar={project.avatar ?? null}
+                  name={project.title}
+                  status={status}
+                  size={HERO_SIZE}
+                />
+              </Pressable>
               <Text
                 accessibilityRole="header"
                 className="text-center font-t3-bold text-[26px] text-foreground"
@@ -164,15 +189,18 @@ export function BotProfileRouteScreen(props: BotProfileRouteScreenProps) {
               >
                 {project.title}
               </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Edit ${project.title}`}
-                onPress={openSettings}
-                hitSlop={4}
-                className="min-h-[36px] justify-center rounded-full bg-subtle px-5 active:opacity-70"
-              >
-                <Text className="font-t3-medium text-[15px] text-foreground">Edit</Text>
-              </Pressable>
+              {canEdit ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Edit ${project.title}`}
+                  accessibilityHint="Changes its look and name"
+                  onPress={openEditor}
+                  hitSlop={4}
+                  className="min-h-[36px] justify-center rounded-full bg-subtle px-5 active:opacity-70"
+                >
+                  <Text className="font-t3-medium text-[15px] text-foreground">Edit</Text>
+                </Pressable>
+              ) : null}
             </View>
             <ListSection>
               {conversations.map((conversation, index) => (

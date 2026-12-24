@@ -45,7 +45,7 @@ import { useAppActive, useReduceMotionEnabled } from "../../lib/appState";
 import { assetImageSource } from "../../lib/assetImageSource";
 import { cn } from "../../lib/cn";
 import { useAssetUrl, useRefreshAssetUrl } from "../../state/assets";
-import { useFurBake } from "../../state/furAvatars";
+import { useFurBake, useFurStill } from "../../state/furAvatars";
 
 const STATUS_DOT_CLASS: Partial<Record<BotStatus, string>> = {
   "needs-you": "bg-warning-foreground",
@@ -84,7 +84,10 @@ function Shape({ shape }: { readonly shape: AvatarShape }) {
   }
 }
 
-/** The bot's fur look once the server has baked it; until then, and while hatching, its blob. */
+/**
+ * The bot's fur look once the server has baked it. Until then the still this phone drew while
+ * editing stands in, or else, and while hatching, the blob.
+ */
 export function BotAvatarSlot(props: {
   readonly avatar: ProjectAvatar | null;
   readonly name: string;
@@ -97,10 +100,15 @@ export function BotAvatarSlot(props: {
   const { avatar, name, status, size } = props;
   const reduceMotion = useReduceMotionEnabled();
   const animate = props.animate ?? !reduceMotion;
-  const fur = useFurBake(useMemo(() => furBakeKey(furLookFor(avatar, name)), [avatar, name]));
-  const blob = (
-    <BlobAvatar avatar={avatar} name={name} status={status} size={size} animate={animate} />
-  );
+  const furKey = useMemo(() => furBakeKey(furLookFor(avatar, name)), [avatar, name]);
+  const fur = useFurBake(furKey);
+  const still = useFurStill(furKey);
+  const stand =
+    still !== null && status !== "hatching" ? (
+      <Image source={{ uri: still }} style={{ width: size, height: size }} />
+    ) : (
+      <BlobAvatar avatar={avatar} name={name} status={status} size={size} animate={animate} />
+    );
   const dotClass = size < AVATAR_ACCESSORY_MIN_SIZE ? STATUS_DOT_CLASS[status] : undefined;
   return (
     <View
@@ -116,10 +124,11 @@ export function BotAvatarSlot(props: {
           status={status}
           size={size}
           animate={animate}
-          fallback={blob}
+          still={still}
+          fallback={stand}
         />
       ) : (
-        blob
+        stand
       )}
       {dotClass ? (
         <View
@@ -219,6 +228,8 @@ function FurAvatar(props: {
   readonly status: BotStatus;
   readonly size: number;
   readonly animate: boolean;
+  /** Holds the poster's place while it loads. */
+  readonly still: string | null;
   readonly fallback: ReactNode;
 }) {
   const { environmentId, bake, status, size, animate } = props;
@@ -289,6 +300,7 @@ function FurAvatar(props: {
       <Reanimated.View style={[FILL, posterStyle]}>
         <Image
           source={poster.source}
+          placeholder={props.still === null ? null : { uri: props.still }}
           cachePolicy="memory-disk"
           style={{ width: size, height: size }}
           onLoad={poster.onLoad}

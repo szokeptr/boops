@@ -4,10 +4,10 @@ import type { EnvironmentId, FurAvatarBake } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime";
+import { appAtomRegistry } from "./atom-registry";
 import { environmentPresentations } from "./presentation";
 
 const furAvatarsEnvironment = createFurAvatarsEnvironmentAtoms(connectionAtomRuntime);
-export const furAvatarPreview = furAvatarsEnvironment.preview;
 
 export interface EnvironmentFurBake {
   readonly environmentId: EnvironmentId;
@@ -39,4 +39,20 @@ const furBakeAtom = Atom.family((key: string) =>
 
 export function useFurBake(key: string): EnvironmentFurBake | null {
   return useAtomValue(furBakeAtom(key));
+}
+
+const furStillAtom = Atom.family((key: string) =>
+  Atom.make<string | null>(null).pipe(
+    Atom.keepAlive,
+    Atom.withLabel(`mobile-fur-avatars:still:${key}`),
+  ),
+);
+
+/** Keeps the phone's own drawing of a just saved look until the server has baked it. */
+export function rememberFurStill(key: string, uri: string) {
+  appAtomRegistry.set(furStillAtom(key), uri);
+}
+
+export function useFurStill(key: string): string | null {
+  return useAtomValue(furStillAtom(key));
 }

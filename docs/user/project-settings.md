@@ -46,6 +46,13 @@ Settings that are environment-wide stay read-only while a project is selected. W
 targets disagree, a control shows **Mixed** until you choose one value. Appearance, keyboard,
 and other phone-only settings ignore the filter.
 
+## Change a bot's look and name on mobile
+
+Open a bot's profile by tapping its name at the top of a conversation, then tap **Edit** or its
+avatar. Pick a shape, eyes, extras and colors, or shuffle the lot. Drag the bot to turn it. Nothing
+is saved until you tap **Done**, and then the new look shows on all your devices. The bot's other
+settings are under **Bot settings** at the bottom of its profile.
+
 ## Pin and archive projects
 
 Pinned projects come first in the project pickers: the project picker on a new thread, the
