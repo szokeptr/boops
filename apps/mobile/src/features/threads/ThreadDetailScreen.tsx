@@ -1463,8 +1463,11 @@ function ThreadDetailBody(
           }
         : undefined;
     let dismissingKeyboard = false;
+    // A steer would cancel the question the bot waits on.
+    const questionWaits =
+      botQuestion !== undefined && composerQuestion === null && approvalsToDecline.length === 0;
     const messageId = await props.onSendMessage(
-      followUp,
+      questionWaits ? "queue" : followUp,
       answerBeforeDispatch ?? declineBeforeDispatch,
       () => {
         if (
