@@ -1,4 +1,5 @@
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { ThreadStructureVisibleTurnItem } from "./models.ts";
@@ -159,7 +160,7 @@ describe("stepSettled", () => {
 
 describe("stepTurnDone", () => {
   const startedAt = "2026-12-24T10:00:00.000Z";
-  const ended = (ms: number) => new Date(Date.parse(startedAt) + ms).toISOString();
+  const ended = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(Date.parse(startedAt) + ms));
   const run = { key: "a", startedAt, completedAt: null, hidePassed: false };
   const over = (ms: number) => ({ ...run, startedAt: null, completedAt: ended(ms) });
   const never = () => {

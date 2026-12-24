@@ -325,12 +325,15 @@ function Pill(props: {
               >
                 {behind.map((item) => (
                   <div key={item.id}>
-                    <PillRow
-                      icon={item.icon}
-                      label={item.label}
-                      detail={item.detail}
-                      actions={item.actions}
-                    />
+                    {/* A list of work in progress names each piece itself. */}
+                    {item.kind === "progress" && item.card != null ? null : (
+                      <PillRow
+                        icon={item.icon}
+                        label={item.label}
+                        detail={item.clock ?? (item.card == null ? item.detail : undefined)}
+                        actions={item.actions}
+                      />
+                    )}
                     {item.card}
                   </div>
                 ))}
