@@ -501,7 +501,9 @@ export function PillShell(props: {
             right: -windowWidth,
             height: windowHeight,
           }}
-          onPressIn={() => carded && setToggle({ id: carded.id, open: false, asks: false })}
+          // As the finger lifts: a view that leaves in the middle of a touch takes the next one, on
+          // anything else, with it.
+          onPressOut={() => carded && setToggle({ id: carded.id, open: false, asks: false })}
         />
       ) : null}
       {NATIVE_LIQUID_GLASS_SUPPORTED ? (
