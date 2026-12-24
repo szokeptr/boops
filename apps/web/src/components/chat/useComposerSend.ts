@@ -230,6 +230,7 @@ interface ComposerSendInput {
   readonly respondingRequestIds: PendingThreadRequests["respondingRequestIds"];
   readonly activePendingProgress: PendingThreadRequests["activePendingProgress"];
   readonly onAdvanceActivePendingUserInput: PendingThreadRequests["onAdvanceActivePendingUserInput"];
+  readonly onAnswerActivePendingUserInputInWords: PendingThreadRequests["onAnswerActivePendingUserInputInWords"];
   readonly onRespondToApproval: PendingThreadRequests["onRespondToApproval"];
   readonly beginLocalDispatch: LocalDispatchState["beginLocalDispatch"];
   readonly resetLocalDispatch: LocalDispatchState["resetLocalDispatch"];
@@ -326,6 +327,7 @@ export function useComposerSend(input: ComposerSendInput) {
     respondingRequestIds,
     activePendingProgress,
     onAdvanceActivePendingUserInput,
+    onAnswerActivePendingUserInputInWords,
     onRespondToApproval: onRespondToApprovalStable,
     beginLocalDispatch,
     resetLocalDispatch,
@@ -564,6 +566,36 @@ export function useComposerSend(input: ComposerSendInput) {
         return;
       }
       onAdvanceActivePendingUserInput();
+      return;
+    }
+    // Words sent under a bot's question answer it, as in any chat.
+    if (sendCtx?.pillQuestion && !directAnnotation && !queuedRunEdit.isEditing) {
+      const answer = promptAtSend.trim();
+      const more =
+        sendCtx.images.length > 0 ||
+        sendCtx.files.length > 0 ||
+        filterTerminalContextsWithText(sendCtx.terminalContexts).length > 0 ||
+        sendCtx.previewAnnotations.length > 0 ||
+        sendCtx.reviewComments.length > 0 ||
+        sendCtx.threadContexts.length > 0 ||
+        sendCtx.environmentContexts.length > 0;
+      if (sendCtx.pillQuestion.allowCustomAnswer === false || more) {
+        toastManager.add(
+          stackedThreadToast({
+            type: "warning",
+            title: more ? "Answers take text only" : "Choose one of the options",
+            description: more
+              ? "Remove the attachments and context, or answer the question first."
+              : "This question needs one of the answers above.",
+          }),
+        );
+        return;
+      }
+      if (answer === "") return;
+      onAnswerActivePendingUserInputInWords(answer);
+      promptRef.current = "";
+      setComposerDraftPrompt(composerDraftTarget, "");
+      composerRef.current?.resetCursorState();
       return;
     }
     if (!sendCtx?.providerAvailable) {

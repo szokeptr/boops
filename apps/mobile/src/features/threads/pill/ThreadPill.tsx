@@ -4,8 +4,10 @@ import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
   approvalTitle,
   arrangePill,
+  childAskerName,
   deriveTurnWork,
   openingPhrase,
+  questionTitle,
 } from "@t3tools/client-runtime/state/pill";
 import {
   botProgress,
@@ -31,7 +33,7 @@ import { useAppActive, useReduceMotionEnabled } from "../../../lib/appState";
 import { useNowMinuteMs } from "../../../lib/clock";
 import { useProject } from "../../../state/entities";
 import { useProgress } from "../../../state/progress";
-import { childThreadApprovalsAtom } from "../../../state/threads";
+import { childThreadRequestsAtom } from "../../../state/threads";
 import { useQuietThreadStructure } from "../../../state/use-thread-detail";
 import { BotAvatarSlot } from "../../bots/BotAvatarSlot";
 import { BrowserPreviewButton } from "../../browser/browser-preview-button";
@@ -42,10 +44,10 @@ import {
   PillVoiceWaveform,
 } from "../../voice-input/ComposerDictationControl";
 import { useGlobalVoiceInput } from "../../voice-input/VoiceInputProvider";
-import type { PendingApprovalCardProps } from "../PendingApprovalCard";
-import { ChildThreadApprovals } from "../ChildThreadApprovals";
 import type { ConnectionStatus } from "../connection-status";
-import { PillApprovalCard } from "./PillApprovalCard";
+import { PendingApprovalCard, type PendingApprovalCardProps } from "../PendingApprovalCard";
+import { HelperApproval, HelperQuestion } from "./HelperAsk";
+import { PillQuestionCard, type PillQuestionCardProps } from "./PillQuestionCard";
 import { PillRow, PillShell, type PillState } from "./PillShell";
 import { useSettledStep, useTurn } from "./useTurn";
 import { useUsageLimitState } from "./useUsageLimitState";
@@ -56,6 +58,8 @@ const NO_TURN_ITEMS: ReadonlyArray<ThreadStructureVisibleTurnItem> = [];
 const glyph = (name: AppSymbolName, tint = "accent-icon-muted", size = 14) => (
   <SymbolView name={name} size={size} tintColorClassName={tint} type="monochrome" />
 );
+
+const placeOf = (waiting: number) => (waiting > 1 ? `1 of ${waiting}` : null);
 
 function useVoiceState(draftKey: string | null): PillState | null {
   const voice = useGlobalVoiceInput();
@@ -152,7 +156,15 @@ export interface ThreadPillProps {
   readonly connection: ConnectionStatus | null;
   readonly syncLabel: string | null;
   readonly approval: (PendingApprovalCardProps & { readonly waiting: number }) | null;
-  /** A question or request in the conversation that is out of view. */
+  readonly question: Omit<PillQuestionCardProps, "environmentId" | "canOperateThread"> | null;
+  /** What a helper's question shares with the bot's own. */
+  readonly questionLayout: Pick<
+    PillQuestionCardProps,
+    "accent" | "maxHeight" | "onInputFocusChange"
+  >;
+  readonly canOperateThread: boolean;
+  readonly onOpenThread: (thread: ScopedThreadRef) => void;
+  /** A request in the conversation, such as for a secret, that is out of view. */
   readonly unseenAsk: { readonly onShow: () => void } | null;
   readonly error: { readonly message: string; readonly onDismiss: () => void } | null;
   /** States the conversation's screen works out itself, such as a stop or a snooze. */
@@ -171,7 +183,7 @@ export interface ThreadPillProps {
 
 /** Everything live in this conversation, as the one pill above its composer. */
 export function ThreadPill(props: ThreadPillProps) {
-  const { approval, bot, environmentId, ready, thread, threadKey, work } = props;
+  const { approval, bot, environmentId, question, ready, thread, threadKey, work } = props;
   const name = bot?.name ?? "The agent";
   const navigation = useNavigation();
   const focused = useIsFocused();
@@ -183,7 +195,7 @@ export function ThreadPill(props: ThreadPillProps) {
   // The quiet structure leaves streamed text out, so a reply being written re-renders nothing here.
   const turnItems =
     useQuietThreadStructure(props.detailRef)?.projection.visibleTurnItems ?? NO_TURN_ITEMS;
-  const childApprovals = useAtomValue(childThreadApprovalsAtom(props.detailRef));
+  const children = useAtomValue(childThreadRequestsAtom(props.detailRef));
   const voice = useVoiceState(props.draftKey);
   const limit = useUsageLimitState(thread, environmentId);
   const turn = deriveTurnWork(turnItems, work.startedAt === null ? null : work.runId);
@@ -313,6 +325,13 @@ export function ThreadPill(props: ThreadPillProps) {
     };
   };
 
+  const [childApproval] = children.approvals;
+  const [childQuestion] = children.questions;
+  const openChild = (child: { readonly thread: ScopedThreadRef }) => {
+    Keyboard.dismiss();
+    props.onOpenThread(child.thread);
+  };
+
   const { face, behind } = arrangePill<PillState>([
     voice,
     props.connection === null
@@ -338,23 +357,63 @@ export function ThreadPill(props: ThreadPillProps) {
           id: `approval:${approval.approval.requestId}`,
           icon: glyph("exclamationmark.shield", "accent-warning-foreground", 15),
           label: approvalTitle(approval.approval, name),
-          detail: approval.waiting > 1 ? `1 of ${approval.waiting}` : null,
+          detail: placeOf(approval.waiting),
           asks: true,
-          card: <PillApprovalCard {...approval} />,
+          card: <PendingApprovalCard {...approval} />,
         },
-    childApprovals.length === 0
+    childApproval === undefined
       ? null
       : {
           kind: "approval",
-          id: "child-approvals",
+          id: `approval:${childApproval.approval.requestId}`,
           icon: glyph("exclamationmark.shield", "accent-warning-foreground", 15),
-          label:
-            childApprovals.length === 1
-              ? `${childApprovals[0]!.title} needs your approval`
-              : `${childApprovals.length} approvals waiting`,
+          label: approvalTitle(childApproval.approval, childAskerName(childApproval)),
+          detail: placeOf(children.approvals.length),
           asks: true,
           announce: true,
-          card: <ChildThreadApprovals approvals={childApprovals} />,
+          card: (
+            <HelperApproval
+              key={childApproval.approval.requestId}
+              entry={childApproval}
+              onOpen={() => openChild(childApproval)}
+            />
+          ),
+        },
+    question === null
+      ? null
+      : {
+          kind: "question",
+          id: `question:${question.request.requestId}`,
+          icon: glyph("questionmark.bubble", "accent-warning-foreground", 15),
+          label: questionTitle(question.request, name),
+          asks: true,
+          card: (
+            <PillQuestionCard
+              key={question.request.requestId}
+              {...question}
+              environmentId={environmentId}
+              canOperateThread={props.canOperateThread}
+            />
+          ),
+        },
+    childQuestion === undefined
+      ? null
+      : {
+          kind: "question",
+          id: `question:${childQuestion.question.requestId}`,
+          icon: glyph("questionmark.bubble", "accent-warning-foreground", 15),
+          label: questionTitle(childQuestion.question, childAskerName(childQuestion)),
+          detail: placeOf(children.questions.length),
+          asks: true,
+          announce: true,
+          card: (
+            <HelperQuestion
+              key={childQuestion.question.requestId}
+              entry={childQuestion}
+              {...props.questionLayout}
+              onOpen={() => openChild(childQuestion)}
+            />
+          ),
         },
     props.error === null
       ? null

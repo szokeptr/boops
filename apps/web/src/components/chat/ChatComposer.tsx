@@ -36,6 +36,7 @@ import type {
   ScopedThreadRef,
   ServerProvider,
   ThreadId,
+  UserInputQuestion,
 } from "@t3tools/contracts";
 import {
   EnvironmentRequestInvalidError,
@@ -340,6 +341,8 @@ export interface ChatComposerHandle {
   addTerminalContext: (selection: TerminalContextSelection) => void;
   getSendContext: () => {
     answeringPendingUserInput: boolean;
+    /** The bot's question on show in the pill, which a message here answers. */
+    pillQuestion: Pick<UserInputQuestion, "allowCustomAnswer"> | null;
     prompt: string;
     images: ComposerImageAttachment[];
     files: ComposerFileAttachment[];
@@ -657,9 +660,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const holdingUserInput = incomingPendingUserInputs[0]
     ? heldRequestIds.has(incomingPendingUserInputs[0].requestId)
     : false;
-  const pendingUserInputs = holdingUserInput ? [] : incomingPendingUserInputs;
-  const activePendingProgress = holdingUserInput ? null : incomingPendingProgress;
-  const activePendingIsResponding = !holdingUserInput && incomingPendingIsResponding;
+  // A bot asks in the pill, so its composer keeps the user's own draft.
+  const answersHere = botName === undefined && !holdingUserInput;
+  const pendingUserInputs = answersHere ? incomingPendingUserInputs : [];
+  const activePendingProgress = answersHere ? incomingPendingProgress : null;
+  const activePendingIsResponding = answersHere && incomingPendingIsResponding;
+  const pillQuestion =
+    botName === undefined || holdingUserInput
+      ? null
+      : (incomingPendingProgress?.activeQuestion ?? null);
   const isLiteralPendingAnswer = activePendingProgress?.activeQuestion?.initialAnswer !== undefined;
   const isEditingQueuedMessage = editingQueuedAttachments !== null;
   const composerDraft = useComposerThreadDraft(composerDraftTarget);
@@ -1230,8 +1239,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const activePendingUserInput = pendingUserInputs[0] ?? null;
   const isChoiceOnlyPendingQuestion =
     activePendingProgress?.activeQuestion?.allowCustomAnswer === false;
-  // A bot's chat asks its questions in the timeline instead of above the composer.
-  const questionsInComposer = botName === undefined && pendingUserInputs.length > 0;
+  const questionsInComposer = pendingUserInputs.length > 0;
   const botAccent = botName === undefined ? null : botBubbleColors(botAvatar ?? specFor(botName));
   const showComposerTopDrawer =
     questionsInComposer ||
@@ -3129,6 +3137,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       },
       getSendContext: () => ({
         answeringPendingUserInput: activePendingProgress !== null,
+        pillQuestion,
         shownPendingApprovalIds: pendingApprovals
           .map((approval) => approval.requestId)
           .filter((requestId) => !heldRequestIds.has(requestId)),
@@ -3600,18 +3609,20 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                         : activePendingProgress
                           ? isChoiceOnlyPendingQuestion
                             ? "Choose an option above"
-                            : botName !== undefined
-                              ? "Or type your own answer"
-                              : "Type your own answer, or leave this blank to use the selected option"
+                            : "Type your own answer, or leave this blank to use the selected option"
                           : showPlanFollowUpPrompt && activeProposedPlan
                             ? "Add feedback to refine the plan, or leave this blank to implement it"
                             : projectSelectionRequired
                               ? "Choose a project above to start a conversation"
                               : showProviderUnavailable
                                 ? "Enable a provider in Settings to send a message"
-                                : botName !== undefined
-                                  ? `Message ${botName}`
-                                  : DEFAULT_COMPOSER_PLACEHOLDER
+                                : pillQuestion !== null
+                                  ? pillQuestion.allowCustomAnswer === false
+                                    ? "Choose an option above"
+                                    : `Or answer ${botName} in your own words`
+                                  : botName !== undefined
+                                    ? `Message ${botName}`
+                                    : DEFAULT_COMPOSER_PLACEHOLDER
                     }
                     disabled={
                       projectSelectionRequired ||

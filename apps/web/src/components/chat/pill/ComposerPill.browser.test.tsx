@@ -38,6 +38,8 @@ const NOTHING = {
     completedAt: null,
   },
   approval: null,
+  question: null,
+  onOpenThread: () => undefined,
   unseenAsk: null,
   notices: [],
   stopping: null,

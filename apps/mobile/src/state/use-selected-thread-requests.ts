@@ -22,10 +22,12 @@ import {
   type EnvironmentId,
   type ProviderApprovalDecision,
   type RuntimeRequestId,
+  type ScopedThreadRef,
   type ThreadId,
 } from "@t3tools/contracts";
 import {
   type PendingThreadRequests,
+  type ThreadPendingUserInput,
   type ThreadUserInputQuestion,
   onThreadRequestsResolved,
   pruneResolvedUserInputDrafts,
@@ -100,6 +102,22 @@ function setUserInputDraftCustomAnswer(
       ),
     },
   });
+}
+
+/** The answers drafted for one request, wherever it is asked, with their edits kept per thread. */
+export function useUserInputDrafts(
+  thread: ScopedThreadRef,
+  request: Pick<ThreadPendingUserInput, "requestId" | "questions">,
+) {
+  const requestKey = userInputDraftKey(thread.environmentId, thread.threadId, request.requestId);
+  const stored = useAtomValue(userInputDraftsByRequestKeyAtom)[requestKey];
+  return {
+    drafts: seedUserInputDraftAnswers(request.questions, stored ?? {}),
+    setOption: (question: ThreadUserInputQuestion, value: string) =>
+      setUserInputDraftOption(requestKey, question, value),
+    setCustomAnswer: (question: ThreadUserInputQuestion, text: string) =>
+      setUserInputDraftCustomAnswer(requestKey, question, text),
+  };
 }
 
 /** Drops a thread's answer and attachment drafts for every request outside `pendingRequestIds`. */
