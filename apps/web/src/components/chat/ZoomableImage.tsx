@@ -6,6 +6,7 @@ import {
   windowControlsOverlayHeight,
 } from "../../lib/windowControlsOverlay";
 
+import { cn } from "~/lib/utils";
 import { AttachmentImage } from "../media/AttachmentImage";
 import { Spinner } from "../ui/spinner";
 
@@ -168,7 +169,10 @@ export function ZoomableImage({
         aria-label={`${name}, zoomable image`}
         aria-description="Click to zoom in or return to fit. Scroll to zoom, drag to pan. Use Enter to toggle zoom, plus or minus to zoom, and 0 to fit."
         tabIndex={0}
-        className="max-w-[var(--media-width)] overflow-auto overscroll-contain rounded-lg bg-background shadow-2xl ring-1 ring-border/70 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        className={cn(
+          naturalSize.width > 0 && "bg-background shadow-2xl ring-1 ring-border/70",
+          "max-w-[var(--media-width)] overflow-auto overscroll-contain rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring",
+        )}
         style={{
           width: width || undefined,
           height: height || undefined,
