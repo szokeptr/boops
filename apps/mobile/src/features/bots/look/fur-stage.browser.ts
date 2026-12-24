@@ -53,7 +53,7 @@ function createStills() {
     const context = scaled.getContext("2d");
     if (!context) return;
     context.imageSmoothingQuality = "high";
-    const [x, y, span] = still.closeUp ? [0.27, 0.3, 0.46] : [0, 0, 1];
+    const [x, y, span] = still.closeUp ? [0.22, 0.28, 0.52] : [0, 0, 1];
     context.drawImage(
       canvas,
       x * STILL_CANVAS,
@@ -89,6 +89,7 @@ function createStage(configuration: FurStageConfiguration) {
   let stills: FurStill[] = [];
   let drawn = new Set<string>();
   let dirty = true;
+  let greeted = false;
   let frame = 0;
   let frames = 0;
   let last = 0;
@@ -141,6 +142,11 @@ function createStage(configuration: FurStageConfiguration) {
       drawn.add(next.key);
       drawStill(next);
     }
+    // The first set of choices lands before the bot takes the frames to say hello.
+    if (drawn.size > 0 && stills.length === 0 && !greeted) {
+      greeted = true;
+      play("hello");
+    }
     if (moving || stills.length > 0) schedule();
     else {
       last = 0;
@@ -185,7 +191,6 @@ function createStage(configuration: FurStageConfiguration) {
 
   renderer.render(spec);
   post({ type: "ready" });
-  play("hello");
   schedule();
 
   return {
