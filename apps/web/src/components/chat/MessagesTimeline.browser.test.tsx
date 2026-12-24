@@ -1624,14 +1624,12 @@ it("keeps concurrent approvals actionable outside collapsed work and restores se
       optimisticMessages: [],
     });
   const props = baseProps();
-  const onRespondToApproval = vi.fn(async () => {});
   const ui = (overrides: Partial<TimelineProps> = {}) => (
     <MessagesTimeline
       {...props}
       timelineEntries={entries()}
       pendingApprovals={approvals}
       canOperateThread
-      onRespondToApproval={onRespondToApproval}
       isWorking
       runningRunId={fixture.runId}
       {...overrides}
@@ -1654,21 +1652,8 @@ it("keeps concurrent approvals actionable outside collapsed work and restores se
     ).toBe("text");
   });
   await expect.element(screen.getByText("Safari", { exact: true })).toBeVisible();
-  await click(screen.button("Why am I being asked this?"));
-  await expect.element(page.getByText(/an ask rule in the agent's own settings/)).toBeVisible();
-  await click(screen.button("Why am I being asked this?"));
-  await click(screen.buttons("More approval options")[1]!);
-  await expect.element(page.getByRole("menuitem", { name: "Always allow Safari" })).toBeVisible();
-  await page.getByRole("menuitem", { name: "Always allow Safari" }).click();
-  expect(onRespondToApproval).toHaveBeenLastCalledWith(appRequest, "acceptAlways");
-  await click(screen.buttons("More approval options")[0]!);
-  await expect.element(page.getByRole("menuitem", { name: "Cancel", exact: true })).toBeVisible();
-  await page.getByRole("menuitem", { name: "Always allow this session" }).click();
-  expect(onRespondToApproval).toHaveBeenLastCalledWith(commandRequest, "acceptForSession");
-  await click(screen.button("Decline"));
-  expect(onRespondToApproval).toHaveBeenLastCalledWith(commandRequest, "decline");
-  await click(screen.button("Allow once"));
-  expect(onRespondToApproval).toHaveBeenLastCalledWith(appRequest, "accept");
+  // The answers are on the pill above the composer.
+  await expect.element(screen.getByRole("button", { name: "Approve" })).not.toBeInTheDocument();
   for (const timelineEntries of [entries(), []]) {
     await screen.rerender(
       ui({ timelineEntries, heldApprovalRequestIds: new Set([commandRequest]) }),
@@ -1676,20 +1661,14 @@ it("keeps concurrent approvals actionable outside collapsed work and restores se
     await expect
       .element(screen.getByRole("group", { name: "Command approval" }))
       .not.toBeInTheDocument();
-    await vi.waitFor(() => expect(screen.buttons("Approve")).toHaveLength(0));
     await expect
-      .element(screen.getByRole("button", { name: "Allow once", exact: true }))
+      .element(screen.getByRole("group", { name: "App permission approval" }))
       .toBeVisible();
     await screen.rerender(ui({ timelineEntries }));
     await expect.element(screen.getByRole("group", { name: "Command approval" })).toBeVisible();
-    await vi.waitFor(() => expect(screen.buttons("Approve")).toHaveLength(1));
   }
   await screen.rerender(ui({ timelineEntries: [], isWorking: false }));
   await expect.element(screen.getByRole("group", { name: "Command approval" })).toBeVisible();
-  await click(screen.button("Approve"));
-  expect(onRespondToApproval).toHaveBeenLastCalledWith(commandRequest, "accept");
-  await click(screen.button("Deny"));
-  expect(onRespondToApproval).toHaveBeenLastCalledWith(appRequest, "decline");
   await screen.rerender(
     ui({
       timelineEntries: [],
@@ -1700,25 +1679,12 @@ it("keeps concurrent approvals actionable outside collapsed work and restores se
   await expect
     .element(screen.getByLabelText("Command", { exact: true }))
     .toHaveTextContent("Command approval");
-  await screen.rerender(ui({ canOperateThread: false }));
-  await expect.element(screen.getByRole("button", { name: "Approve", exact: true })).toBeDisabled();
-  await vi.waitFor(() =>
-    expect(
-      screen.buttons("More approval options").every((button) => button.hasAttribute("disabled")),
-    ).toBe(true),
-  );
-  await screen.rerender(ui({ respondingRequestIds: [commandRequest] }));
-  await expect.element(screen.getByRole("button", { name: "Approve", exact: true })).toBeDisabled();
-  await expect
-    .element(screen.getByRole("button", { name: "Allow once", exact: true }))
-    .toBeEnabled();
   await screen.rerender(
     ui({ pendingApprovals: [{ ...approvals[0]!, responseCapability: "not_resumable" }] }),
   );
   await expect
     .element(screen.getByText("Provider process is gone. Interrupt or restart the run to respond."))
     .toBeVisible();
-  await vi.waitFor(() => expect(screen.buttons("Approve")).toHaveLength(0));
   await screen.rerender(
     ui({ pendingApprovals: [], timelineEntries: entries(true), isWorking: false }),
   );

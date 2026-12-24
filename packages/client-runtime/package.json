@@ -191,6 +191,10 @@
       "types": "./src/state/progress.ts",
       "default": "./src/state/progress.ts"
     },
+    "./state/pill": {
+      "types": "./src/state/pill.ts",
+      "default": "./src/state/pill.ts"
+    },
     "./state/shared-content": {
       "types": "./src/state/sharedContent.ts",
       "default": "./src/state/sharedContent.ts"

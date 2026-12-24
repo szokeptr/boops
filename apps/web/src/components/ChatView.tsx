@@ -1,12 +1,11 @@
 import { BotQuestionCard } from "./chat/BotQuestionCard";
 import { botBubbleColors } from "@t3tools/client-runtime/bot-avatar";
 import { specFor } from "@t3tools/shared/botAvatar";
-import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
-import { ScrollToEndButton, WorkspaceFileDropOverlay } from "./chat/TimelineOverlays";
+import { WorkspaceFileDropOverlay } from "./chat/TimelineOverlays";
 import { usePasteToFocusComposer } from "./chat/usePasteToFocusComposer";
 import { useFocusComposerOnThreadOpen } from "./chat/useFocusComposerOnThreadOpen";
 import { configuredHostedAppUrl } from "../hostedPairing";
@@ -217,6 +216,7 @@ import {
 } from "../sidebarPendingFileDropStore";
 import {
   composerDraftHasUserContent,
+  composerTargetKey,
   type ComposerFileAttachment,
   type ComposerImageAttachment,
   type DraftThreadEnvMode,
@@ -266,7 +266,6 @@ import { ThreadTimeline } from "./chat/ThreadTimeline";
 import { NativeChildWorkDialog } from "./chat/NativeChildWorkDialog";
 import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
-import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
 import { useSideChat } from "./chat/useSideChat";
 import { useRemoteOpenState } from "~/remoteOpen";
@@ -288,9 +287,11 @@ import {
   shouldShowProviderStatusBanner,
 } from "./chat/ProviderStatusBanner";
 import {
+  dismissThreadErrorBannerForSession,
   getThreadErrorBannerKey,
   isThreadErrorBannerDismissedForSession,
   shouldShowThreadErrorBanner,
+  threadErrorNotice,
 } from "./chat/ThreadErrorBanner";
 import { QueuedRunsControl, type QueuedRunsControlHandle } from "./chat/QueuedRunsControl";
 import { useThreadLinkedPullRequest } from "./pullRequest/useThreadLinkedPullRequest";
@@ -344,8 +345,7 @@ import { ThreadVisitWatermark } from "./chat/ThreadVisitWatermark";
 import { ChatTerminalDrawers } from "./chat/ChatTerminalDrawers";
 import { ChatRightPanel } from "./chat/ChatRightPanel";
 import { useDraftEnvironmentRouting } from "./chat/useDraftEnvironmentRouting";
-import { ThreadNow } from "./chat/ThreadNow";
-import { useProgressNow } from "./chat/useProgressNow";
+import { ComposerPill } from "./chat/pill/ComposerPill";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import { useDelayedStatus } from "../hooks/useDelayedStatus";
 import { useTimelineFollow } from "./chat/useTimelineFollow";
@@ -726,7 +726,6 @@ export default function ChatView(props: ChatViewProps) {
   const [composerReservedHeight, setComposerReservedHeight] = useState(0);
   const composerReservedHeightRef = useRef(0);
   const composerExpandedHeightRef = useRef(0);
-  const [scrollToEndClearance, setScrollToEndClearance] = useState(0);
   const fanoutSelectionsAtom = draftFanoutSelectionsAtom(routeThreadKey);
   const { sendInFlight: sendInFlightRef } = draftSendState(routeThreadKey);
   const multipleModelSelections = useAtomValue(fanoutSelectionsAtom);
@@ -1686,7 +1685,7 @@ export default function ChatView(props: ChatViewProps) {
   )
     ? activeProviderStatus
     : null;
-  const hasTimelineTopBanner = Boolean(timelineThreadError) || visibleProviderStatus !== null;
+  const hasTimelineTopBanner = visibleProviderStatus !== null;
   const activeProjectCwd = activeProject?.workspaceRoot ?? null;
   const activeThreadWorktreePath = activeThread?.worktreePath ?? null;
   const activeWorkspaceRoot = activeThreadWorktreePath ?? activeProjectCwd ?? undefined;
@@ -2213,26 +2212,6 @@ export default function ChatView(props: ChatViewProps) {
       composerReservedHeightRef.current = reservedHeight;
       setComposerReservedHeight(reservedHeight);
     }
-    const mainSurface = composerOverlayElement?.querySelector<HTMLElement>(
-      '[data-chat-composer-main-surface="true"]',
-    );
-    const button =
-      composerOverlayElement?.parentElement?.querySelector<HTMLElement>("[data-scroll-to-end]");
-    const clearance =
-      composerOverlayElement && mainSurface && button
-        ? resolveScrollToEndClearance({
-            overlayHeight: nextHeight,
-            mainSurfaceTop: mainSurface.getBoundingClientRect().top,
-            button: button.getBoundingClientRect(),
-            attachments: Array.from(
-              composerOverlayElement.querySelectorAll<HTMLElement>(
-                '[data-composer-banner-surface="attached"]',
-              ),
-              (element) => element.getBoundingClientRect(),
-            ),
-          })
-        : nextHeight;
-    setScrollToEndClearance(clearance);
   };
   const publishComposerOverlayHeightStable = useStableCallback(publishComposerOverlayHeight);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the composer overlay element before paint for a new thread or composer mount
@@ -2267,13 +2246,7 @@ export default function ChatView(props: ChatViewProps) {
       stack ? [composerOverlayElement, stack] : composerOverlayElement,
       updateHeight,
     );
-  }, [
-    composerOverlayElement,
-    isDraftHeroState,
-    publishComposerOverlayHeightStable,
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- The scroll-to-bottom button changes the overlay's height without resizing the observed node first.
-    showScrollToBottom,
-  ]);
+  }, [composerOverlayElement, isDraftHeroState, publishComposerOverlayHeightStable]);
   const openPanelPullRequestUrl = useOpenPanelPullRequestUrl(activeThreadRef);
   const activeThreadReferenceCopyTarget =
     activeThreadRef === null || !isServerThread
@@ -2324,13 +2297,13 @@ export default function ChatView(props: ChatViewProps) {
   });
   const {
     acknowledgeActiveThreadWoke,
-    attentionNow,
-    workNow,
+    backgroundWorkNow,
     childInputNow,
     goalNow,
+    lifecycleNow,
     onOpenRelatedThreadStable,
+    runStopNow,
     sendStandaloneCommand,
-    threadStatusLine,
     shortcuts: threadLifecycleShortcuts,
   } = useThreadLifecycle({
     environmentId,
@@ -2961,13 +2934,6 @@ export default function ChatView(props: ChatViewProps) {
   };
   const onExpandTimelineImageStable = useStableCallback(onExpandTimelineImage);
   const shownThreadSyncPhase = activeEnvironmentUnavailable ? null : delayedThreadSyncPhase;
-  const progressNow = useProgressNow(activeProject, threadId);
-  const hasThreadNow =
-    attentionNow !== null ||
-    workNow !== null ||
-    progressNow !== null ||
-    goalNow !== null ||
-    shownThreadSyncPhase !== null;
   const queuedRunCount = serverProjection ? getUserQueuedThreadRuns(serverProjection).length : 0;
   // The queue control is mounted for every server thread but joins the footer only while it shows
   // something, by its own rule: an optimistic message stops counting once the server has it.
@@ -2978,12 +2944,8 @@ export default function ChatView(props: ChatViewProps) {
         message.inputIntent === "queued_turn" &&
         !serverProjection?.messages.some((committed) => committed.id === message.id),
     );
-  const scrollToEndSummary =
-    [childInputNow?.waitingLabel ?? null, queuedRunCount === 0 ? null : `${queuedRunCount} queued`]
-      .filter((part) => part !== null)
-      .join(" · ") || null;
-  // The end of the timeline holds the thread's present and next turns: what it is doing now,
-  // its lifecycle status, guest messages awaiting you, then your queued messages.
+  // The end of the timeline holds what comes next: a question for you, guest messages awaiting
+  // you, then your queued messages. What the thread is doing now is on the pill.
   const botQuestion =
     isBotConversation &&
     activePendingUserInput !== null &&
@@ -2992,8 +2954,6 @@ export default function ChatView(props: ChatViewProps) {
       : null;
   const timelineFooter =
     pendingHandoff === null &&
-    !hasThreadNow &&
-    threadStatusLine === null &&
     pendingGuestMessageCount === 0 &&
     !hasQueuedTurns &&
     botQuestion === null ? null : (
@@ -3031,15 +2991,6 @@ export default function ChatView(props: ChatViewProps) {
             />
           </div>
         )}
-        <ThreadNow
-          key={routeThreadKey}
-          attention={attentionNow}
-          work={workNow}
-          progress={progressNow}
-          syncPhase={shownThreadSyncPhase}
-          goal={goalNow}
-        />
-        {threadStatusLine}
         {pendingGuestMessageCount > 0 && isServerThread && activeThread ? (
           <GuestPendingMessages
             threadRef={scopeThreadRef(activeThread.environmentId, activeThread.id)}
@@ -3099,6 +3050,95 @@ export default function ChatView(props: ChatViewProps) {
   if (!activeThread) {
     return embedded ? null : <NoActiveThreadState />;
   }
+
+  const awaitingUser =
+    activePendingApproval !== null
+      ? "approval"
+      : activePendingUserInput !== null ||
+          // A secret request has no runtime request; the shell carries it.
+          activeThreadShell?.hasPendingUserInput === true
+        ? "input"
+        : null;
+  const pillApproval = pendingApprovals.find(
+    (approval) => !heldApprovalRequestIds.has(approval.requestId),
+  );
+  const composerPill = (
+    <ComposerPill
+      key={routeThreadKey}
+      environmentId={activeThread.environmentId}
+      threadId={activeThread.id}
+      threadKey={routeThreadKey}
+      threadRef={activeThreadRef}
+      project={activeProject ?? null}
+      isBot={isBotConversation}
+      draftKey={composerTargetKey(composerDraftTarget)}
+      work={{
+        startedAt: activeWorkStartedAt,
+        runId: activeRunningTurnId ?? activeActivityRun?.runId ?? null,
+        items: serverVisibleTurnItems,
+        // Waiting for an answer is not work.
+        working: isWorking && awaitingUser === null,
+        compacting: isCompacting,
+        startingLabel: activeActivityRun?.providerStartingLabel ?? null,
+        succeeded: activeLatestRun?.status === "completed",
+      }}
+      approval={
+        pillApproval === undefined
+          ? null
+          : {
+              request: pillApproval,
+              waiting: pendingApprovals.length,
+              disabled: !canOperateThread,
+              isResponding: respondingRequestIds.includes(pillApproval.requestId),
+              cwd: gitCwd ?? undefined,
+              onRespond: onRespondToApprovalStable,
+            }
+      }
+      unseenAsk={
+        awaitingUser === "input" &&
+        showScrollToBottom &&
+        // Outside a bot's own conversation, a question sits on the composer already.
+        (isBotConversation || activePendingUserInput === null)
+          ? { onShow: () => scrollToEnd(true) }
+          : null
+      }
+      notices={[
+        ...(timelineThreadError === null
+          ? []
+          : [
+              threadErrorNotice({
+                error: timelineThreadError,
+                errorClass: threadErrorIsServerRuntimeError
+                  ? (serverRuntime?.lastErrorClass ?? null)
+                  : null,
+                errorCode: threadErrorIsServerRuntimeError
+                  ? (serverRuntime?.lastErrorCode ?? null)
+                  : null,
+                onDismiss: () => {
+                  setThreadError(activeThread.id, null);
+                  dismissThreadErrorBannerForSession(threadErrorBannerKey);
+                  setThreadErrorBannerDismissTick((tick) => tick + 1);
+                },
+              }),
+            ]),
+        ...composerBannerItems,
+      ]}
+      stopping={runStopNow}
+      childInput={childInputNow}
+      background={backgroundWorkNow}
+      lifecycle={lifecycleNow}
+      goal={goalNow}
+      syncPhase={shownThreadSyncPhase}
+      scroll={
+        showScrollToBottom && !isThreadFindActive
+          ? {
+              summary: queuedRunCount === 0 ? null : `${queuedRunCount} queued`,
+              onClick: () => scrollToEnd(true),
+            }
+          : null
+      }
+    />
+  );
 
   const rightPanelContent = activeThreadRef ? (
     <RightPanelSurfaceContent
@@ -3275,17 +3315,6 @@ export default function ChatView(props: ChatViewProps) {
               providerStatusBannerKey={providerStatusBannerKey}
               setDismissedProviderStatusBannerKey={setDismissedProviderStatusBannerKey}
               onOpenProviderSetup={openProviderSetupStable}
-              threadId={activeThread.id}
-              threadError={timelineThreadError}
-              threadErrorClass={
-                threadErrorIsServerRuntimeError ? (serverRuntime?.lastErrorClass ?? null) : null
-              }
-              threadErrorCode={
-                threadErrorIsServerRuntimeError ? (serverRuntime?.lastErrorCode ?? null) : null
-              }
-              threadErrorBannerKey={threadErrorBannerKey}
-              setThreadError={setThreadError}
-              setThreadErrorBannerDismissTick={setThreadErrorBannerDismissTick}
             />
             <div
               {...conversationArea}
@@ -3295,8 +3324,6 @@ export default function ChatView(props: ChatViewProps) {
                 <ThreadTimeline
                   pendingApprovals={pendingApprovals}
                   heldApprovalRequestIds={heldApprovalRequestIds}
-                  respondingRequestIds={respondingRequestIds}
-                  onRespondToApproval={onRespondToApprovalStable}
                   canOperateThread={canOperateThread}
                   threadDetailRef={routeThreadDetailRef}
                   entriesInput={timelineEntriesInput}
@@ -3317,15 +3344,7 @@ export default function ChatView(props: ChatViewProps) {
                   directMessage={isBotConversation}
                   runlessWorkActive={runlessWorkStartedAt !== null}
                   isCompacting={isCompacting}
-                  awaitingUser={
-                    activePendingApproval !== null
-                      ? "approval"
-                      : activePendingUserInput !== null ||
-                          // A secret request has no runtime request; the shell carries it.
-                          activeThreadShell?.hasPendingUserInput === true
-                        ? "input"
-                        : null
-                  }
+                  awaitingUser={awaitingUser}
                   awaitingRequestId={
                     activePendingApproval?.requestId ?? activePendingUserInput?.requestId ?? null
                   }
@@ -3400,14 +3419,6 @@ export default function ChatView(props: ChatViewProps) {
                     : { historyControls: threadHistoryControls })}
                 />
               </WorkspaceMutationIdContext>
-
-              {showScrollToBottom && !isThreadFindActive && (
-                <ScrollToEndButton
-                  bottom={scrollToEndClearance + 4}
-                  summary={scrollToEndSummary}
-                  onScrollToEnd={() => scrollToEnd(true)}
-                />
-              )}
             </div>
 
             <div
@@ -3421,13 +3432,15 @@ export default function ChatView(props: ChatViewProps) {
               className={
                 isDraftHeroState
                   ? "pointer-events-none absolute inset-0 z-20 flex items-center"
-                  : "pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-1.5 sm:pt-2"
+                  : // The top padding is the pill's room. It is always there, so the pill comes and
+                    // goes without moving a message.
+                    "pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-12"
               }
             >
               {isDraftHeroState ? null : (
                 // The conversation dissolves behind the composer instead of showing through below it.
-                <div aria-hidden className="absolute inset-x-0 top-2 bottom-0 bg-background">
-                  <div className="absolute inset-x-0 bottom-full h-7 bg-linear-to-t from-background to-transparent" />
+                <div aria-hidden className="absolute inset-x-0 top-12 bottom-0 bg-background">
+                  <div className="absolute inset-x-0 bottom-full h-12 bg-linear-to-t from-background to-transparent" />
                 </div>
               )}
               <div ref={draftHeroTransitionGroupRef} className="chat-composer-lane w-full">
@@ -3462,7 +3475,7 @@ export default function ChatView(props: ChatViewProps) {
                         : undefined
                     }
                   >
-                    <ChildThreadApprovals threadRef={activeThreadRef} />
+                    {isDraftHeroState ? null : composerPill}
                     {/* A bot's open question takes the composer's place; see BotQuestionCard. */}
                     <ComposerSurface.Shell
                       contextRow={showComposerContextStrip}
@@ -3557,11 +3570,7 @@ export default function ChatView(props: ChatViewProps) {
                                             : projectCloneSendBlockReason
                               }
                               isPreparingWorktree={isPreparingWorktree && !sendQueuesBehindSetup}
-                              bannerItems={
-                                isDraftHeroState || composerBannerItems.length === 0
-                                  ? EMPTY_COMPOSER_BANNER_ITEMS
-                                  : composerBannerItems
-                              }
+                              bannerItems={EMPTY_COMPOSER_BANNER_ITEMS}
                               resumeCompactionTokens={resumeCompactionTokens}
                               keepFullHistory={keepFullHistory}
                               onToggleKeepFullHistory={toggleKeepFullHistoryStable}

@@ -4,15 +4,13 @@ import {
   CHATGPT_WORKSPACE_ADMIN_REQUEST,
   CHATGPT_WORKSPACE_USAGE_LIMIT_CODE,
 } from "@t3tools/shared/usageLimits";
-import { memo } from "react";
 import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
-import { Alert, AlertAction, AlertDescription } from "../ui/alert";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
-import { CircleAlertIcon, XIcon } from "lucide-react";
+import { CircleAlertIcon } from "lucide-react";
 import { OpenAI } from "../Icons";
 import { ChatGptUsageButton } from "../settings/ChatGptUsageButton";
-import { ExpandableText } from "../settings/ExpandableText";
+import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 
 function copyAdminRequest() {
   void writeTextToClipboard(CHATGPT_WORKSPACE_ADMIN_REQUEST, "admin request").then(
@@ -69,60 +67,43 @@ export function isThreadErrorBannerDismissedForSession(bannerKey: string | null)
   return bannerKey !== null && sessionDismissedThreadErrorBannerKeys.has(bannerKey);
 }
 
-export const ThreadErrorBanner = memo(function ThreadErrorBanner({
-  error,
-  onDismiss,
-  errorClass,
-  errorCode,
-}: {
-  error: string | null;
-  errorClass?: OrchestrationV2ProviderFailureClass | null;
-  errorCode?: string | null;
-  onDismiss?: () => void;
-}) {
-  if (!error) return null;
+/** A thread's error as a notice for the pill, with the ChatGPT actions OpenAI asks for. */
+export function threadErrorNotice(input: {
+  readonly error: string;
+  readonly errorClass: OrchestrationV2ProviderFailureClass | null;
+  readonly errorCode: string | null;
+  readonly onDismiss: () => void;
+}): ComposerBannerStackItem {
+  const { error, errorClass, errorCode, onDismiss } = input;
   const workspaceLimit = errorCode === CHATGPT_WORKSPACE_USAGE_LIMIT_CODE;
   const chatGptLimit = workspaceLimit || errorCode === CHATGPT_USAGE_LIMIT_CODE;
-  const variant = errorClass === "usage_limit" || chatGptLimit ? "warning" : "error";
-  return (
-    <div className="pointer-events-auto mx-auto w-fit max-w-[min(48rem,calc(100%-2rem))] pt-3">
-      <Alert variant={variant} surface="glass" controlAlignment="first-line" data-variant={variant}>
-        {chatGptLimit ? (
-          <OpenAI className="size-4 text-foreground!" aria-hidden="true" />
-        ) : (
-          <CircleAlertIcon />
-        )}
-        <AlertDescription>
-          {chatGptLimit ? (
-            <div className="space-y-1">
-              <p className="font-medium">ChatGPT usage limit reached</p>
-              <p>
-                {workspaceLimit
-                  ? "You've reached your workspace's limit for using your ChatGPT plan in other apps. Copy a request to ask your workspace admin for increased usage limits."
-                  : "Review your usage settings in ChatGPT."}
-              </p>
-            </div>
-          ) : (
-            <ExpandableText text={error} collapsedText={getThreadErrorBannerMessage(error)} />
-          )}
-        </AlertDescription>
-        {(chatGptLimit || onDismiss) && (
-          <AlertAction>
-            {workspaceLimit ? (
-              <Button variant="default" size="sm" onClick={copyAdminRequest}>
-                Copy request for admin
-              </Button>
-            ) : chatGptLimit ? (
-              <ChatGptUsageButton variant="default" size="sm" />
-            ) : null}
-            {onDismiss ? (
-              <Button variant="ghost" size="icon-xs" aria-label="Dismiss error" onClick={onDismiss}>
-                <XIcon />
-              </Button>
-            ) : null}
-          </AlertAction>
-        )}
-      </Alert>
-    </div>
-  );
-});
+  const base = {
+    id: `thread-error:${error}`,
+    variant: errorClass === "usage_limit" || chatGptLimit ? "warning" : "error",
+    dismissLabel: "Dismiss error",
+    onDismiss,
+  } as const;
+  if (!chatGptLimit) {
+    return {
+      ...base,
+      icon: <CircleAlertIcon />,
+      title: getThreadErrorBannerMessage(error),
+      description: error,
+    };
+  }
+  return {
+    ...base,
+    icon: <OpenAI aria-hidden="true" />,
+    title: "ChatGPT usage limit reached",
+    description: workspaceLimit
+      ? "You've reached your workspace's limit for using your ChatGPT plan in other apps. Copy a request to ask your workspace admin for increased usage limits."
+      : "Review your usage settings in ChatGPT.",
+    actions: workspaceLimit ? (
+      <Button size="xs" variant="ghost" onClick={copyAdminRequest}>
+        Copy request for admin
+      </Button>
+    ) : (
+      <ChatGptUsageButton size="xs" variant="ghost" />
+    ),
+  };
+}

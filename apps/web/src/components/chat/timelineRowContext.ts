@@ -1,7 +1,5 @@
 import type { ToolCallDiffTarget } from "../../diffPanelStore";
 import type {
-  ProjectAvatar,
-  ProviderApprovalDecision,
   ResponseContextRecord,
   RuntimeRequestId,
   WorktreeSetupSnapshot,
@@ -52,11 +50,7 @@ export interface TimelineRowSharedState {
   /** Your bubbles in a bot's DM, in the bot's colour. */
   ownBubbleColors: { readonly background: string; readonly foreground: string } | null;
   pendingApprovals: ReadonlyMap<RuntimeRequestId, PendingApproval>;
-  respondingRequestIds: ReadonlyArray<RuntimeRequestId>;
   canOperateThread: boolean;
-  onRespondToApproval:
-    | ((requestId: RuntimeRequestId, decision: ProviderApprovalDecision) => Promise<unknown>)
-    | undefined;
   citationRequest: AssistantCitationTarget | null;
   /** Absent hides "Reply", as in the guest view. */
   onReplyToResponse: ((response: ResponseContextRecord) => boolean) | undefined;
@@ -70,8 +64,6 @@ export interface TimelineRowSharedState {
   threadRef: ScopedThreadRef | null;
   /** Heads the agent's messages for screen readers: the bot's name. */
   assistantName: string;
-  /** In a bot's own DM, its working face stands in for the typing dots. */
-  typingBot: { readonly name: string; readonly avatar: ProjectAvatar | null } | null;
   markdownCwd: string | undefined;
   resolvedTheme: "light" | "dark";
   workspaceRoot: string | undefined;

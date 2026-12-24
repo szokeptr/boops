@@ -2307,10 +2307,6 @@ export function deriveMessagesTimelineRows(input: {
       insertAnsweredQuestions(nextRows, timelineEntries),
       sentBotMessages(timelineEntries, input.botParentProjectId),
       toldUserRunIds(timelineEntries),
-      {
-        typing: input.isWorking && !input.pendingApprovalRequestIds?.size,
-        startedAt: input.activeTurnStartedAt ?? null,
-      },
       input.reactionsByMessageId ?? EMPTY_MESSAGE_REACTIONS,
     );
   }
@@ -2506,14 +2502,12 @@ const DIRECT_MESSAGE_EVENT_TYPES: ReadonlySet<string> = new Set([
 
 /**
  * A DM shows what was said, the cards that need the user, and what the bot shows. Runs of
- * messages from one side stack, and one typing row stands in for the work while the bot has
- * not started replying.
+ * messages from one side stack. The pill above the composer says what the bot is doing.
  */
 function directMessageRows(
   rows: ReadonlyArray<MessagesTimelineRow>,
   sent: ReadonlyArray<SentBotMessage>,
   toldUser: ReadonlySet<string>,
-  activity: { readonly typing: boolean; readonly startedAt: string | null },
   reactionsByMessageId: MessageReactionsById,
 ): MessagesTimelineRow[] {
   const calls = foldBotCallMessages(
@@ -2562,11 +2556,6 @@ function directMessageRows(
           ? "user"
           : null;
   const exchanged = foldBotExchanges(kept, sent, toldUser);
-  const last = exchanged.at(-1);
-  const replying = last?.kind === "message" && last.message.streaming === true;
-  if (activity.typing && !replying) {
-    exchanged.push({ kind: "working", id: "working-indicator-row", createdAt: activity.startedAt });
-  }
   const userMessageOf = (row: MessagesTimelineRow) =>
     row.kind === "message" && row.message.role === "user" ? row.message : null;
   const folded = foldRepeatedRoutineRuns(withoutSilentRoutineWakes(exchanged, userMessageOf), {
@@ -2609,14 +2598,12 @@ function directMessageRows(
   );
 }
 
-/** Marks where a conversation picks up again. The typing row never gets a marker. */
+/** Marks where a conversation picks up again. */
 function withTimeMarkers(rows: ReadonlyArray<MessagesTimelineRow>): MessagesTimelineRow[] {
   let previous: Date | null = null;
   return rows.flatMap((row): MessagesTimelineRow[] => {
     // A fold of earlier runs sits right above the newest run, whose line carries the time.
-    if (row.kind === "working" || row.kind === "routine-runs" || row.createdAt === null) {
-      return [row];
-    }
+    if (row.kind === "routine-runs" || row.createdAt === null) return [row];
     const at = new Date(row.createdAt);
     if (Number.isNaN(at.getTime())) return [row];
     const quiet = picksUpConversation(previous, at);

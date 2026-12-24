@@ -12,7 +12,6 @@ import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "reac
 import { transcribeDictation, transcribeThroughEnvironment } from "../../state/dictation";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
-import { toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
   browserDictationMedia,
@@ -21,6 +20,7 @@ import {
   type DictationMedia,
   type DictationSendGate,
 } from "./composerDictation";
+import { publishDictation } from "./pill/dictationStore";
 
 const BROWSER_MEDIA = browserDictationMedia();
 const IDLE_STATE: VoiceInputState = { phase: "idle", error: null, errorAction: null };
@@ -48,10 +48,6 @@ export function ComposerDictationButton(props: ComposerDictationButtonProps) {
   );
 }
 
-function formatElapsed(seconds: number): string {
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-}
-
 function DictationButton({
   media,
   environmentId,
@@ -62,8 +58,6 @@ function DictationButton({
 }: ComposerDictationButtonProps & { readonly media: DictationMedia }) {
   const [state, setState] = useState(IDLE_STATE);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const [recordingStartedAt, setRecordingStartedAt] = useState(0);
-  const [now, setNow] = useState(0);
   const [{ controller, sendGate }] = useState(() => {
     const dictation = createBrowserDictation({
       media,
@@ -83,24 +77,19 @@ function DictationButton({
       onStateChange: (next) => {
         setState(next);
         send.stateChanged(next);
-        if (next.phase === "recording") {
-          const startedAt = Date.now();
-          setRecordingStartedAt(startedAt);
-          setNow(startedAt);
-        }
+        publishDictation(
+          ownerKey,
+          next.phase === "idle"
+            ? null
+            : {
+                ...next,
+                startedAt: next.phase === "recording" ? new Date().toISOString() : null,
+                stream: next.phase === "recording" ? dictation.microphone() : null,
+                start: () => void controller.start(),
+                cancel: () => controller.cancel(),
+              },
+        );
         if (next.phase === "idle" || next.phase === "error") dictation.releaseMicrophone();
-        if (next.phase === "error" && next.error) {
-          toastManager.add({
-            type: "error",
-            title: next.error,
-            ...(next.errorAction === "settings"
-              ? {
-                  description:
-                    "Allow microphone access for this app in your browser or system settings.",
-                }
-              : {}),
-          });
-        }
       },
     });
     return { controller, sendGate: send.gate };
@@ -108,20 +97,23 @@ function DictationButton({
   useImperativeHandle(sendGateRef, () => sendGate, [sendGate]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases the microphone and drops a pending transcript when the composer goes away
-  useEffect(() => () => controller.dispose(), [controller]);
+  useEffect(
+    () => () => {
+      controller.dispose();
+      publishDictation(ownerKey, null);
+    },
+    [controller, ownerKey],
+  );
 
   const recording = state.phase === "recording";
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- ticks the elapsed label once a second and listens for Esc in the composer while the microphone is open
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- stops at the recording limit and listens for Esc in the composer while the microphone is open
   useEffect(() => {
     if (!recording) return;
     const composer = buttonRef.current?.closest("form");
-    const tick = window.setInterval(() => {
-      const current = Date.now();
-      setNow(current);
-      if (current - recordingStartedAt >= VOICE_RECORDING_LIMIT_SECONDS * 1000) {
-        void controller.stop();
-      }
-    }, 1000);
+    const limit = window.setTimeout(
+      () => void controller.stop(),
+      VOICE_RECORDING_LIMIT_SECONDS * 1000,
+    );
     // Bubbling on the form: the editor's own Esc (closing a menu) wins, and portaled dialogs and
     // popovers never reach it.
     const onKeyDown = (event: KeyboardEvent) => {
@@ -132,10 +124,10 @@ function DictationButton({
     };
     composer?.addEventListener("keydown", onKeyDown);
     return () => {
-      window.clearInterval(tick);
+      window.clearTimeout(limit);
       composer?.removeEventListener("keydown", onKeyDown);
     };
-  }, [recording, recordingStartedAt, controller]);
+  }, [recording, controller]);
 
   const busy = state.phase === "preparing" || state.phase === "transcribing";
   const label = recording
@@ -155,7 +147,7 @@ function DictationButton({
             ref={buttonRef}
             type="button"
             variant="ghost"
-            size={recording ? "sm" : "icon-sm"}
+            size="icon-sm"
             aria-label={label}
             aria-pressed={recording || busy}
             data-chat-composer-dictation={state.phase}
@@ -169,12 +161,7 @@ function DictationButton({
         }
       >
         {recording ? (
-          <>
-            <span aria-hidden="true" className="size-2 rounded-full bg-destructive" />
-            <span className="tabular-nums">
-              {formatElapsed(Math.max(0, Math.floor((now - recordingStartedAt) / 1000)))}
-            </span>
-          </>
+          <span aria-hidden="true" className="size-2.5 rounded-xs bg-destructive" />
         ) : busy ? (
           <Spinner />
         ) : (

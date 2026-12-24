@@ -58,7 +58,7 @@ import { vcsEnvironment } from "../../state/vcs";
 import { useChildThreadInputs, readThreadShell, waitForThreadShell } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
 import { environmentShell } from "../../state/shell";
-import { ThreadStatusLine } from "./ThreadStatusLine";
+import { InlineButton } from "../ui/button";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { readEnvironmentScope } from "../../state/session";
@@ -69,6 +69,7 @@ import {
   childInputNowItem,
   goalNowItem,
   runStopNowItem,
+  type ThreadNowItem,
 } from "./ThreadActivityBanners";
 import { useForceStopThread } from "./useForceStopThread";
 import { useAtomValue } from "@effect/atom-react";
@@ -616,32 +617,44 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   const snoozeWake = snoozedUntil
     ? snoozeWakeLabel(snoozedUntil, { now: `${nowMinute}:00.000Z` })
     : null;
-  const threadStatusLine = activeThreadSnoozed ? (
-    <ThreadStatusLine
-      icon={<AlarmClockIcon />}
-      label={snoozeWake && snoozeWake !== "now" ? `Snoozed, ${snoozeWake} left` : "Snoozed"}
-      clockMinute={nowMinute}
-      actionLabel={isUnsnoozing ? "Waking..." : "Wake now"}
-      actionDisabled={!canOperateThread || isUnsnoozing}
-      onAction={() => void handleUnsnoozeActiveThreadStable()}
-    />
-  ) : activeThreadSettled ? (
-    <ThreadStatusLine
-      icon={<CheckCircle2Icon />}
-      label={settledAt ? `Settled ${formatRelativeTimeLabel(settledAt)}` : "Settled"}
-      clockMinute={nowMinute}
-      actionLabel={isUnsettling ? "Un-settling..." : "Un-settle"}
-      actionDisabled={!canOperateThread || isUnsettling}
-      onAction={() => void handleUnsettleActiveThreadStable()}
-    />
-  ) : activeThreadWokeVisible ? (
-    <ThreadStatusLine
-      icon={<AlarmClockIcon />}
-      label="Woke from snooze"
-      actionLabel="Dismiss"
-      onAction={acknowledgeActiveThreadWokeStable}
-    />
-  ) : null;
+  const lifecycleNow: ThreadNowItem | null = activeThreadSnoozed
+    ? {
+        id: "lifecycle:snoozed",
+        icon: <AlarmClockIcon />,
+        title: snoozeWake && snoozeWake !== "now" ? `Snoozed, ${snoozeWake} left` : "Snoozed",
+        actions: (
+          <InlineButton
+            disabled={!canOperateThread || isUnsnoozing}
+            onClick={() => void handleUnsnoozeActiveThreadStable()}
+          >
+            {isUnsnoozing ? "Waking..." : "Wake now"}
+          </InlineButton>
+        ),
+      }
+    : activeThreadSettled
+      ? {
+          id: "lifecycle:settled",
+          icon: <CheckCircle2Icon />,
+          title: settledAt ? `Settled ${formatRelativeTimeLabel(settledAt)}` : "Settled",
+          actions: (
+            <InlineButton
+              disabled={!canOperateThread || isUnsettling}
+              onClick={() => void handleUnsettleActiveThreadStable()}
+            >
+              {isUnsettling ? "Un-settling..." : "Un-settle"}
+            </InlineButton>
+          ),
+        }
+      : activeThreadWokeVisible
+        ? {
+            id: "lifecycle:woke",
+            icon: <AlarmClockIcon />,
+            title: "Woke from snooze",
+            actions: (
+              <InlineButton onClick={acknowledgeActiveThreadWokeStable}>Dismiss</InlineButton>
+            ),
+          }
+        : null;
   const toastThreadActionFailure =
     (title: string) => (result: AtomCommandResult<unknown, unknown>) => {
       if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
@@ -691,9 +704,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     shortcuts,
     acknowledgeActiveThreadWoke,
     activeBranchMismatchKey,
-    // A Stop that went unanswered needs the user; one in progress is the thread's work.
-    attentionNow: runStop?.state === "unresponsive" ? runStopNow : childInputNow,
-    workNow: runStop?.state === "stopping" ? runStopNow : backgroundWorkNow,
+    backgroundWorkNow: runStop?.state === "stopping" ? null : backgroundWorkNow,
     childInputNow,
     goalNow,
     handleSwitchCheckoutToThread,
@@ -704,6 +715,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     sendStandaloneCommand,
     setBranchMismatchDismissTick,
     showBranchMismatchBanner,
-    threadStatusLine,
+    lifecycleNow,
+    runStopNow,
   };
 }

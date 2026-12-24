@@ -29,12 +29,20 @@ import {
   TerminalIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import { tickTextContent } from "~/lib/tickTextContent";
 
 import { InlineButton } from "../ui/button";
-import type { ThreadNowItem } from "./ThreadNow";
+
+/** A state of the thread the pill above the composer can show. */
+export interface ThreadNowItem {
+  readonly id: string;
+  readonly icon: ReactNode;
+  readonly title: ReactNode;
+  readonly description?: ReactNode;
+  readonly actions?: ReactNode;
+}
 
 /** Subagents and side chats waiting on the user, unless the parent is itself waiting on them. */
 export function childInputNowItem(input: {
@@ -48,7 +56,6 @@ export function childInputNowItem(input: {
   if (!first || input.parentAwaitingUser) return null;
   return {
     id: `child-input:${first.id}`,
-    // The only line at the end of the timeline that needs you gets the info color.
     icon: first.hasPendingApprovals ? (
       <ShieldQuestionIcon className="text-info-foreground" />
     ) : (
@@ -77,7 +84,7 @@ export function childInputNowItem(input: {
   };
 }
 
-/** The thread's goal, for the end of the timeline. */
+/** The thread's goal, for the pill. */
 export function goalNowItem(input: {
   readonly threadId: ThreadId;
   readonly goal: OrchestrationV2ProviderGoal;
@@ -158,7 +165,7 @@ export function runStopNowItem(input: {
   };
 }
 
-/** Background commands and subagents, for the end of the timeline. */
+/** Background commands and subagents, for the pill. */
 export function backgroundWorkNowItem(input: {
   readonly threadId: ThreadId;
   readonly tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>;

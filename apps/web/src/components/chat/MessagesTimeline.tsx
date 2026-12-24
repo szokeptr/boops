@@ -32,7 +32,6 @@ import { useStableCallback } from "~/hooks/useStableCallback";
 
 const NOOP_USE_ARTIFACT_TEMPLATE = () => {};
 const EMPTY_PENDING_APPROVALS: ReadonlyArray<PendingApproval> = [];
-const EMPTY_RESPONDING_REQUEST_IDS: TimelineRowSharedState["respondingRequestIds"] = [];
 
 const NOOP_OPEN_ATTACHMENT = (_attachment: ChatFileAttachment) => {};
 
@@ -268,9 +267,7 @@ export interface MessagesTimelineHistoryControls {
 interface MessagesTimelineProps {
   pendingApprovals?: ReadonlyArray<PendingApproval>;
   heldApprovalRequestIds?: ReadonlySet<string> | undefined;
-  respondingRequestIds?: TimelineRowSharedState["respondingRequestIds"];
   canOperateThread?: boolean;
-  onRespondToApproval?: TimelineRowSharedState["onRespondToApproval"];
   citationRequest?: AssistantCitationRequest | null;
   citationHistory?: CitedHistory;
   onCiteAssistantText?: (
@@ -400,9 +397,7 @@ export function MessagesTimeline(props: MessagesTimelineProps) {
 const ConversationTimeline = memo(function ConversationTimeline({
   pendingApprovals = EMPTY_PENDING_APPROVALS,
   heldApprovalRequestIds,
-  respondingRequestIds = EMPTY_RESPONDING_REQUEST_IDS,
   canOperateThread = false,
-  onRespondToApproval,
   citationRequest = null,
   citationHistory = CITED_HISTORY_LOADING,
   onCiteAssistantText,
@@ -1100,9 +1095,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     directMessage,
     ownBubbleColors,
     pendingApprovals: pendingApprovalsByRequestId,
-    respondingRequestIds,
     canOperateThread,
-    onRespondToApproval,
     citationRequest: readyCitationRequest,
     onReplyToResponse,
     onReplyToMessage,
@@ -1112,8 +1105,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
     routeThreadKey,
     threadRef: citationThreadRef,
     assistantName,
-    typingBot:
-      directMessage && project ? { name: project.title, avatar: project.avatar ?? null } : null,
     markdownCwd,
     resolvedTheme,
     workspaceRoot,
@@ -1348,23 +1339,15 @@ const ConversationTimeline = memo(function ConversationTimeline({
       onGrow={onFooterGrow}
     >
       {footer}
-      {unmatchedPendingApprovals.length > 0 ? (
+      {unmatchedPendingApprovals.length > 0 && !directMessage ? (
         <TimelineRowCtx value={sharedState}>
           <div className="messages-timeline-row-frame">
             <div className="chat-content-lane overflow-x-clip" data-timeline-root="true">
-              {directMessage ? (
-                <div className="flex flex-col gap-2 pb-4">
-                  {unmatchedPendingApprovals.map((approval) => (
-                    <TimelinePendingApprovalRow key={approval.requestId} approval={approval} />
-                  ))}
-                </div>
-              ) : (
-                <WorkLogBlock>
-                  {unmatchedPendingApprovals.map((approval) => (
-                    <TimelinePendingApprovalRow key={approval.requestId} approval={approval} />
-                  ))}
-                </WorkLogBlock>
-              )}
+              <WorkLogBlock>
+                {unmatchedPendingApprovals.map((approval) => (
+                  <TimelinePendingApprovalRow key={approval.requestId} approval={approval} />
+                ))}
+              </WorkLogBlock>
             </div>
           </div>
         </TimelineRowCtx>
