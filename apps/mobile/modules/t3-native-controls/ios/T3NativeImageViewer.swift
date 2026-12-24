@@ -381,7 +381,8 @@ final class T3ImageViewerController: UIViewController, UIPageViewControllerDataS
 
   override func viewDidLoad() {
     super.viewDidLoad()
-    view.backgroundColor = .black
+    // Clear while it zooms, so only the picture moves; the transition's own dimming is the black.
+    view.backgroundColor = UIAccessibility.isReduceMotionEnabled ? .black : .clear
     pages.dataSource = items.count > 1 ? self : nil
     pages.delegate = self
     addChild(pages)
@@ -413,8 +414,14 @@ final class T3ImageViewerController: UIViewController, UIPageViewControllerDataS
     updateBar()
   }
 
+  override func viewWillDisappear(_ animated: Bool) {
+    super.viewWillDisappear(animated)
+    if isBeingDismissed, !UIAccessibility.isReduceMotionEnabled { view.backgroundColor = .clear }
+  }
+
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
+    view.backgroundColor = .black
     onAppear?()
   }
 
