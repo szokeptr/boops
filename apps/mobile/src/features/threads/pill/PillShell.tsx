@@ -339,6 +339,9 @@ export function PillShell(props: {
   useEffect(() => {
     askCoverage.set(withSpring(askHeight, SPRING));
   }, [askCoverage, askHeight]);
+  const showField = () => {
+    if (props.typing) cardScroll.current?.scrollToEnd({ animated: true });
+  };
   const frameStyle = useAnimatedStyle(() => ({
     width: frameWidth.value,
     height: frameHeight.value,
@@ -391,10 +394,7 @@ export function PillShell(props: {
             key={`card:${carded.id}`}
             entering={reducedMotion ? undefined : FACE_ENTERING}
             exiting={reducedMotion ? undefined : FACE_EXITING}
-            onLayout={(event: LayoutChangeEvent) => {
-              measureCard(event.nativeEvent.layout.height);
-              if (props.typing) cardScroll.current?.scrollToEnd({ animated: false });
-            }}
+            onLayout={(event: LayoutChangeEvent) => measureCard(event.nativeEvent.layout.height)}
             className="absolute px-2 pt-2"
             style={{ bottom: PILL_HEIGHT, width: cardWidth }}
           >
@@ -404,7 +404,11 @@ export function PillShell(props: {
               keyboardShouldPersistTaps="handled"
               persistentScrollbar
               // Says that there is more below, which a list cut off between two rows does not.
-              onContentSizeChange={() => cardScroll.current?.flashScrollIndicators()}
+              onContentSizeChange={() => {
+                cardScroll.current?.flashScrollIndicators();
+                showField();
+              }}
+              onLayout={showField}
               style={{ maxHeight: props.cardMaxHeight }}
             >
               {carded.card}
