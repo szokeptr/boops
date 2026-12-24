@@ -67,6 +67,7 @@ const NO_PENDING_USER_INPUTS: ReturnType<typeof derivePendingUserInputs> = [];
 function makePendingCustomAnswerSetter(input: {
   readonly activePendingUserInput: PendingUserInput | null;
   readonly activePendingRequestKey: string;
+  readonly composerHoldsAnswer: boolean;
   readonly writePrompt: (prompt: string) => void;
   readonly withdrawRestoredAnswer: (questionId: string, value: string) => void;
   readonly setPendingUserInputAnswersByRequestId: (
@@ -82,8 +83,10 @@ function makePendingCustomAnswerSetter(input: {
     if (!question || question.allowCustomAnswer === false) {
       return;
     }
-    input.writePrompt(value);
-    input.withdrawRestoredAnswer(questionId, value);
+    if (input.composerHoldsAnswer) {
+      input.writePrompt(value);
+      input.withdrawRestoredAnswer(questionId, value);
+    }
     input.setPendingUserInputAnswersByRequestId((existing) => ({
       ...existing,
       [activePendingRequestKey]: {
@@ -104,6 +107,8 @@ export function usePendingThreadRequests(input: {
   readonly activeThreadId: ThreadId | null;
   readonly serverProjection: ThreadStructure | null;
   readonly supportsQuestionAttachments: boolean;
+  /** The composer is the custom answer's field; a bot's question has its own in the pill. */
+  readonly composerHoldsAnswer: boolean;
   readonly composerDraftTarget: ScopedThreadRef | DraftId;
   readonly setComposerDraftPrompt: (target: ScopedThreadRef | DraftId, prompt: string) => void;
   readonly promptRef: { current: string };
@@ -115,6 +120,7 @@ export function usePendingThreadRequests(input: {
     activeThreadId,
     serverProjection,
     supportsQuestionAttachments,
+    composerHoldsAnswer,
     composerDraftTarget,
     setComposerDraftPrompt,
     promptRef,
@@ -437,7 +443,9 @@ export function usePendingThreadRequests(input: {
     }
     // The option replaces the custom answer. Anything typed there is the
     // user's text, so it goes back to the thread draft instead of vanishing.
-    const displacedAnswer = activePendingAnswerDrafts[questionId]?.customAnswer;
+    const displacedAnswer = composerHoldsAnswer
+      ? activePendingAnswerDrafts[questionId]?.customAnswer
+      : undefined;
     const currentPrompt =
       useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.prompt ?? "";
     const nextPrompt = carryDisplacedCustomAnswerIntoPrompt(currentPrompt, displacedAnswer);
@@ -493,6 +501,7 @@ export function usePendingThreadRequests(input: {
         },
       };
     });
+    if (!composerHoldsAnswer) return;
     promptRef.current = "";
     composerRef.current?.resetCursorState({ cursor: 0 });
   };
@@ -532,6 +541,7 @@ export function usePendingThreadRequests(input: {
   const onChangeActivePendingUserInputCustomAnswer = makePendingCustomAnswerSetter({
     activePendingUserInput,
     activePendingRequestKey,
+    composerHoldsAnswer,
     writePrompt,
     withdrawRestoredAnswer,
     setPendingUserInputAnswersByRequestId,
@@ -555,6 +565,33 @@ export function usePendingThreadRequests(input: {
     setActivePendingUserInputQuestionIndex(activePendingProgress.questionIndex + 1);
   };
   const onAdvanceActivePendingUserInputStable = useStableCallback(onAdvanceActivePendingUserInput);
+
+  /** Answers the question on show with a message from the composer, and moves on or sends. */
+  const onAnswerActivePendingUserInputInWords = (text: string) => {
+    const question = activePendingProgress?.activeQuestion;
+    if (!activePendingUserInput || !activePendingProgress || !question) return;
+    const drafts = {
+      ...activePendingDraftAnswers,
+      [question.id]: setPendingUserInputCustomAnswer(
+        question,
+        activePendingDraftAnswers[question.id],
+        text,
+      ),
+    };
+    setPendingUserInputAnswersByRequestId((existing) => ({
+      ...existing,
+      [activePendingRequestKey]: {
+        ...existing[activePendingRequestKey],
+        [question.id]: drafts[question.id]!,
+      },
+    }));
+    if (!activePendingProgress.isLastQuestion) {
+      setActivePendingUserInputQuestionIndex(activePendingProgress.questionIndex + 1);
+      return;
+    }
+    const answers = buildPendingUserInputAnswers(activePendingUserInput.questions, drafts);
+    if (answers) void onRespondToUserInput(activePendingUserInput.requestId, answers);
+  };
 
   const onPreviousActivePendingUserInputQuestion = () => {
     if (!activePendingProgress) {
@@ -583,6 +620,7 @@ export function usePendingThreadRequests(input: {
     onChangeActivePendingUserInputCustomAnswer,
     onAdvanceActivePendingUserInput,
     onAdvanceActivePendingUserInputStable,
+    onAnswerActivePendingUserInputInWords,
     onPreviousActivePendingUserInputQuestion: onPreviousActivePendingUserInputQuestionStable,
   };
 }

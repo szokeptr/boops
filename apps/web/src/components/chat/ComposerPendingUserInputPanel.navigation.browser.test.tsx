@@ -81,9 +81,16 @@ interface ProbeProps {
   projection: OrchestrationV2ThreadProjection;
   loading?: boolean;
   draftTarget?: DraftId;
+  composerHoldsAnswer?: boolean;
 }
 
-function useProbeRequests({ environmentId, projection, loading = false, draftTarget }: ProbeProps) {
+function useProbeRequests({
+  environmentId,
+  projection,
+  loading = false,
+  draftTarget,
+  composerHoldsAnswer = true,
+}: ProbeProps) {
   const promptRef = useRef("");
   const composerRef = useRef(null);
   return usePendingThreadRequests({
@@ -91,6 +98,7 @@ function useProbeRequests({ environmentId, projection, loading = false, draftTar
     activeThreadId: projection.thread.id,
     serverProjection: loading ? null : projection,
     supportsQuestionAttachments: false,
+    composerHoldsAnswer,
     composerDraftTarget: draftTarget ?? { environmentId, threadId: projection.thread.id },
     setComposerDraftPrompt: (target, prompt) =>
       useComposerDraftStore.getState().setPrompt(target, prompt),
@@ -203,6 +211,34 @@ it("tells the user when an option click moves their typed answer into the hidden
   useComposerDraftStore.getState().setPrompt(draftTarget, "foo");
   await act(() => requests.onChangeActivePendingUserInputCustomAnswer("question-0", "foo"));
   expect(draftPrompt()).toBe("foo");
+});
+
+it("leaves the composer's draft alone when a bot asks in the pill", async () => {
+  using _timers = fakeTimers();
+  const environmentId = EnvironmentId.make("pill-environment");
+  const draftTarget = { environmentId, threadId: threadRef.threadId };
+  const draftPrompt = () => useComposerDraftStore.getState().getComposerDraft(draftTarget)?.prompt;
+  using toast = vi.spyOn(toastManager, "add");
+  await using _screen = await render(
+    <PendingRequestsProbe
+      environmentId={environmentId}
+      projection={questionProjection(threadRef.threadId)}
+      composerHoldsAnswer={false}
+    />,
+  );
+  await act(() => useComposerDraftStore.getState().setPrompt(draftTarget, "for later"));
+
+  await act(() => requests.onChangeActivePendingUserInputCustomAnswer("question-0", "my words"));
+  await act(() => requests.onSelectActivePendingUserInputOption("question-0", "Incremental"));
+  expect(draftPrompt()).toBe("for later");
+  expect(toast).not.toHaveBeenCalled();
+
+  // A message sent from the composer answers the question on show.
+  await act(() => requests.onAnswerActivePendingUserInputInWords("in a message"));
+  expect(requests).toMatchObject({
+    activePendingQuestionIndex: 1,
+    activePendingDraftAnswers: { "question-0": { customAnswer: "in a message" } },
+  });
 });
 
 function QuestionPositionProbe(props: ProbeProps) {

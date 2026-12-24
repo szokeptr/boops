@@ -75,7 +75,8 @@ import { useForceStopThread } from "./useForceStopThread";
 import { useAtomValue } from "@effect/atom-react";
 import type { RunStopPresentation } from "@t3tools/client-runtime/state/thread-execution";
 import { Atom } from "effect/reactivity";
-import { environmentThreadDetails } from "../../state/threads";
+import { childThreadRequestsAtom, environmentThreadDetails } from "../../state/threads";
+import { childThreadsAskingElsewhere } from "@t3tools/client-runtime/state/thread-requests";
 import { openSideChatTab } from "../../lib/sideChatPane";
 import type { useLocalDispatchState } from "./useLocalDispatchState";
 const RELATED_THREAD_SHELL_WAIT_MS = 1_000;
@@ -500,7 +501,11 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     });
   };
   const onOpenRelatedThreadStable = useStableCallback(onOpenRelatedThread);
-  const childThreadInputs = useChildThreadInputs(activeThreadRef);
+  // What a child asks is answered in the pill; the rest needs its own conversation.
+  const childThreadInputs = childThreadsAskingElsewhere(
+    useChildThreadInputs(activeThreadRef),
+    useAtomValue(childThreadRequestsAtom(activeThreadRef)),
+  );
   const childInputNow = childInputNowItem({
     childThreadInputs,
     parentAwaitingUser: Boolean(

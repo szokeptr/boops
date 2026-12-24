@@ -53,6 +53,7 @@ import {
   type CodexArtifactTemplate,
 } from "@t3tools/shared/codexArtifactTemplates";
 import {
+  childThreadsAskingElsewhere,
   declinePendingApprovals,
   sendApprovalFeedback,
   type ApprovalResponder,
@@ -171,6 +172,7 @@ import {
   threadComposerErrorsAtom,
 } from "../../state/thread-composer-error";
 import {
+  childThreadRequestsAtom,
   environmentThreadDetails,
   environmentThreadShells,
   threadEnvironment,
@@ -196,7 +198,6 @@ import type {
 import { ManagedRuntimeModeNotice } from "./ManagedRuntimeModeNotice";
 import { ComposerFeedback } from "./ComposerFeedback";
 import { ComposerUsageLimits } from "./ComposerUsageLimits";
-import { BotQuestionCard } from "./BotQuestionCard";
 import { PendingUserInputCard } from "./PendingUserInputCard";
 import { ProviderSubagentBar } from "./ProviderSubagentBar";
 import { ThreadCreationFailedCard } from "./ThreadCreationFailedCard";
@@ -344,6 +345,8 @@ export interface ThreadDetailScreenProps {
 
 // iOS questions overlay the controls; Android questions stack with child approvals.
 const ComposerPanels = Platform.OS === "android" ? Animated.ScrollView : Animated.View;
+const QUESTION_CARD_MIN_HEIGHT = 160;
+const QUESTION_CARD_MAX_HEIGHT = 460;
 const USAGE_LIMITS_PANEL_GAP = 12;
 const USAGE_LIMITS_PANEL_MIN_HEIGHT = 44;
 
@@ -522,13 +525,18 @@ function ThreadDetailBody(
   const nativeMetrics = usesNativeWorkspaceColumns ? columnMetrics : screenMetrics;
   const controlInsets = deriveBottomControlInsets(nativeMetrics);
   const selectedThreadKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
-  const childThreadInputs = useChildThreadInputs({
-    environmentId: props.environmentId,
-    threadId: props.selectedThread.id,
-  });
+  // What a child asks is answered in the pill; the rest needs its own conversation.
+  const childThreadInputs = childThreadsAskingElsewhere(
+    useChildThreadInputs({
+      environmentId: props.environmentId,
+      threadId: props.selectedThread.id,
+    }),
+    useAtomValue(childThreadRequestsAtom(props.selectedThreadDetailRef)),
+  );
   const composerError = useAtomValue(threadComposerErrorsAtom)[selectedThreadKey]?.message ?? null;
   const queuedCount = useThreadQueuedCount(props.selectedThreadDetailRef);
   const turnSubagents = useThreadTurnSubagents(props.selectedThreadDetailRef);
+  const { themeAppearance, themeVariables } = useAppearancePreferences();
   const directMessage = props.botName != null;
   const { botName = null, botAvatar = null, botParentProjectId = null } = props;
   // Memoized by hand: left to the compiler it is rebuilt with the feed's other props, so every
@@ -1130,6 +1138,29 @@ function ThreadDetailBody(
     setScreenHeight(event.nativeEvent.layout.height);
   };
   const screenAreaHeight = screenHeight ?? windowHeight;
+  // Focus comes before the keyboard, so the card makes way in time for it.
+  const [questionFieldFocused, setQuestionFieldFocused] = useState(false);
+  const questionLayout = {
+    accent: directMessageFeed?.ownBubble ?? {
+      background: themeVariables["--color-primary"],
+      foreground: themeVariables["--color-primary-foreground"],
+    },
+    maxHeight: Math.max(
+      QUESTION_CARD_MIN_HEIGHT,
+      Math.min(
+        QUESTION_CARD_MAX_HEIGHT,
+        screenAreaHeight -
+          navigationHeaderHeight -
+          composerOverlapHeight -
+          PILL_ROOM -
+          (isKeyboardVisible || questionFieldFocused ? reservedKeyboardHeight : 0),
+      ),
+    ),
+    onInputFocusChange: (focused: boolean) => {
+      setQuestionFieldFocused(focused);
+      handleOwnedInputFocusChange(focused);
+    },
+  };
   // The question card reads the keyboard frame on the UI thread, in the same frame the sticky
   // view translates, so it gets the full height while the keyboard is closed and never crosses
   // the header while the keyboard moves.
@@ -1526,7 +1557,6 @@ function ThreadDetailBody(
   };
 
   const showScrollToEndButton = !props.draftMode && contentPresentationKind === "ready" && !isAtEnd;
-  const { themeAppearance } = useAppearancePreferences();
   const isDarkMode = themeAppearance === "dark";
 
   const handleFeedTouchStart = (event: GestureResponderEvent) => {
@@ -1551,6 +1581,7 @@ function ThreadDetailBody(
   const handleFeedTouchEnd = () => {
     if (feedTouchStartRef.current) {
       collapseComposer();
+      if (questionFieldFocused) Keyboard.dismiss();
     }
     feedTouchStartRef.current = null;
   };
@@ -1607,24 +1638,6 @@ function ThreadDetailBody(
                 workspaceRoot={props.threadCwd}
                 feed={props.selectedThreadFeed}
                 pendingHandoff={props.pendingHandoff}
-                footer={
-                  botQuestion && props.activePendingUserInput ? (
-                    <BotQuestionCard
-                      key={props.activePendingUserInput.requestId}
-                      environmentId={props.environmentId}
-                      canOperateThread={props.canOperateThread}
-                      pendingUserInput={props.activePendingUserInput}
-                      questionIndex={botQuestionIndex}
-                      drafts={props.activePendingUserInputDrafts}
-                      respondingUserInputId={props.respondingUserInputId}
-                      onSelectOption={props.onSelectUserInputOption}
-                      onAdvance={advanceBotQuestion}
-                      onSubmit={props.onSubmitUserInput}
-                      onDismiss={props.onDismissUserInput}
-                      accent={botBubbleColors(props.botAvatar ?? specFor(props.botName ?? ""))}
-                    />
-                  ) : null
-                }
                 worktreeSetup={directMessage ? null : props.worktreeSetup}
                 setupWorkingStartedAt={directMessage ? null : props.setupWorkingStartedAt}
                 directMessage={directMessageFeed}
@@ -1788,10 +1801,46 @@ function ThreadDetailBody(
                             onRespond: props.onRespondToApproval,
                           }
                     }
+                    question={
+                      botQuestion && props.activePendingUserInput
+                        ? {
+                            ...questionLayout,
+                            request: props.activePendingUserInput,
+                            questionIndex: botQuestionIndex,
+                            drafts: props.activePendingUserInputDrafts,
+                            responding:
+                              props.respondingUserInputId ===
+                              props.activePendingUserInput.requestId,
+                            onSelectOption: (question, value) => {
+                              if (activeUserInputRequestId !== null)
+                                props.onSelectUserInputOption(
+                                  activeUserInputRequestId,
+                                  question,
+                                  value,
+                                );
+                            },
+                            onChangeCustomAnswer: (question, text) => {
+                              if (activeUserInputRequestId !== null)
+                                props.onChangeUserInputCustomAnswer(
+                                  activeUserInputRequestId,
+                                  question.id,
+                                  text,
+                                );
+                            },
+                            onAdvance: advanceBotQuestion,
+                            onSubmit: (answers) => void props.onSubmitUserInput(answers),
+                            onDismiss: () => void props.onDismissUserInput(),
+                          }
+                        : null
+                    }
+                    questionLayout={questionLayout}
+                    canOperateThread={props.canOperateThread}
+                    onOpenThread={openLinkedThread}
                     unseenAsk={
+                      // A question is on the pill or its sheet; anything else sits in the feed.
                       showScrollToEndButton &&
-                      (botQuestion || props.selectedThread.hasPendingUserInput) &&
-                      sheetUserInput === null
+                      props.selectedThread.hasPendingUserInput &&
+                      props.activePendingUserInput === null
                         ? { onShow: handleScrollToEnd }
                         : null
                     }
@@ -1998,10 +2047,16 @@ function ThreadDetailBody(
                           props.activePendingApproval
                             ? props.activePendingApproval.supportsFeedback
                               ? "Send feedback to decline this request"
-                              : "Send a message to decline and redirect the agent"
-                            : props.botName != null
-                              ? `Message ${props.botName}`
-                              : "Ask anything"
+                              : props.botName != null
+                                ? `Or tell ${props.botName} what to do`
+                                : "Send a message to decline and redirect the agent"
+                            : botQuestion
+                              ? botQuestion.allowCustomAnswer === false
+                                ? "Choose an option above"
+                                : "Or answer in your own words"
+                              : props.botName != null
+                                ? `Message ${props.botName}`
+                                : "Ask anything"
                         }
                         contentMaxWidth={contentMaxWidth}
                         draftControls={props.draftMode?.controls}

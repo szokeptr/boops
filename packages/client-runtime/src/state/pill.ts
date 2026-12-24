@@ -12,12 +12,13 @@ const PILL_ORDER = [
   "voice",
   // Without the machine nothing below can be answered or trusted.
   "connection",
-  // The bot stopped and waits for a yes or no.
+  // The bot stopped and waits for a yes or no, or for an answer.
   "approval",
+  "question",
   "stopping",
   "error",
   "limit",
-  // Something else that waits for the user: a question out of view, a helper's request.
+  // Something else that waits for the user: a request out of view, or in a helper's conversation.
   "attention",
   // News about the machine or this conversation, such as a server update.
   "notice",
@@ -295,6 +296,19 @@ export const approvalTitle = (
   name: string,
 ) =>
   `${name} ${APPROVAL_ASK[approval.requestKind]}${approval.appName ? ` in ${approval.appName}` : ""}`;
+
+/** "Scout has a question", "Scout has 3 questions". */
+export const questionTitle = (
+  request: { readonly questions: ReadonlyArray<unknown> },
+  name: string,
+) => {
+  const { length } = request.questions;
+  return `${name} has ${length === 1 ? "a question" : `${length} questions`}`;
+};
+
+/** Who asks from a child conversation; its own title is on the card, where it has room. */
+export const childAskerName = (child: { readonly sideChat: boolean }) =>
+  child.sideChat ? "A side chat" : "A helper";
 
 /** The phrases a bot's pill opens a turn with; one per turn, so the pill does not fidget. */
 const OPENING_PHRASES = ["On it", "Thinking it over", "Working on it", "Piecing it together"];

@@ -378,7 +378,7 @@ export function PillShell(props: {
                       onPress={state.onPress}
                       trailing={state.action ? <PillActionButton action={state.action} /> : null}
                     />
-                    {state.kind === "approval" || state.kind === "limit" ? state.card : null}
+                    {state.asks || state.kind === "limit" ? state.card : null}
                   </View>
                 ))}
               </>

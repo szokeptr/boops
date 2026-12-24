@@ -1,6 +1,3 @@
-import { BotQuestionCard } from "./chat/BotQuestionCard";
-import { botBubbleColors } from "@t3tools/client-runtime/bot-avatar";
-import { specFor } from "@t3tools/shared/botAvatar";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
@@ -1327,12 +1324,14 @@ export default function ChatView(props: ChatViewProps) {
     onChangeActivePendingUserInputCustomAnswer,
     onAdvanceActivePendingUserInput,
     onAdvanceActivePendingUserInputStable,
+    onAnswerActivePendingUserInputInWords,
     onPreviousActivePendingUserInputQuestion: onPreviousActivePendingUserInputQuestionStable,
   } = usePendingThreadRequests({
     environmentId,
     activeThreadId,
     serverProjection,
     supportsQuestionAttachments,
+    composerHoldsAnswer: !isBotConversation,
     composerDraftTarget,
     setComposerDraftPrompt,
     promptRef,
@@ -2789,6 +2788,7 @@ export default function ChatView(props: ChatViewProps) {
     respondingRequestIds,
     activePendingProgress,
     onAdvanceActivePendingUserInput,
+    onAnswerActivePendingUserInputInWords,
     onRespondToApproval: onRespondToApprovalStable,
     beginLocalDispatch,
     resetLocalDispatch,
@@ -2944,43 +2944,11 @@ export default function ChatView(props: ChatViewProps) {
         message.inputIntent === "queued_turn" &&
         !serverProjection?.messages.some((committed) => committed.id === message.id),
     );
-  // The end of the timeline holds what comes next: a question for you, guest messages awaiting
-  // you, then your queued messages. What the thread is doing now is on the pill.
-  const botQuestion =
-    isBotConversation &&
-    activePendingUserInput !== null &&
-    !heldApprovalRequestIds.has(activePendingUserInput.requestId)
-      ? activePendingUserInput
-      : null;
+  // The end of the timeline holds what comes next: guest messages awaiting you, then your queued
+  // messages. What the thread is doing or asking now is on the pill.
   const timelineFooter =
-    pendingHandoff === null &&
-    pendingGuestMessageCount === 0 &&
-    !hasQueuedTurns &&
-    botQuestion === null ? null : (
+    pendingHandoff === null && pendingGuestMessageCount === 0 && !hasQueuedTurns ? null : (
       <>
-        {botQuestion === null ? null : (
-          <BotQuestionCard
-            key={botQuestion.requestId}
-            prompt={botQuestion}
-            cwd={gitCwd ?? undefined}
-            threadRef={routeThreadRef}
-            disabled={!canOperateThread}
-            isResponding={
-              activePendingIsResponding || respondingRequestIds.includes(botQuestion.requestId)
-            }
-            answers={activePendingDraftAnswers}
-            questionIndex={activePendingQuestionIndex}
-            onToggleOption={onSelectActivePendingUserInputOptionStable}
-            onAdvance={onAdvanceActivePendingUserInputStable}
-            onDismiss={onDismissUserInputStable}
-            onChangeCustomAnswer={onChangeActivePendingUserInputCustomAnswer}
-            accent={
-              activeProject
-                ? botBubbleColors(activeProject.avatar ?? specFor(activeProject.title))
-                : null
-            }
-          />
-        )}
         {pendingHandoff === null ? null : (
           <div className="chat-content-lane">
             <HandoffRow
@@ -3062,6 +3030,12 @@ export default function ChatView(props: ChatViewProps) {
   const pillApproval = pendingApprovals.find(
     (approval) => !heldApprovalRequestIds.has(approval.requestId),
   );
+  const pillQuestion =
+    isBotConversation &&
+    activePendingUserInput !== null &&
+    !heldApprovalRequestIds.has(activePendingUserInput.requestId)
+      ? activePendingUserInput
+      : null;
   const composerPill = (
     <ComposerPill
       key={routeThreadKey}
@@ -3094,11 +3068,28 @@ export default function ChatView(props: ChatViewProps) {
               onRespond: onRespondToApprovalStable,
             }
       }
+      question={
+        pillQuestion === null
+          ? null
+          : {
+              prompt: pillQuestion,
+              cwd: gitCwd ?? undefined,
+              threadRef: routeThreadRef,
+              disabled: !canOperateThread,
+              isResponding:
+                activePendingIsResponding || respondingRequestIds.includes(pillQuestion.requestId),
+              answers: activePendingDraftAnswers,
+              questionIndex: activePendingQuestionIndex,
+              onToggleOption: onSelectActivePendingUserInputOptionStable,
+              onAdvance: onAdvanceActivePendingUserInputStable,
+              onDismiss: onDismissUserInputStable,
+              onChangeCustomAnswer: onChangeActivePendingUserInputCustomAnswer,
+            }
+      }
+      onOpenThread={onOpenRelatedThreadStable}
       unseenAsk={
-        awaitingUser === "input" &&
-        showScrollToBottom &&
-        // Outside a bot's own conversation, a question sits on the composer already.
-        (isBotConversation || activePendingUserInput === null)
+        // A question is on the pill or the composer already; anything else sits in the timeline.
+        awaitingUser === "input" && activePendingUserInput === null && showScrollToBottom
           ? { onShow: () => scrollToEnd(true) }
           : null
       }
@@ -3485,11 +3476,7 @@ export default function ChatView(props: ChatViewProps) {
                     }
                   >
                     {composerPill}
-                    {/* A bot's open question takes the composer's place; see BotQuestionCard. */}
-                    <ComposerSurface.Shell
-                      contextRow={showComposerContextStrip}
-                      hidden={botQuestion !== null}
-                    >
+                    <ComposerSurface.Shell contextRow={showComposerContextStrip}>
                       <ComposerSurface.Host
                         inert={queuedRunEdit.isSaving}
                         aria-busy={queuedRunEdit.isSaving}

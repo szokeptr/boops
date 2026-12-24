@@ -129,7 +129,7 @@ import {
   ActivityShimmerOverlay,
   TimeMarkerTimelineRow,
 } from "./TimelineRowParts";
-import { BotAnsweredQuestionCard } from "./BotQuestionCard";
+import { BotAnsweredQuestionCard } from "./BotAnsweredQuestionCard";
 import {
   WorkGroupSection,
   WorkingTimelineRow,

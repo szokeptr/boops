@@ -19,7 +19,8 @@ import { applyOrchestrationV2ProjectionEvent } from "./orchestrationV2Projection
 import { v2Now, v2Projection, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 import {
   createQuestionHistoryProjector,
-  createChildThreadApprovalsAtom,
+  childThreadsAskingElsewhere,
+  createChildThreadRequestsAtom,
   type PendingThreadRequests,
   derivePendingThreadRequests,
   declinePendingApprovals,
@@ -573,7 +574,7 @@ describe("question history through exact row replacements", () => {
   });
 });
 
-it("loads only child approvals and retains their destination across environments", () => {
+it("carries what children ask to their parent, each to its own thread", () => {
   const local = EnvironmentId.make("local");
   const remote = EnvironmentId.make("remote");
   const parent = { environmentId: local, threadId: ThreadId.make("parent") };
@@ -586,6 +587,15 @@ it("loads only child approvals and retains their destination across environments
       hasPendingApprovals: true,
     })),
   );
+  const question = {
+    requestId: RuntimeRequestId.make("question"),
+    createdAt: "2026-10-19T00:00:00Z",
+    questions: [
+      { id: "city", header: "City", question: "Which city?", options: [], multiSelect: false },
+    ],
+    responseCapability: "live" as const,
+    dismissible: false,
+  };
   const details = Atom.family((key: string) =>
     Atom.make<PendingThreadRequests | null>({
       approvals: [
@@ -600,30 +610,55 @@ it("loads only child approvals and retains their destination across environments
     }),
   );
   const readDetails = vi.fn((ref: ScopedThreadRef) => details(threadKey(ref)));
-  const approvalsAtom = createChildThreadApprovalsAtom({
+  const requestsAtom = createChildThreadRequestsAtom({
     childThreadInputsAtom: () => children,
     pendingRequestsAtom: readDetails,
   });
   const registry = AtomRegistry.make();
-  const unmount = registry.mount(approvalsAtom(parent));
-  const pending = registry.get(approvalsAtom(parent));
-  expect(pending.map((entry) => entry.thread)).toEqual(
+  const unmount = registry.mount(requestsAtom(parent));
+  const pending = registry.get(requestsAtom(parent));
+  expect(pending.approvals.map((entry) => entry.thread)).toEqual(
     [local, remote].map((environmentId) => ({ environmentId, threadId: childId })),
   );
-  expect(pending.map((entry) => entry.title)).toEqual(["local", "remote"]);
+  expect(pending.approvals.map((entry) => entry.title)).toEqual(["local", "remote"]);
+  expect(pending.questions).toEqual([]);
+
   registry.set(details(threadKey({ environmentId: remote, threadId: childId })), {
     approvals: [],
-    userInputs: [],
+    userInputs: [question],
   });
-  expect(registry.get(approvalsAtom(parent))).toEqual([pending[0]]);
+  const mixed = registry.get(requestsAtom(parent));
+  expect(mixed.approvals).toEqual([pending.approvals[0]]);
+  expect(mixed.questions).toEqual([
+    {
+      thread: { environmentId: remote, threadId: childId },
+      title: "remote",
+      sideChat: false,
+      question,
+    },
+  ]);
+  // A child that streams on re-announces itself without asking anything new.
+  registry.set(
+    children,
+    registry.get(children).map((child) => ({ ...child })),
+  );
+  expect(registry.get(requestsAtom(parent))).toBe(mixed);
+  // What nothing here can answer, such as a secret, still needs the way into its thread.
+  expect(childThreadsAskingElsewhere(registry.get(children), mixed)).toEqual([]);
+  expect(
+    childThreadsAskingElsewhere(registry.get(children), { ...mixed, questions: [] }).map(
+      (child) => child.environmentId,
+    ),
+  ).toEqual([remote]);
+
   readDetails.mockClear();
   registry.set(
     children,
     registry
       .get(children)
-      .map((child) => ({ ...child, hasPendingApprovals: false, hasPendingUserInput: true })),
+      .map((child) => ({ ...child, hasPendingApprovals: false, hasPendingUserInput: false })),
   );
-  expect(registry.get(approvalsAtom(parent))).toEqual([]);
+  expect(registry.get(requestsAtom(parent))).toEqual({ approvals: [], questions: [] });
   expect(readDetails).not.toHaveBeenCalled();
   unmount();
   registry.dispose();

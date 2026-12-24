@@ -1,4 +1,3 @@
-import { Button } from "../../components/ui/Button";
 import type {
   ProviderApprovalDecision,
   ProviderApprovalOption,
@@ -9,9 +8,10 @@ import {
   fullAccessOverrideExplanation,
 } from "@t3tools/client-runtime/state/thread-requests";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
+import { Button } from "../../components/ui/Button";
 import type { PendingApproval } from "../../lib/threadActivity";
 
 export interface PendingApprovalCardProps {
@@ -24,88 +24,107 @@ export interface PendingApprovalCardProps {
   ) => Promise<unknown>;
 }
 
-const REQUEST_KIND_TITLES: Readonly<Record<PendingApproval["requestKind"], string>> = {
-  command: "Run a command",
-  "file-change": "Change files",
-  "file-read": "Read a file",
-  permission: "App permission",
-  "mcp-elicitation": "Request",
-};
-
 const DEFAULT_APPROVAL_OPTIONS: ReadonlyArray<ProviderApprovalOption> = [
   { decision: "accept", label: "Allow once" },
-  { decision: "acceptForSession", label: "Allow session" },
+  { decision: "acceptForSession", label: "Allow for this session" },
   { decision: "decline", label: "Decline" },
 ];
+const DETAIL_MAX_HEIGHT = 160;
 
-/** One of possibly several approvals from helpers, for the pill's card. */
+/** What an approval is about and its answers; the pill's face below it says who asks. */
 export function PendingApprovalCard(props: PendingApprovalCardProps) {
-  const options: ReadonlyArray<ProviderApprovalOption> =
-    props.approval.options ?? DEFAULT_APPROVAL_OPTIONS;
+  const { approval } = props;
+  const options = approval.options ?? DEFAULT_APPROVAL_OPTIONS;
+  const [explained, setExplained] = useState(false);
+  const canRespond = approval.responseCapability === "live";
+  const disabled =
+    !canRespond || !props.canOperateThread || props.respondingApprovalId === approval.requestId;
   const warning = options.find((option) => option.warning)?.warning;
-  const canRespond = props.approval.responseCapability === "live";
-  const disabled = !canRespond || props.respondingApprovalId === props.approval.requestId;
-  const [explanationOpen, setExplanationOpen] = useState(false);
+  const pair = (decision: ProviderApprovalDecision) => options.find((o) => o.decision === decision);
+  const main = [pair("decline") ?? pair("cancel"), pair("accept")].filter(
+    (option) => option !== undefined,
+  );
+  const others = options.filter((option) => !main.includes(option));
+  const respond = (decision: ProviderApprovalDecision) =>
+    void props.onRespond(approval.requestId, decision);
   return (
-    <View className="gap-2 rounded-2xl p-1.5">
-      <Text className="text-sm text-foreground">
-        {props.approval.appName ?? REQUEST_KIND_TITLES[props.approval.requestKind]}
-      </Text>
-      {props.approval.detail ? (
-        <Text className="font-sans text-sm leading-normal text-foreground-secondary">
-          {props.approval.detail}
-        </Text>
+    <View className="gap-2.5 p-1.5">
+      {approval.reason ? <Text className="text-sm text-foreground">{approval.reason}</Text> : null}
+      {approval.detail ? (
+        <ScrollView
+          className="rounded-2xl bg-subtle"
+          style={{ maxHeight: DETAIL_MAX_HEIGHT }}
+          contentContainerClassName="px-3 py-2.5"
+          nestedScrollEnabled
+        >
+          <Text
+            selectable
+            className={
+              approval.requestKind === "mcp-elicitation"
+                ? "text-sm text-foreground"
+                : "font-mono text-xs leading-normal text-foreground"
+            }
+          >
+            {approval.detail}
+          </Text>
+        </ScrollView>
       ) : null}
-      {props.approval.reason ? (
-        <Text className="font-sans text-xs leading-normal text-warning-foreground">
-          {props.approval.reason}
+      {warning ? <Text className="text-xs text-warning-foreground">{warning}</Text> : null}
+      {!canRespond ? (
+        <Text className="text-sm text-foreground-muted">
+          This request can no longer be answered. Stop the bot and ask again.
         </Text>
-      ) : null}
-      {props.approval.fullAccessOverride ? (
+      ) : (
+        <>
+          <View className="flex-row gap-2">
+            {main.map((option) => (
+              <View key={option.decision} className="flex-1">
+                <Button
+                  label={option.label}
+                  size="compact"
+                  fullWidth
+                  tone={option.decision === "accept" ? "contrast" : "secondary"}
+                  disabled={disabled}
+                  onPress={() => respond(option.decision)}
+                />
+              </View>
+            ))}
+          </View>
+          {others.map((option) => (
+            <Pressable
+              key={option.decision}
+              accessibilityRole="button"
+              accessibilityState={{ disabled }}
+              disabled={disabled}
+              hitSlop={6}
+              onPress={() => respond(option.decision)}
+              className="items-center py-1 active:opacity-60 disabled:opacity-50"
+            >
+              <Text className="font-t3-medium text-sm text-foreground-secondary">
+                {option.label}
+              </Text>
+            </Pressable>
+          ))}
+        </>
+      )}
+      {approval.fullAccessOverride ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityState={{ expanded: explanationOpen }}
-          onPress={() => setExplanationOpen((open) => !open)}
+          accessibilityState={{ expanded: explained }}
+          onPress={() => setExplained(!explained)}
         >
-          <Text className="font-t3-bold text-xs text-foreground-secondary underline">
+          <Text className="text-xs text-foreground-muted underline">
             {FULL_ACCESS_OVERRIDE_QUESTION}
           </Text>
-          {explanationOpen ? (
-            <Text className="mt-1 font-sans text-xs leading-normal text-foreground-muted">
-              {fullAccessOverrideExplanation(props.approval.fullAccessOverride)}
+          {explained ? (
+            <Text className="mt-1 text-xs text-foreground-muted">
+              {fullAccessOverrideExplanation(approval.fullAccessOverride)}
             </Text>
           ) : null}
         </Pressable>
       ) : null}
-      {!canRespond ? (
-        <Text className="font-sans text-sm leading-5 text-foreground-muted">
-          The provider process for this request is no longer available. Interrupt or restart the run
-          to continue.
-        </Text>
-      ) : null}
-      {warning ? (
-        <Text className="font-sans text-xs leading-normal text-warning-foreground">{warning}</Text>
-      ) : null}
-      <View className="flex-row flex-wrap gap-2.5">
-        {options.map((option) => (
-          <Button
-            key={option.decision}
-            label={option.label}
-            size="compact"
-            tone={
-              option.decision === "accept"
-                ? "primary"
-                : option.decision === "decline"
-                  ? "danger"
-                  : "secondary"
-            }
-            disabled={disabled || !props.canOperateThread}
-            onPress={() => void props.onRespond(props.approval.requestId, option.decision)}
-          />
-        ))}
-      </View>
       {!props.canOperateThread ? (
-        <Text className="font-sans text-xs text-foreground-muted">
+        <Text className="text-xs text-foreground-muted">
           This connection cannot respond to approvals.
         </Text>
       ) : null}

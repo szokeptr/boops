@@ -3,8 +3,10 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import {
   approvalTitle,
   arrangePill,
+  childAskerName,
   deriveTurnWork,
   openingPhrase,
+  questionTitle,
 } from "@t3tools/client-runtime/state/pill";
 import {
   botProgress,
@@ -13,6 +15,8 @@ import {
 } from "@t3tools/client-runtime/state/progress";
 import type { ThreadStructureVisibleTurnItem } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import { botBubbleColors } from "@t3tools/client-runtime/bot-avatar";
+import { specFor } from "@t3tools/shared/botAvatar";
 import { furLookFor } from "@t3tools/shared/furAvatar";
 import { formatDuration } from "@t3tools/shared/orchestrationTiming";
 import { progressView } from "@t3tools/shared/progress";
@@ -30,20 +34,21 @@ import type { ReactNode } from "react";
 import { useNowMinute } from "../../../hooks/useNowMinute";
 import type { PendingApproval } from "../../../session-logic";
 import { useProgress } from "../../../state/progress";
-import { childThreadApprovalsAtom } from "../../../state/threads";
+import { childThreadRequestsAtom } from "../../../state/threads";
 import { type ThreadSyncPhase, threadSyncLabel } from "../../../threadSync";
 import { BotAvatar } from "../../bots/BotAvatar";
 import { ProgressMark } from "../../homeFeed/HomeProgressRow";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/spinner";
-import { ChildThreadApprovals } from "../ChildThreadApprovals";
 import type { ComposerBannerStackItem } from "../ComposerBannerStack";
 import type { ThreadNowItem } from "../ThreadActivityBanners";
 import { ApprovalCard } from "./ApprovalCard";
 import { DictationWaveform } from "./DictationWaveform";
+import { HelperApproval, HelperQuestion } from "./HelperAsk";
 import { type DictationSession, useDictationSession } from "./dictationStore";
 import { PillClock } from "./PillClock";
 import { PillShell, type PillState } from "./PillShell";
+import { QuestionCard, type QuestionCardProps } from "./QuestionCard";
 import { useSettledStep, useTurn } from "./useTurn";
 import { PillProgressRows, WorkCard } from "./WorkCard";
 
@@ -111,6 +116,8 @@ function voiceState(session: DictationSession | null): PillState | null {
     announce: "status",
   };
 }
+
+const placeOf = (waiting: number) => (waiting > 1 ? `1 of ${waiting}` : undefined);
 
 const noticeKind = (item: ComposerBannerStackItem): PillState["kind"] =>
   item.id.startsWith("environment-unavailable:")
@@ -208,7 +215,9 @@ export interface ComposerPillProps {
     readonly cwd: string | undefined;
     readonly onRespond: Parameters<typeof ApprovalCard>[0]["onRespond"];
   } | null;
-  /** A question or request in the conversation that is out of view. */
+  readonly question: Omit<QuestionCardProps, "accent"> | null;
+  readonly onOpenThread: (threadId: ThreadId, environmentId: EnvironmentId) => void;
+  /** A request in the conversation, such as for a secret, that is out of view. */
   readonly unseenAsk: { readonly onShow: () => void } | null;
   readonly notices: ReadonlyArray<ComposerBannerStackItem>;
   readonly stopping: ThreadNowItem | null;
@@ -223,11 +232,12 @@ export interface ComposerPillProps {
 
 /** Everything live in this conversation, as the one pill above its composer. */
 export function ComposerPill(props: ComposerPillProps) {
-  const { approval, environmentId, isBot, project, threadId, work } = props;
+  const { approval, environmentId, isBot, project, question, threadId, work } = props;
   const name = isBot && project ? project.title : "The agent";
   const bot = isBot ? project : null;
   const dictation = useDictationSession(props.draftKey);
-  const childApprovals = useAtomValue(childThreadApprovalsAtom(props.threadRef));
+  const children = useAtomValue(childThreadRequestsAtom(props.threadRef));
+  const accent = bot === null ? null : botBubbleColors(bot.avatar ?? specFor(bot.title));
   const nowMs = Date.parse(`${useNowMinute()}:00.000Z`);
   const entries = useProgress();
   const progress =
@@ -291,6 +301,11 @@ export function ComposerPill(props: ComposerPillProps) {
     };
   };
 
+  const [childApproval] = children.approvals;
+  const [childQuestion] = children.questions;
+  const openChild = ({ thread }: { readonly thread: ScopedThreadRef }) =>
+    props.onOpenThread(thread.threadId, thread.environmentId);
+
   const { face: held, behind } = arrangePill<PillState>([
     voiceState(dictation),
     ...props.notices.map(noticeState),
@@ -301,7 +316,7 @@ export function ComposerPill(props: ComposerPillProps) {
           id: `approval:${approval.request.requestId}`,
           icon: <ShieldIcon className="text-warning" />,
           label: approvalTitle(approval.request, name),
-          detail: approval.waiting > 1 ? `1 of ${approval.waiting}` : undefined,
+          detail: placeOf(approval.waiting),
           asks: true,
           announce: "alert",
           card: (
@@ -316,19 +331,54 @@ export function ComposerPill(props: ComposerPillProps) {
             />
           ),
         },
-    childApprovals.length === 0
+    childApproval === undefined
       ? null
       : {
           kind: "approval",
-          id: "child-approvals",
+          id: `approval:${childApproval.approval.requestId}`,
           icon: <ShieldIcon className="text-warning" />,
-          label:
-            childApprovals.length === 1
-              ? `${childApprovals[0]!.title} needs your approval`
-              : `${childApprovals.length} approvals waiting`,
+          label: approvalTitle(childApproval.approval, childAskerName(childApproval)),
+          detail: placeOf(children.approvals.length),
           asks: true,
           announce: "alert",
-          card: <ChildThreadApprovals threadRef={props.threadRef} />,
+          card: (
+            <HelperApproval
+              key={childApproval.approval.requestId}
+              entry={childApproval}
+              name={childAskerName(childApproval)}
+              onOpen={() => openChild(childApproval)}
+            />
+          ),
+        },
+    question === null
+      ? null
+      : {
+          kind: "question",
+          id: `question:${question.prompt.requestId}`,
+          icon: <MessageCircleQuestionMarkIcon className="text-warning" />,
+          label: questionTitle(question.prompt, name),
+          asks: true,
+          announce: "alert",
+          card: <QuestionCard key={question.prompt.requestId} {...question} accent={accent} />,
+        },
+    childQuestion === undefined
+      ? null
+      : {
+          kind: "question",
+          id: `question:${childQuestion.question.requestId}`,
+          icon: <MessageCircleQuestionMarkIcon className="text-warning" />,
+          label: questionTitle(childQuestion.question, childAskerName(childQuestion)),
+          detail: placeOf(children.questions.length),
+          asks: true,
+          announce: "alert",
+          card: (
+            <HelperQuestion
+              key={childQuestion.question.requestId}
+              entry={childQuestion}
+              accent={accent}
+              onOpen={() => openChild(childQuestion)}
+            />
+          ),
         },
     nowState("stopping", props.stopping, "status"),
     props.unseenAsk === null
