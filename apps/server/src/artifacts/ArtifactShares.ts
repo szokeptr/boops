@@ -21,7 +21,7 @@ import * as Semaphore from "effect/Semaphore";
 import { resolveAttachmentPathById } from "../attachmentStore.ts";
 import * as PayloadSigner from "../auth/PayloadSigner.ts";
 import { timingSafeEqualBase64Url } from "../auth/utils.ts";
-import { CloudManagedEndpointRuntime } from "../cloud/ManagedEndpointRuntime.ts";
+import { CloudManagedEndpointRuntime, publicHostname } from "../cloud/ManagedEndpointRuntime.ts";
 import * as ServerConfig from "../config.ts";
 import * as HtmlRender from "../htmlRender/HtmlRender.ts";
 import * as Artifacts from "./Artifacts.ts";
@@ -82,9 +82,7 @@ const make = Effect.gen(function* () {
     "ArtifactShares.setSharing",
   )(function* (input) {
     const host =
-      input.visibility === null
-        ? null
-        : ((yield* managedEndpoint.inspectConnector)?.hostname ?? null);
+      input.visibility === null ? null : publicHostname(yield* managedEndpoint.inspectConnector);
     return yield* artifacts.setSharing({ ...input, host });
   });
 

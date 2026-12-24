@@ -62,6 +62,7 @@ const layerRoutes = HttpApiBuilder.layer(AuthTestApi).pipe(
         pid: 1,
         readyConnections: 4,
         hostname: "prod-0123456789abcdef.getboops.com",
+        customHostnames: [],
         protocol: "quic",
       }),
     }),

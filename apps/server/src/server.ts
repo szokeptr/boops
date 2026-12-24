@@ -184,6 +184,7 @@ import * as EnvironmentAuthPolicy from "./auth/EnvironmentAuthPolicy.ts";
 import * as CloudHttp from "./cloud/http.ts";
 import * as GuestHttp from "./guest/http.ts";
 import * as CloudLink from "./cloud/CloudLink.ts";
+import * as ConnectAddress from "./cloud/ConnectAddress.ts";
 import * as ConnectReachability from "./cloud/ConnectReachability.ts";
 import { pendingServiceUpdateExists } from "./cloud/updateHandoff.ts";
 import * as RelayTracing from "./cloud/relayTracing.ts";
@@ -1354,8 +1355,9 @@ const layerMakeServer = Layer.unwrap(
       Layer.provide(SharedContent.layer),
       // Artifacts and the widgets that read their data: from /mcp (agents) and WebSocket (the panel).
       Layer.provide(
-        Layer.merge(
+        Layer.mergeAll(
           ArtifactShares.layer,
+          ConnectAddress.layer,
           BotWidgetPhoneRefresh.layer.pipe(Layer.provideMerge(BotWidgets.layer)),
         ).pipe(
           Layer.provideMerge(Artifacts.layer),

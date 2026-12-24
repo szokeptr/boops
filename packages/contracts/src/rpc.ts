@@ -457,6 +457,12 @@ import {
   ArtifactsSaveRenderInput,
 } from "./artifacts.ts";
 import {
+  ConnectAddress,
+  ConnectAddressError,
+  ConnectAddressSetInput,
+  ConnectAddressSubscribeInput,
+} from "./connectAddress.ts";
+import {
   FurAvatarBake,
   FurAvatarPreview,
   FurAvatarPreviewInput,
@@ -660,6 +666,8 @@ export const WS_METHODS = {
   artifactsSetPinned: "artifacts.setPinned",
   artifactsSetSharing: "artifacts.setSharing",
   artifactsOpenShared: "artifacts.openShared",
+  connectAddressSubscribe: "connectAddress.subscribe",
+  connectAddressSet: "connectAddress.set",
   furAvatarsSubscribe: "furAvatars.subscribe",
   furAvatarsPreview: "furAvatars.preview",
   homeFeedSubscribe: "homeFeed.subscribe",
@@ -1139,6 +1147,16 @@ const WsArtifactsOpenSharedRpc = Rpc.make(WS_METHODS.artifactsOpenShared, {
   payload: ArtifactsOpenSharedInput,
   success: ArtifactsOpenSharedResult,
   error: ArtifactsRpcError,
+});
+const WsConnectAddressSubscribeRpc = Rpc.make(WS_METHODS.connectAddressSubscribe, {
+  payload: ConnectAddressSubscribeInput,
+  success: ConnectAddress,
+  stream: true,
+  error: EnvironmentAuthorizationError,
+});
+const WsConnectAddressSetRpc = Rpc.make(WS_METHODS.connectAddressSet, {
+  payload: ConnectAddressSetInput,
+  error: Schema.Union([ConnectAddressError, EnvironmentAuthorizationError]),
 });
 /** Lets this environment seal bot reply previews to the calling phone. */
 const WsNotificationsRegisterDeviceKeyRpc = Rpc.make(WS_METHODS.notificationsRegisterDeviceKey, {
@@ -2663,6 +2681,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotWidgetsRemoveRpc,
   WsArtifactsSetSharingRpc,
   WsArtifactsOpenSharedRpc,
+  WsConnectAddressSubscribeRpc,
+  WsConnectAddressSetRpc,
   WsNotificationsRegisterDeviceKeyRpc,
   WsNotificationsRemoveDeviceKeyRpc,
   WsProjectsCreateFromThreadRpc,

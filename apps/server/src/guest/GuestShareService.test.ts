@@ -79,13 +79,17 @@ const layerOrchestration = Layer.mergeAll(
 
 // The Connect hostname the fake tunnel reports. Tests set it to null to simulate an unlink.
 const hostname = Ref.makeUnsafe<string | null>("env.t3.test");
+const customHostnames = Ref.makeUnsafe<ReadonlyArray<string>>([]);
 const layerConnect = Layer.mock(CloudManagedEndpointRuntime)({
-  inspectConnector: Effect.map(Ref.get(hostname), (value) => ({
-    pid: 1,
-    readyConnections: 1,
-    hostname: value,
-    protocol: "http2",
-  })),
+  inspectConnector: Effect.gen(function* () {
+    return {
+      pid: 1,
+      readyConnections: 1,
+      hostname: yield* Ref.get(hostname),
+      customHostnames: yield* Ref.get(customHostnames),
+      protocol: "http2",
+    };
+  }),
 });
 const layerProviders = Layer.mock(ProviderRegistry.ProviderRegistry)({
   getProviders: Effect.succeed([]),
@@ -311,7 +315,12 @@ it.effect("refuses guest requests once Boops Connect no longer serves the link's
     const { id: shareId } = (yield* Orchestrator.OrchestratorV2.use((orchestrator) =>
       orchestrator.getThreadRecords(threadId, []),
     )).thread.guestShare!;
+    // Choosing a name for the machine keeps links made under its generated address open.
+    yield* Ref.set(hostname, "generated.t3.test");
+    yield* Ref.set(customHostnames, ["peter.t3.test", "env.t3.test"]);
+    assert.isTrue(Exit.isSuccess(yield* Effect.exit(guestShares.check(session))));
     yield* Ref.set(hostname, null);
+    yield* Ref.set(customHostnames, []);
     const submitted = yield* Effect.exit(
       guestShares.submit(session, { shareId, text: "Hello" }, []),
     );

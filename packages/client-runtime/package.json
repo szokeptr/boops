@@ -235,6 +235,10 @@
       "types": "./src/delayedStatus.ts",
       "default": "./src/delayedStatus.ts"
     },
+    "./state/connect-address": {
+      "types": "./src/state/connectAddress.ts",
+      "default": "./src/state/connectAddress.ts"
+    },
     "./state/connectors": {
       "types": "./src/state/connectors.ts",
       "default": "./src/state/connectors.ts"

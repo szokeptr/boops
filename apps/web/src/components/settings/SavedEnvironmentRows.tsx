@@ -25,6 +25,7 @@ import * as Option from "effect/Option";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { cn } from "../../lib/utils";
+import { ConnectAddressRow } from "./ConnectAddressRow";
 import { SettingsRow } from "./settingsLayout";
 import { searchableSetting } from "./settingsSearch";
 import { EnvironmentIconMenu } from "./EnvironmentIconPicker";
@@ -710,6 +711,9 @@ function ConfiguredCloudLinkRow({ canManageRelay }: { readonly canManageRelay: b
           }
         />
       )}
+      {managedTunnelActive && primaryEnvironmentId !== null ? (
+        <ConnectAddressRow environmentId={primaryEnvironmentId} />
+      ) : null}
       {managedTunnelActive && !signedOut ? (
         <SettingsRow
           title={searchableSetting("hold-webhooks-while-offline").title}

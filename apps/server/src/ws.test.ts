@@ -165,6 +165,7 @@ import * as Connectors from "./connectors/Connectors.ts";
 import * as SidebarLayouts from "./sidebarLayout/SidebarLayouts.ts";
 import * as Artifacts from "./artifacts/Artifacts.ts";
 import * as ArtifactShares from "./artifacts/ArtifactShares.ts";
+import * as ConnectAddress from "./cloud/ConnectAddress.ts";
 import * as Dictation from "./dictation/Dictation.ts";
 import * as FurAvatars from "./furAvatars/FurAvatars.ts";
 import * as HomeFeed from "./homeFeed/HomeFeed.ts";
@@ -828,6 +829,7 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(SidebarLayouts.SidebarLayouts)({}),
   Layer.mock(Artifacts.Artifacts)({}),
   Layer.mock(ArtifactShares.ArtifactShares)({}),
+  Layer.mock(ConnectAddress.ConnectAddress)({}),
   Layer.mock(FurAvatars.FurAvatars)({}),
   Layer.mock(Dictation.Dictation)({}),
   Layer.mock(HomeFeed.HomeFeed)({}),
