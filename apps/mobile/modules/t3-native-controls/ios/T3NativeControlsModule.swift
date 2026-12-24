@@ -77,29 +77,15 @@ public final class T3NativeControlsModule: Module {
 
     // Presents before any image has loaded; setImage delivers each one as it is found.
     AsyncFunction("presentImages") { (titles: [String], sourceIdentifiers: [String], selectedIndex: Int, identifier: String, promise: Promise) in
-      guard titles.count == sourceIdentifiers.count, titles.indices.contains(selectedIndex) else {
-        throw URLError(.badURL)
+      try MainActor.assumeIsolated {
+        try self.presentImages(titles: titles, sourceIdentifiers: sourceIdentifiers,
+                               selectedIndex: selectedIndex, identifier: identifier, promise: promise)
       }
-      guard self.imagePresentation == nil, self.filePresentation == nil, self.videoPresentation == nil,
-        let presenter = self.appContext?.utilities?.currentViewController()
-      else { throw URLError(.cannotLoadFromNetwork) }
-      let sources = self.presentationSources
-      let images = zip(titles, sourceIdentifiers).map { title, source in
-        T3ViewerImage(title: title) { [weak sources] in sources?.view(for: source) }
-      }
-      let presentation = T3NativeImagePresentation(
-        identifier: identifier, images: images, selectedIndex: selectedIndex
-      ) { [weak self] in
-        self?.imagePresentation = nil
-        promise.resolve(nil)
-      }
-      self.imagePresentation = presentation
-      presentation.present(from: presenter)
     }.runOnQueue(.main)
 
     AsyncFunction("setImage") { (identifier: String, index: Int, url: URL?) in
       guard let presentation = self.imagePresentation, presentation.identifier == identifier else { return }
-      presentation.setImage(at: index, url: url)
+      MainActor.assumeIsolated { presentation.setImage(at: index, url: url) }
     }.runOnQueue(.main)
 
     OnDestroy {
@@ -109,7 +95,7 @@ public final class T3NativeControlsModule: Module {
       DispatchQueue.main.async {
         presentation?.dismiss()
         file?.dismiss()
-        images?.dismiss()
+        MainActor.assumeIsolated { images?.dismiss() }
       }
     }
 
@@ -310,6 +296,29 @@ public final class T3NativeControlsModule: Module {
     file.present(url: url, title: title, from: presenter)
   }
 
+  @MainActor
+  private func presentImages(titles: [String], sourceIdentifiers: [String], selectedIndex: Int,
+                             identifier: String, promise: Promise) throws {
+    guard titles.count == sourceIdentifiers.count, titles.indices.contains(selectedIndex) else {
+      throw URLError(.badURL)
+    }
+    guard imagePresentation == nil, filePresentation == nil, videoPresentation == nil,
+      let presenter = appContext?.utilities?.currentViewController()
+    else { throw URLError(.cannotLoadFromNetwork) }
+    let images = zip(titles, sourceIdentifiers).map { title, source in
+      T3ViewerImage(title: title) { [weak presentationSources] in presentationSources?.view(for: source) }
+    }
+    let presentation = T3NativeImagePresentation(
+      identifier: identifier, images: images, selectedIndex: selectedIndex
+    ) { [weak self] in
+      self?.imagePresentation = nil
+      promise.resolve(nil)
+    }
+    imagePresentation = presentation
+    presentation.present(from: presenter)
+  }
+
+  @MainActor
   private func dismissFilePresentation(identifier: String) {
     if filePresentation?.identifier == identifier { filePresentation?.dismiss() }
     if imagePresentation?.identifier == identifier { imagePresentation?.dismiss() }
