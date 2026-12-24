@@ -23,6 +23,7 @@ import {
 import { publishDictation } from "./pill/dictationStore";
 
 const BROWSER_MEDIA = browserDictationMedia();
+const ERROR_VISIBLE_MS = 6_000;
 const IDLE_STATE: VoiceInputState = { phase: "idle", error: null, errorAction: null };
 
 interface ComposerDictationButtonProps {
@@ -128,6 +129,14 @@ function DictationButton({
       composer?.removeEventListener("keydown", onKeyDown);
     };
   }, [recording, controller]);
+
+  const failed = state.phase === "error" && state.errorAction !== "settings";
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- lets the pill drop a failure that needs nothing from the user
+  useEffect(() => {
+    if (!failed) return;
+    const timer = window.setTimeout(() => controller.cancel(), ERROR_VISIBLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [controller, failed]);
 
   const busy = state.phase === "preparing" || state.phase === "transcribing";
   const label = recording

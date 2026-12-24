@@ -296,13 +296,14 @@ export function PillShell(props: {
 
   const content = (
     <Animated.View style={[frameStyle, contentStyle]} pointerEvents="box-none">
-      {/* The card holds text to read, so the conversation behind it steps further back. */}
+      {/* Glass alone lets text behind the pill read through it, and a card holds text of its own. */}
+      <View pointerEvents="none" className="absolute inset-0 bg-screen/40" />
       {open ? (
         <Animated.View
           pointerEvents="none"
           entering={reducedMotion ? undefined : FACE_ENTERING}
           exiting={reducedMotion ? undefined : FACE_EXITING}
-          className="absolute inset-0 bg-screen/60"
+          className="absolute inset-0 bg-screen/50"
         />
       ) : null}
       {open && face !== null ? (
