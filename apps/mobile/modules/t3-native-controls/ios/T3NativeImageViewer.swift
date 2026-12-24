@@ -85,10 +85,13 @@ fileprivate final class T3ImagePage: UIViewController, UIScrollViewDelegate {
   private lazy var statusAtCenter = status.centerYAnchor.constraint(equalTo: view.centerYAnchor)
   private let textSelection = ImageAnalysisInteraction()
   private var loading: Task<Void, Never>?
-  private var animating = false
+  private var sharp: (image: UIImage, url: URL)?
+  private var onScreen = false
+  private let backdrop: UIColor
 
-  init(index: Int, item: T3ViewerImage) {
+  init(index: Int, item: T3ViewerImage, backdrop: UIColor) {
     self.index = index
+    self.backdrop = backdrop
     self.item = item
     super.init(nibName: nil, bundle: nil)
   }
@@ -160,8 +163,15 @@ fileprivate final class T3ImagePage: UIViewController, UIScrollViewDelegate {
     if scroll.bounds.size != fittedIn { fit() }
   }
 
+  override func viewDidAppear(_ animated: Bool) {
+    super.viewDidAppear(animated)
+    onScreen = true
+    sharpen()
+  }
+
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
+    onScreen = false
     scroll.setZoomScale(scroll.minimumZoomScale, animated: false)
   }
 
@@ -183,11 +193,22 @@ fileprivate final class T3ImagePage: UIViewController, UIScrollViewDelegate {
           finish(imageView.image == nil ? "This image can't be shown" : nil)
           return
         }
-        show(image)
         finish(nil)
-        animate(url)
-        await offerTextSelection(image)
+        sharp = (image, url)
+        sharpen()
       }
+    }
+  }
+
+  /// Swapping a full-size bitmap in mid-zoom drops frames, so a preview holds until the page settles.
+  private func sharpen() {
+    guard let sharp, onScreen || imageView.image == nil else { return }
+    if imageView.image !== sharp.image { show(sharp.image) }
+    guard onScreen else { return }
+    if T3ImageDecoder.isAnimated(sharp.url) {
+      animate(sharp.url)
+    } else {
+      offerTextSelection(sharp.image)
     }
   }
 
@@ -215,6 +236,10 @@ fileprivate final class T3ImagePage: UIViewController, UIScrollViewDelegate {
 
   private func show(_ image: UIImage?) {
     guard let image else { return }
+    // Dark lines on a transparent image would vanish against the black.
+    let transparent: [CGImageAlphaInfo] = [.first, .last, .premultipliedFirst, .premultipliedLast]
+    imageView.backgroundColor = image.cgImage.map { transparent.contains($0.alphaInfo) } == true
+      ? backdrop : .clear
     let previous = imageView.image?.size
     imageView.image = image
     let sameShape = previous.map {
@@ -225,22 +250,26 @@ fileprivate final class T3ImagePage: UIViewController, UIScrollViewDelegate {
   }
 
   private func animate(_ url: URL) {
-    guard !animating, T3ImageDecoder.isAnimated(url) else { return }
-    animating = true
     CGAnimateImageAtURLWithBlock(url as CFURL, nil) { [weak self] _, frame, stop in
-      guard let self else { stop.pointee = true; return }
+      guard let self, onScreen else { stop.pointee = true; return }
       imageView.image = UIImage(cgImage: frame)
     }
   }
 
-  private func offerTextSelection(_ image: UIImage) async {
-    guard ImageAnalyzer.isSupported, !animating else { return }
-    guard let analysis = try? await ImageAnalyzer().analyze(image, configuration: .init([.text])),
-      !Task.isCancelled, analysis.hasResults(for: .text)
-    else { return }
-    if textSelection.view == nil { imageView.addInteraction(textSelection) }
-    textSelection.preferredInteractionTypes = .textSelection
-    textSelection.analysis = analysis
+  private func offerTextSelection(_ image: UIImage) {
+    guard ImageAnalyzer.isSupported, textSelection.view == nil else { return }
+    loading = Task { [weak self] in
+      guard let analysis = try? await ImageAnalyzer().analyze(image, configuration: .init([.text])),
+        let self, onScreen, analysis.hasResults(for: .text)
+      else { return }
+      imageView.addInteraction(textSelection)
+      textSelection.preferredInteractionTypes = .textSelection
+      textSelection.analysis = analysis
+    }
+  }
+
+  func hideMessage() {
+    if !message.isHidden { status.isHidden = true }
   }
 
   private var fittedIn = CGSize.zero
@@ -275,6 +304,10 @@ fileprivate final class T3ImagePage: UIViewController, UIScrollViewDelegate {
     (parent?.parent as? T3ImageViewerController)?.setBars(hidden: true)
   }
 
+  func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
+    if !isZoomed { (parent?.parent as? T3ImageViewerController)?.setBars(hidden: false) }
+  }
+
   @objc private func toggleBars() { (parent?.parent as? T3ImageViewerController)?.toggleBars() }
 
   @objc private func toggleZoom(_ gesture: UITapGestureRecognizer) {
@@ -303,8 +336,14 @@ final class T3ImageViewerController: UIViewController, UIPageViewControllerDataS
     transitionStyle: .scroll, navigationOrientation: .horizontal, options: [.interPageSpacing: 20])
   private let bar = UINavigationBar()
   private var barsHidden = false
+  private let backdrop: UIColor
+  private let barItem = UINavigationItem()
+  private lazy var shareItem = UIBarButtonItem(systemItem: .action, primaryAction: UIAction { [weak self] _ in
+    self?.share()
+  })
 
-  init(items: [T3ViewerImage], selectedIndex: Int) {
+  init(items: [T3ViewerImage], selectedIndex: Int, backdrop: UIColor) {
+    self.backdrop = backdrop
     self.items = items
     self.selectedIndex = selectedIndex
     super.init(nibName: nil, bundle: nil)
@@ -350,8 +389,7 @@ final class T3ImageViewerController: UIViewController, UIPageViewControllerDataS
     pages.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     view.addSubview(pages.view)
     pages.didMove(toParent: self)
-    pages.setViewControllers([T3ImagePage(index: selectedIndex, item: items[selectedIndex])],
-                             direction: .forward, animated: false)
+    pages.setViewControllers([page(at: selectedIndex)].compactMap { $0 }, direction: .forward, animated: false)
 
     let appearance = UINavigationBarAppearance()
     appearance.configureWithTransparentBackground()
@@ -364,6 +402,13 @@ final class T3ImageViewerController: UIViewController, UIPageViewControllerDataS
       bar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       bar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
     ])
+    let close = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
+      self?.dismiss(animated: true)
+    })
+    close.accessibilityLabel = "Close image"
+    barItem.leftBarButtonItem = close
+    barItem.rightBarButtonItem = shareItem
+    bar.items = [barItem]
     for item in items { item.onChange = { [weak self] in self?.updateBar() } }
     updateBar()
   }
@@ -386,32 +431,24 @@ final class T3ImageViewerController: UIViewController, UIPageViewControllerDataS
   override var prefersStatusBarHidden: Bool { barsHidden }
 
   private func updateBar() {
-    let item = UINavigationItem()
-    item.title = items.count > 1 ? "\(currentIndex + 1) of \(items.count)" : nil
-    let close = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
-      self?.dismiss(animated: true)
-    })
-    item.leftBarButtonItem = close
-    let share = UIBarButtonItem(systemItem: .action, primaryAction: UIAction { [weak self] action in
-      self?.share(from: action.sender as? UIBarButtonItem)
-    })
-    if case .file = current.original { share.isEnabled = true } else { share.isEnabled = false }
-    item.rightBarButtonItem = share
-    bar.setItems([item], animated: false)
+    if items.count > 1 { barItem.title = "\(currentIndex + 1) of \(items.count)" }
+    if case .file = current.original { shareItem.isEnabled = true } else { shareItem.isEnabled = false }
   }
 
-  private func share(from button: UIBarButtonItem?) {
+  private func share() {
     guard case let .file(url) = current.original else { return }
     let activity = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-    activity.popoverPresentationController?.barButtonItem = button
+    activity.popoverPresentationController?.barButtonItem = shareItem
     present(activity, animated: true)
   }
 
   func toggleBars() { setBars(hidden: !barsHidden) }
 
   func setBars(hidden: Bool) {
-    guard hidden != barsHidden else { return }
+    // Hidden bars would take Close and Share away from VoiceOver.
+    guard hidden != barsHidden, !UIAccessibility.isVoiceOverRunning else { return }
     barsHidden = hidden
+    if hidden { page?.hideMessage() }
     UIView.animate(withDuration: 0.2) {
       self.bar.alpha = hidden ? 0 : 1
       self.setNeedsStatusBarAppearanceUpdate()
@@ -419,7 +456,7 @@ final class T3ImageViewerController: UIViewController, UIPageViewControllerDataS
   }
 
   private func page(at index: Int) -> UIViewController? {
-    items.indices.contains(index) ? T3ImagePage(index: index, item: items[index]) : nil
+    items.indices.contains(index) ? T3ImagePage(index: index, item: items[index], backdrop: backdrop) : nil
   }
 
   func pageViewController(_ controller: UIPageViewController, viewControllerBefore page: UIViewController)

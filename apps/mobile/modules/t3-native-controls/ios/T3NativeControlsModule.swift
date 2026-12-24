@@ -309,10 +309,11 @@ public final class T3NativeControlsModule: Module {
       T3ViewerImage(title: title) { [weak presentationSources] in presentationSources?.view(for: source) }
     }
     let presentation = T3NativeImagePresentation(
-      identifier: identifier, images: images, selectedIndex: selectedIndex
-    ) { [weak self] in
+      identifier: identifier, images: images, selectedIndex: selectedIndex,
+      backdrop: UIColor.systemBackground.resolvedColor(with: presenter.traitCollection)
+    ) { [weak self] error in
       self?.imagePresentation = nil
-      promise.resolve(nil)
+      if let error { promise.reject(error) } else { promise.resolve(nil) }
     }
     imagePresentation = presentation
     presentation.present(from: presenter)

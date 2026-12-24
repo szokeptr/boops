@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useId, useState } from "react";
 import { pullRequestMediaSource, pullRequestImageSource } from "./pullRequestMediaSource";
 import { useFilePreviewGallery } from "../../components/FilePreviewGallery";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
@@ -11,6 +11,7 @@ import { videoMimeType } from "@t3tools/shared/video";
 import { Pressable, View } from "react-native";
 import { Image } from "expo-image";
 import { AppText } from "../../components/ui/AppText";
+import { PresentationSource } from "../../components/ui/NativePresentation";
 import { useAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
 import { assetImageCacheKey } from "../../lib/assetImageSource";
 import { MediaVideoPlayer } from "../../components/MediaVideoPlayer";
@@ -76,6 +77,7 @@ export function PullRequestMedia(props: {
                 ...pullRequestImageSource(props.url, context),
                 name,
                 sourceIdentifier: source.sourceIdentifier,
+                imageCacheKey: source.imageCacheKey,
               }),
             )
           }
@@ -125,23 +127,33 @@ export function PullRequestImageAttachment(props: {
   readonly gallery: readonly FilePreviewItem[];
 }) {
   const media = usePullRequestMediaUrl(props.url);
+  const sourceIdentifier = useId();
   const [preview, setPreview] = useState<FilePreviewSource | null>(null);
   return (
     <>
       <Pressable
         accessibilityRole="imagebutton"
         accessibilityLabel={`View attachment: ${props.caption}`}
-        onPress={() => setPreview({ ...props.source, gallery: props.gallery })}
+        onPress={() =>
+          setPreview({
+            ...props.source,
+            sourceIdentifier,
+            imageCacheKey: media.cacheKey ?? media.uri ?? undefined,
+            gallery: props.gallery,
+          })
+        }
         className="gap-2 active:opacity-70"
         style={{ width: 176 }}
       >
         <View className="overflow-hidden rounded-2xl border border-border-subtle bg-grouped-card">
-          <Image
-            source={media.uri ? { uri: media.uri, cacheKey: media.cacheKey } : null}
-            style={{ width: 174, height: 112 }}
-            contentFit="contain"
-            cachePolicy="memory-disk"
-          />
+          <PresentationSource identifier={sourceIdentifier}>
+            <Image
+              source={media.uri ? { uri: media.uri, cacheKey: media.cacheKey } : null}
+              style={{ width: 174, height: 112 }}
+              contentFit="contain"
+              cachePolicy="memory-disk"
+            />
+          </PresentationSource>
         </View>
         <AppText numberOfLines={1} className="text-xs text-foreground-muted">
           {props.caption}

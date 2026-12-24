@@ -6,18 +6,19 @@ final class T3NativeImagePresentation {
   nonisolated let identifier: String
   private let images: [T3ViewerImage]
   private let viewer: T3ImageViewerController
-  private let completion: () -> Void
+  private let completion: (Error?) -> Void
   private var urls: [Int: URL] = [:]
   private var loading: [Int: Task<Void, Never>] = [:]
   private var files: [URL] = []
   private var dismissRequested = false
   private var finished = false
 
-  init(identifier: String, images: [T3ViewerImage], selectedIndex: Int, completion: @escaping () -> Void) {
+  init(identifier: String, images: [T3ViewerImage], selectedIndex: Int, backdrop: UIColor,
+       completion: @escaping (Error?) -> Void) {
     self.identifier = identifier
     self.images = images
     self.completion = completion
-    viewer = T3ImageViewerController(items: images, selectedIndex: selectedIndex)
+    viewer = T3ImageViewerController(items: images, selectedIndex: selectedIndex, backdrop: backdrop)
   }
 
   func present(from presenter: UIViewController) {
@@ -29,7 +30,7 @@ final class T3NativeImagePresentation {
     viewer.onPageChange = { [weak self] in self?.loadNearby() }
     presenter.present(viewer, animated: true)
     // UIKit refuses silently when the presenter is mid-transition.
-    if viewer.presentingViewController == nil { finish() }
+    if viewer.presentingViewController == nil { finish(error: URLError(.cancelled)) }
   }
 
   /// A nil URL means the image could not be found.
@@ -73,11 +74,11 @@ final class T3NativeImagePresentation {
     return true
   }
 
-  private func finish() {
+  private func finish(error: Error? = nil) {
     guard !finished else { return }
     finished = true
     for task in loading.values { task.cancel() }
     for file in files { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
-    completion()
+    completion(error)
   }
 }
