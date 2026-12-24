@@ -3619,7 +3619,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                                 : pillQuestion !== null
                                   ? pillQuestion.allowCustomAnswer === false
                                     ? "Choose an option above"
-                                    : `Or answer ${botName} in your own words`
+                                    : "Or type your answer"
                                   : botName !== undefined
                                     ? `Message ${botName}`
                                     : DEFAULT_COMPOSER_PLACEHOLDER

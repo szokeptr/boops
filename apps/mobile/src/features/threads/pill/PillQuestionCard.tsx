@@ -157,6 +157,12 @@ export function PillQuestionCard(props: PillQuestionCardProps) {
             // Opened by hand it takes the keyboard; a question that only takes words does not.
             autoFocus={opened}
             multiline
+            submitBehavior="submit"
+            returnKeyType={isLast ? "send" : "next"}
+            enablesReturnKeyAutomatically
+            onSubmitEditing={() => {
+              if (!nextDisabled) finishOrAdvance(drafts);
+            }}
             accessibilityLabel="Your answer"
             placeholder="Type your answer"
             editable={!disabled}
@@ -167,7 +173,7 @@ export function PillQuestionCard(props: PillQuestionCardProps) {
               props.onInputFocusChange(false);
               setOpenedId(null);
             }}
-            className="max-h-28 min-w-0 flex-1 p-0 pt-0.5 font-sans text-base text-foreground"
+            className="max-h-28 min-h-6.5 min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 pb-0 pt-0.5"
           />
         </View>
       ) : (

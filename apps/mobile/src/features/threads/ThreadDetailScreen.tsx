@@ -2053,7 +2053,7 @@ function ThreadDetailBody(
                             : botQuestion
                               ? botQuestion.allowCustomAnswer === false
                                 ? "Choose an option above"
-                                : "Or answer in your own words"
+                                : "Or type your answer"
                               : props.botName != null
                                 ? `Message ${props.botName}`
                                 : "Ask anything"
