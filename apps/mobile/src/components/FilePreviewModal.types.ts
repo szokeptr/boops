@@ -9,6 +9,8 @@ interface FilePreviewMetadata {
   readonly name?: string;
   readonly sourceIdentifier?: string;
   readonly srcFragment?: string;
+  /** Where expo-image keeps the original of the image already on screen. */
+  readonly imageCacheKey?: string | undefined;
   readonly actionsSource?: MediaActionsSource;
 }
 

@@ -10,6 +10,9 @@ const ZOOMED_PAN_MIN_DISTANCE = 5;
 type Zoom = { readonly scale: number; readonly x: number; readonly y: number };
 type Size = { readonly width: number; readonly height: number };
 
+// Long enough that starting a scroll on an image does not blink it.
+const PRESS_FEEDBACK_DELAY_MS = 60;
+
 const FIT: Zoom = { scale: 1, x: 0, y: 0 };
 
 /** Keeps the scaled content covering the frame: translation is about the frame center. */
@@ -34,8 +37,13 @@ type ZoomableImagePressableProps = Omit<ComponentProps<typeof Pressable>, "child
  * new source starts at fit; ordinary rerenders keep the zoom and offset.
  */
 export function ZoomableImagePressable(props: ZoomableImagePressableProps) {
-  if (Platform.OS !== "ios") return <Pressable {...props} />;
-  return <IosZoomableImagePressable {...props} />;
+  const pressable = {
+    ...props,
+    className: `${props.className ?? ""} active:opacity-80`,
+    unstable_pressDelay: PRESS_FEEDBACK_DELAY_MS,
+  };
+  if (Platform.OS !== "ios") return <Pressable {...pressable} />;
+  return <IosZoomableImagePressable {...pressable} />;
 }
 
 function IosZoomableImagePressable({

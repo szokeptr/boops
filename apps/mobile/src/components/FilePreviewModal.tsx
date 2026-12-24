@@ -1,71 +1,29 @@
 import * as Dialog from "./ui/Dialog";
 import { useContext, useEffect, useEffectEvent, useState } from "react";
 
-import { loadLocalAttachmentPreview } from "../lib/localAttachmentPreview";
 import {
   downloadAndShareAttachment,
   nativeViewerErrorMessage,
   shareLocalAttachment,
 } from "../lib/attachmentDownload";
 import { usePreviewPresentation } from "../lib/previewPresentation";
-import { refreshAssetUrl } from "../state/assets";
-import { filePreviewGallery, filePreviewKey, filePreviewName } from "../lib/filePreviewGallery";
+import {
+  filePreviewGallery,
+  filePreviewKey,
+  filePreviewName,
+  isVectorPreview,
+} from "../lib/filePreviewGallery";
+import { PreviewResolutionError, resolvePreviewItem } from "../lib/resolvePreviewItem";
 import { FilePreviewGallery } from "./FilePreviewGallery";
 import { FilePreview } from "./FilePreview";
-import type {
-  FilePreviewItem,
-  FilePreviewSource,
-  ResolvedFilePreviewSource,
-} from "./FilePreviewModal.types";
+import { ImageGalleryPreview } from "./ImageGalleryPreview";
+import type { FilePreviewSource, ResolvedFilePreviewSource } from "./FilePreviewModal.types";
 
 export type {
   FilePreviewItem,
   FilePreviewSource,
   ResolvedFilePreviewSource,
 } from "./FilePreviewModal.types";
-
-class PreviewResolutionError extends Error {
-  constructor(
-    override readonly cause: unknown,
-    readonly fallbackMessage: string,
-  ) {
-    super(fallbackMessage, { cause });
-  }
-}
-
-interface ResolvedPreviewItem {
-  readonly source: ResolvedFilePreviewSource;
-  readonly dispose?: () => void;
-}
-
-async function resolvePreviewItem(
-  item: FilePreviewItem,
-  signal: AbortSignal,
-): Promise<ResolvedPreviewItem | null> {
-  const name = filePreviewName(item);
-  if ("attachment" in item) {
-    const file = await loadLocalAttachmentPreview(item.attachment, signal).catch(
-      (error: unknown) => {
-        throw new PreviewResolutionError(error, "Attach the file again and retry.");
-      },
-    );
-    return file && { source: { ...item, name, uri: file.uri }, dispose: file.dispose };
-  }
-  if (!("environmentId" in item)) return { source: { ...item, name } };
-  // Refresh expired URLs before handing them to Quick Look or ACTION_VIEW, which retain them.
-  const url = await refreshAssetUrl(item.environmentId, item.resource, signal)
-    .then((value) => {
-      if (!value) throw new Error("Reconnect to this environment and try again.");
-      return value;
-    })
-    .catch((error: unknown) => {
-      throw new PreviewResolutionError(
-        error,
-        "Reconnect to this environment and try again. The file may have been moved or deleted.",
-      );
-    });
-  return { source: { ...item, name, uri: url + (item.srcFragment ?? "") } };
-}
 
 function ResolvedFilePreview(props: {
   readonly source: FilePreviewSource;
@@ -74,11 +32,14 @@ function ResolvedFilePreview(props: {
 }) {
   // Freeze the group at opening; streaming messages and URL refreshes must not reopen the viewer.
   const [items] = useState(() => filePreviewGallery(props.source, []));
-  const selectedKey = filePreviewKey(props.source);
-  const [gallery, setGallery] = useState<readonly ResolvedFilePreviewSource[] | null>(() =>
-    items.every((item) => "uri" in item)
-      ? items.map((item) => ({ ...item, name: filePreviewName(item) }))
-      : null,
+  const [selectedIndex] = useState(() =>
+    items.findIndex((item) => filePreviewKey(item) === filePreviewKey(props.source)),
+  );
+  const [sources, setSources] = useState<readonly (ResolvedFilePreviewSource | null)[] | null>(
+    () =>
+      items.every((item) => "uri" in item)
+        ? items.map((item) => ({ ...item, name: filePreviewName(item) }))
+        : null,
   );
   const onResolutionError = useEffectEvent((error: PreviewResolutionError) => {
     if (props.onOpenError) props.onOpenError(error.cause);
@@ -90,30 +51,27 @@ function ResolvedFilePreview(props: {
   useEffect(() => {
     if (items.every((item) => "uri" in item)) return;
     const controller = new AbortController();
-    // The first failure closes the preview at once and cancels the rest of the gallery.
-    const fail = (error: unknown) => {
-      if (controller.signal.aborted) return;
-      controller.abort();
-      onResolutionError(
-        error instanceof PreviewResolutionError
-          ? error
-          : new PreviewResolutionError(error, "Try again."),
-      );
-    };
     const resolving = Promise.allSettled(
-      items.map((item) =>
+      items.map((item, index) =>
         resolvePreviewItem(item, controller.signal).catch((error: unknown) => {
-          fail(error);
+          // Only the image that was opened can fail the preview; a missing neighbor is left out.
+          if (index === selectedIndex && !controller.signal.aborted) {
+            controller.abort();
+            onResolutionError(
+              error instanceof PreviewResolutionError
+                ? error
+                : new PreviewResolutionError(error, "Try again."),
+            );
+          }
           throw error;
         }),
       ),
     );
     void resolving.then((settled) => {
       if (controller.signal.aborted) return;
-      const sources = settled.flatMap((item) =>
-        item.status === "fulfilled" && item.value ? [item.value.source] : [],
+      setSources(
+        settled.map((item) => (item.status === "fulfilled" ? (item.value?.source ?? null) : null)),
       );
-      if (sources.length === items.length) setGallery(sources);
     });
     return () => {
       controller.abort();
@@ -121,9 +79,9 @@ function ResolvedFilePreview(props: {
         for (const item of settled) if (item.status === "fulfilled") item.value?.dispose?.();
       });
     };
-  }, [items]);
-  const selected = gallery?.[items.findIndex((item) => filePreviewKey(item) === selectedKey)];
-  if (!gallery || !selected) return null;
+  }, [items, selectedIndex]);
+  const selected = sources?.[selectedIndex];
+  if (!sources || !selected) return null;
   const onOpenError = (error: unknown) => {
     if (props.onOpenError) return props.onOpenError(error);
     Dialog.alert("Could not open preview", nativeViewerErrorMessage(error), [
@@ -152,7 +110,7 @@ function ResolvedFilePreview(props: {
   };
   return (
     <FilePreview
-      source={{ ...selected, gallery }}
+      source={{ ...selected, gallery: sources.filter((source) => source !== null) }}
       onRequestClose={props.onRequestClose}
       onOpenError={onOpenError}
     />
@@ -162,21 +120,29 @@ function ResolvedFilePreview(props: {
 export function FilePreviewModal(props: {
   readonly source: FilePreviewSource | null;
   readonly onRequestClose: () => void;
-
   readonly onOpenError?: (error: unknown) => void;
 }) {
   const group = useContext(FilePreviewGallery);
-  const source =
-    props.source === null
-      ? null
-      : { ...props.source, gallery: filePreviewGallery(props.source, group) };
-  usePreviewPresentation(source && filePreviewKey(source), props.onRequestClose);
+  const { source } = props;
+  const key = source && filePreviewKey(source);
+  usePreviewPresentation(key, props.onRequestClose);
 
   if (!source) return null;
+  const gallery = filePreviewGallery(source, group);
+  if (ImageGalleryPreview && source.kind === "image" && !isVectorPreview(source)) {
+    return (
+      <ImageGalleryPreview
+        key={key}
+        source={source}
+        gallery={gallery.filter((item) => !isVectorPreview(item))}
+        onRequestClose={props.onRequestClose}
+      />
+    );
+  }
   return (
     <ResolvedFilePreview
-      key={filePreviewKey(source)}
-      source={source}
+      key={key}
+      source={{ ...source, gallery: ImageGalleryPreview ? [source] : gallery }}
       onRequestClose={props.onRequestClose}
       {...(props.onOpenError ? { onOpenError: props.onOpenError } : {})}
     />

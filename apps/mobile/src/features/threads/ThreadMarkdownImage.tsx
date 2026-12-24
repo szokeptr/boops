@@ -178,6 +178,7 @@ export function ThreadMarkdownImageView(props: {
                     uri: props.uri!,
                     name: props.actionsSource?.name ?? props.alt ?? "Image",
                     sourceIdentifier,
+                    imageCacheKey: props.cacheKey ?? props.uri!,
                     actionsSource: props.actionsSource,
                   }),
                 )

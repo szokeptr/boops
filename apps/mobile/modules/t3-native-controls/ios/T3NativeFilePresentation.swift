@@ -23,30 +23,24 @@ final class T3NativeFilePresentation: NSObject, QLPreviewControllerDataSource,
   private var controller: UIViewController?
   private let completion: (Error?) -> Void
   private weak var sources: T3PresentationSources?
-  private let sourceIdentifiers: [String]
-  private var items: [FilePreviewItem] = []
+  private let sourceIdentifier: String
+  private var item: FilePreviewItem?
   private var loading: Task<Void, Never>?
   private var dismissRequested = false
   private var finished = false
 
-  init(identifier: String, sources: T3PresentationSources, sourceIdentifiers: [String],
+  init(identifier: String, sources: T3PresentationSources, sourceIdentifier: String,
        completion: @escaping (Error?) -> Void) {
     self.identifier = identifier
     self.sources = sources
-    self.sourceIdentifiers = sourceIdentifiers
+    self.sourceIdentifier = sourceIdentifier
     self.completion = completion
     super.init()
   }
 
   func present(url: URL, title: String, from presenter: UIViewController) {
-    present(urls: [url], titles: [title], selectedIndex: 0, from: presenter)
-  }
-
-  func present(urls: [URL], titles: [String], selectedIndex: Int, from presenter: UIViewController) {
     loading = Task { @MainActor [self] in
       do {
-        for (index, url) in urls.enumerated() {
-        let title = titles[index]
         let file = try await Self.prepareFile(url: url, title: title)
         guard !finished, !Task.isCancelled else {
           try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
@@ -65,12 +59,10 @@ final class T3NativeFilePresentation: NSObject, QLPreviewControllerDataSource,
         let item = FilePreviewItem()
         item.previewItemURL = file
         item.previewItemTitle = title
-        items.append(item)
-        }
+        self.item = item
         let preview = FilePreviewController()
         preview.delegate = self
         preview.dataSource = self
-        preview.currentPreviewItemIndex = selectedIndex
         preview.onAppear = { [weak self] in self?.resumePendingDismissal() }
         controller = preview
         presenter.present(preview, animated: !UIAccessibility.isReduceMotionEnabled) { [self] in
@@ -101,27 +93,23 @@ final class T3NativeFilePresentation: NSObject, QLPreviewControllerDataSource,
     }
   }
 
-  func numberOfPreviewItems(in controller: QLPreviewController) -> Int { items.count }
+  func numberOfPreviewItems(in controller: QLPreviewController) -> Int { item == nil ? 0 : 1 }
 
   func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem {
-    items[index]
+    item ?? FilePreviewItem()
   }
 
-  private func sourceView(for item: QLPreviewItem) -> UIView? {
-    guard !UIAccessibility.isReduceMotionEnabled,
-      let index = items.firstIndex(where: { $0 === item }),
-      sourceIdentifiers.indices.contains(index)
-    else { return nil }
-    return sources?.view(for: sourceIdentifiers[index])
+  private var sourceView: UIView? {
+    UIAccessibility.isReduceMotionEnabled ? nil : sources?.view(for: sourceIdentifier)
   }
 
   func previewController(_ controller: QLPreviewController, transitionViewFor item: QLPreviewItem) -> UIView? {
-    sourceView(for: item)
+    sourceView
   }
 
   func previewController(_ controller: QLPreviewController, frameFor item: QLPreviewItem,
                          inSourceView view: AutoreleasingUnsafeMutablePointer<UIView?>) -> CGRect {
-    guard let source = sourceView(for: item) else { return .zero }
+    guard let source = sourceView else { return .zero }
     view.pointee = source
     return source.bounds
   }
@@ -135,17 +123,15 @@ final class T3NativeFilePresentation: NSObject, QLPreviewControllerDataSource,
     finished = true
     loading?.cancel()
     loading = nil
-    for item in items {
-      if let file = item.previewItemURL {
-        try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
-      }
+    if let file = item?.previewItemURL {
+      try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
     }
-    items.removeAll()
+    item = nil
     DispatchQueue.main.async { [completion] in completion(error) }
   }
 
   /// Copy original bytes so preview and sharing do not mutate a draft or workspace file.
-  nonisolated private static func prepareFile(url: URL, title: String) async throws -> URL {
+  nonisolated static func prepareFile(url: URL, title: String) async throws -> URL {
     try Task.checkCancellation()
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent("t3-preview-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

@@ -43,3 +43,16 @@ export function filePreviewName(source: FilePreviewItem): string {
     character.charCodeAt(0) < 32 || "/:\\".includes(character) ? "_" : character,
   ).join("");
 }
+
+/** SVGs, which the native image viewer cannot decode. */
+export function isVectorPreview(source: FilePreviewItem): boolean {
+  if (source.mimeType === "image/svg+xml") return true;
+  if ("attachment" in source) return source.attachment.mimeType === "image/svg+xml";
+  if ("uri" in source && source.uri.startsWith("data:image/svg+xml")) return true;
+  const paths = [
+    source.name,
+    "uri" in source ? source.uri.split(/[?#]/)[0] : undefined,
+    "resource" in source && "path" in source.resource ? source.resource.path : undefined,
+  ];
+  return paths.some((path) => path !== undefined && /\.svg$/i.test(path));
+}
