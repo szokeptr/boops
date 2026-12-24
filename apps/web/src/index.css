@@ -662,7 +662,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 
 /* The pill's place above the composer, and the height of a card that asks something. */
 @utility pill-room {
-  padding-top: calc(3rem + var(--pill-ask-height, 0px));
+  height: calc(3rem + var(--pill-ask-height, 0px));
 }
 
 @utility pill-room-below {
