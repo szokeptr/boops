@@ -4077,13 +4077,19 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const markdownStyles = useMarkdownStyles();
   const ownBubbleColors = props.directMessage?.ownBubble ?? null;
   const conversationBot = props.directMessage?.bot ?? { name: props.threadTitle, avatar: null };
-  const ownBubble = ownBubbleColors
-    ? {
-        background: ownBubbleColors.background,
-        foreground: ownBubbleColors.foreground,
-        markdownStyles: inkedMarkdownStyleSet(markdownStyles.user, ownBubbleColors.foreground),
-      }
-    : null;
+  // Memoized by hand: `extraData` holds it, and the compiler rebuilds it with the feed, which
+  // rendered every visible row for every streamed chunk.
+  const ownBubble = useMemo(
+    () =>
+      ownBubbleColors
+        ? {
+            background: ownBubbleColors.background,
+            foreground: ownBubbleColors.foreground,
+            markdownStyles: inkedMarkdownStyleSet(markdownStyles.user, ownBubbleColors.foreground),
+          }
+        : null,
+    [markdownStyles.user, ownBubbleColors],
+  );
   const [pendingReactions, setPendingReactions] = useState<
     ReadonlyMap<MessageId, PendingMessageReaction>
   >(() => new Map());
