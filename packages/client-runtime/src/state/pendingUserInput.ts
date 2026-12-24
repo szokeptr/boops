@@ -192,3 +192,29 @@ export function buildPendingUserInputAnswers(
 
   return answers;
 }
+
+/** What a question card shows: the drafts of its answers, and which question is on show. */
+export interface QuestionCardView {
+  readonly drafts: Record<string, PendingUserInputDraftAnswer>;
+  readonly questionIndex: number;
+}
+
+/**
+ * Keeps what a card showed when its answer went out. The drafts are dropped a moment before the
+ * request itself leaves, which would show the first question again, unanswered, as the card closes.
+ */
+export function stepSentView(
+  sent: QuestionCardView | null,
+  input: {
+    readonly questions: ReadonlyArray<PendingUserInputQuestion>;
+    readonly live: QuestionCardView;
+    readonly responding: boolean;
+  },
+): QuestionCardView | null {
+  const dropped = input.questions.every(
+    (question) => resolvePendingUserInputAnswer(question, input.live.drafts[question.id]) === null,
+  );
+  if (dropped) return sent;
+  // Answers that are still there after the attempt mean that it failed.
+  return input.responding ? (sent ?? input.live) : null;
+}

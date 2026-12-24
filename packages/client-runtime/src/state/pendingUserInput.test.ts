@@ -6,6 +6,7 @@ import {
   isPendingUserInputOptionSelected,
   resolvePendingUserInputAnswer,
   setPendingUserInputCustomAnswer,
+  stepSentView,
   togglePendingUserInputOptionSelection,
 } from "./pendingUserInput.ts";
 
@@ -105,6 +106,20 @@ describe("resolvePendingUserInputAnswer", () => {
       ),
     ).toBeNull();
   });
+});
+
+it("keeps the sent answer on show until its request leaves, or the attempt fails", () => {
+  const questions = [singleSelectQuestion];
+  const live = {
+    drafts: { [singleSelectQuestion.id]: { selectedOptionValues: ["Node.js"] } },
+    questionIndex: 2,
+  };
+  const dropped = { drafts: {}, questionIndex: 0 };
+  expect(stepSentView(null, { questions, live, responding: false })).toBeNull();
+  const sent = stepSentView(null, { questions, live, responding: true });
+  expect(sent).toBe(live);
+  expect(stepSentView(sent, { questions, live: dropped, responding: false })).toBe(live);
+  expect(stepSentView(sent, { questions, live, responding: false })).toBeNull();
 });
 
 it("adds a message to the options already picked, where several can be right", () => {

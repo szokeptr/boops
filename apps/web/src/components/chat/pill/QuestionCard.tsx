@@ -1,4 +1,8 @@
-import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
+import {
+  type PendingUserInputDraftAnswer,
+  type QuestionCardView,
+  stepSentView,
+} from "@t3tools/client-runtime/state/pending-user-input";
 import type { RuntimeRequestId, ScopedThreadRef } from "@t3tools/contracts";
 import { CheckIcon, ChevronLeftIcon } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
@@ -36,12 +40,21 @@ export interface QuestionCardProps {
  */
 export function QuestionCard(props: QuestionCardProps) {
   const { accent, onAdvance, onChangeCustomAnswer, prompt } = props;
+  const [sent, setSent] = useState<QuestionCardView | null>(null);
+  const live = { drafts: props.answers, questionIndex: props.questionIndex };
+  const nextSent = stepSentView(sent, {
+    questions: prompt.questions,
+    live,
+    responding: props.isResponding,
+  });
+  if (nextSent !== sent) setSent(nextSent);
+  const view = nextSent ?? live;
   const { progress, activeQuestion, selectOption, isOptionSelected } = usePendingQuestionAnswering({
     prompt,
     disabled: props.disabled,
     isResponding: props.isResponding,
-    answers: props.answers,
-    questionIndex: props.questionIndex,
+    answers: view.drafts,
+    questionIndex: view.questionIndex,
     onToggleOption: props.onToggleOption,
     onAdvance,
     // Letters would pick, and send, whatever a user starts typing before focusing the composer.
@@ -61,7 +74,7 @@ export function QuestionCard(props: QuestionCardProps) {
   const disabled = props.disabled || prompt.responseCapability === "not_resumable";
   // Locked, not disabled, while an answer is on its way: a disabled field drops the focus that
   // goes to the composer when the card closes.
-  const locked = props.isResponding;
+  const locked = props.isResponding || nextSent !== null;
   const customAnswered = progress.customAnswer.trim().length > 0;
   const opened = customOpenQuestionId === activeQuestion.id;
   const customOpen =
