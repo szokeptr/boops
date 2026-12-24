@@ -163,7 +163,8 @@ function BotEditor(props: { readonly project: EnvironmentProject }) {
       <ScreenContent surface="screen">
         <View
           className="flex-1 gap-4 px-5"
-          style={{ paddingTop: Platform.OS === "ios" ? insets.top + 44 : 8 }}
+          // Inside a screen the safe area already covers the native bar.
+          style={{ paddingTop: Platform.OS === "ios" ? insets.top + 4 : 8 }}
         >
           <BotLookStage
             editor={editor}
@@ -173,7 +174,7 @@ function BotEditor(props: { readonly project: EnvironmentProject }) {
           />
           <AppTextInput
             accessibilityLabel="Bot name"
-            className="h-13 min-h-13 rounded-full px-5 py-0 text-center text-xl leading-snug"
+            className="h-13 min-h-13 rounded-full px-5 py-0 text-center text-xl"
             value={draft.name}
             onChangeText={setName}
             maxLength={200}
