@@ -184,7 +184,10 @@ function Face(props: {
         {state.label}
       </span>
       {state.detail && !(open && opens) ? (
-        <span className="min-w-0 shrink-[1000] truncate text-muted-foreground">{state.detail}</span>
+        // Gives way entirely before the label loses even the fraction of a pixel that cuts a word.
+        <span className="min-w-0 shrink-[1000000] truncate text-muted-foreground">
+          {state.detail}
+        </span>
       ) : null}
       {state.clock ? <span className="text-muted-foreground">{state.clock}</span> : null}
     </>
