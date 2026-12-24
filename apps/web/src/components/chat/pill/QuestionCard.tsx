@@ -35,23 +35,26 @@ export interface QuestionCardProps {
  */
 export function QuestionCard(props: QuestionCardProps) {
   const { accent, onAdvance, onChangeCustomAnswer, prompt } = props;
-  const { progress, activeQuestion, responseDisabled, selectOption, isOptionSelected } =
-    usePendingQuestionAnswering({
-      prompt,
-      disabled: props.disabled,
-      isResponding: props.isResponding,
-      answers: props.answers,
-      questionIndex: props.questionIndex,
-      onToggleOption: props.onToggleOption,
-      onAdvance,
-      // Letters would pick, and send, whatever a user starts typing before focusing the composer.
-      shortcutsEnabled: false,
-      shortcutIndex: NO_SHORTCUT,
-    });
+  const { progress, activeQuestion, selectOption, isOptionSelected } = usePendingQuestionAnswering({
+    prompt,
+    disabled: props.disabled,
+    isResponding: props.isResponding,
+    answers: props.answers,
+    questionIndex: props.questionIndex,
+    onToggleOption: props.onToggleOption,
+    onAdvance,
+    // Letters would pick, and send, whatever a user starts typing before focusing the composer.
+    shortcutsEnabled: false,
+    shortcutIndex: NO_SHORTCUT,
+  });
   const [customOpenQuestionId, setCustomOpenQuestionId] = useState<string | null>(null);
   if (!activeQuestion) return null;
 
   const { options } = activeQuestion;
+  const disabled = props.disabled || prompt.responseCapability === "not_resumable";
+  // Locked, not disabled, while an answer is on its way: a disabled field drops the focus that
+  // goes to the composer when the card closes.
+  const locked = props.isResponding;
   const customAnswered = progress.customAnswer.trim().length > 0;
   const opened = customOpenQuestionId === activeQuestion.id;
   const customOpen =
@@ -99,7 +102,8 @@ export function QuestionCard(props: QuestionCardProps) {
               }
               selected={selected}
               accent={accent}
-              disabled={responseDisabled}
+              disabled={disabled}
+              locked={locked}
               pressed={selected}
               onClick={() => selectOption(activeQuestion.id, optionValue)}
             >
@@ -129,7 +133,8 @@ export function QuestionCard(props: QuestionCardProps) {
               aria-label="Your answer"
               placeholder="Type your answer"
               value={progress.customAnswer}
-              disabled={responseDisabled}
+              disabled={disabled}
+              readOnly={locked}
               dir={textDirection(progress.customAnswer)}
               onChange={(event) => onChangeCustomAnswer(activeQuestion.id, event.target.value)}
               onKeyDown={(event) => {
@@ -142,7 +147,7 @@ export function QuestionCard(props: QuestionCardProps) {
                   return;
                 }
                 event.preventDefault();
-                if (progress.canAdvance) onAdvance();
+                if (progress.canAdvance && !locked) onAdvance();
               }}
               className="field-sizing-content my-1 max-h-32 min-h-5 min-w-0 flex-1 resize-none bg-transparent leading-5 outline-none placeholder:text-muted-foreground"
             />
@@ -152,7 +157,8 @@ export function QuestionCard(props: QuestionCardProps) {
             badge={optionLetter(options.length)}
             selected={false}
             accent={accent}
-            disabled={responseDisabled}
+            disabled={disabled}
+            locked={locked}
             onClick={() => setCustomOpenQuestionId(activeQuestion.id)}
           >
             <span className="text-muted-foreground">Something else</span>
@@ -165,7 +171,7 @@ export function QuestionCard(props: QuestionCardProps) {
             <Button
               variant="ghost"
               size="compact"
-              disabled={props.isResponding}
+              disabled={locked}
               onClick={() => props.onDismiss(prompt.requestId)}
             >
               Skip
@@ -174,7 +180,7 @@ export function QuestionCard(props: QuestionCardProps) {
           {showsSend ? (
             <Button
               size="compact"
-              disabled={responseDisabled || !progress.canAdvance}
+              disabled={disabled || locked || !progress.canAdvance}
               onClick={onAdvance}
             >
               {progress.isLastQuestion ? "Send" : "Next"}
@@ -220,6 +226,7 @@ function OptionRow(props: {
   readonly selected: boolean;
   readonly accent: BotAccent | null;
   readonly disabled: boolean;
+  readonly locked: boolean;
   readonly pressed?: boolean;
   readonly onClick: () => void;
   readonly children: ReactNode;
@@ -228,8 +235,9 @@ function OptionRow(props: {
     <button
       type="button"
       aria-pressed={props.pressed}
+      aria-disabled={props.locked || undefined}
       disabled={props.disabled}
-      onClick={props.onClick}
+      onClick={props.locked ? undefined : props.onClick}
       className={cn(
         "flex w-full cursor-pointer items-center gap-3 rounded-2xl px-2.5 py-1.5 text-start outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60",
         props.selected ? "bg-foreground/6" : "enabled:hover:bg-foreground/5",
