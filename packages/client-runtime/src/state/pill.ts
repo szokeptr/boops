@@ -44,21 +44,47 @@ export function arrangePill<A extends { readonly kind: PillKind }>(
   return { face, behind };
 }
 
+/** An approval or a question: one is open at a time, any other is a row that takes its place. */
+export const isRequest = (state: { readonly kind: PillKind }) =>
+  state.kind === "approval" || state.kind === "question";
+
 /**
- * Of several requests one is open at a time. The user can bring another to the front, which holds
- * until that one is answered or something more pressing than a request takes the pill.
+ * Which waiting request is in front: the one already there for as long as it waits, so nothing
+ * that arrives takes the place of what the user is answering.
  */
-export function bringToFront<
-  A extends { readonly id: string; readonly asks?: boolean | undefined },
->(
+export const stepFrontRequest = (
+  front: string | null,
+  waiting: ReadonlyArray<string>,
+): string | null => (front !== null && waiting.includes(front) ? front : (waiting[0] ?? null));
+
+/**
+ * Sets one request apart, whose card is open. It keeps its card under a face that presses more,
+ * such as dictation, because the user may be speaking the answer.
+ */
+export function arrangeRequests<A extends { readonly kind: PillKind; readonly id: string }>(
   { face, behind }: { readonly face: A | null; readonly behind: ReadonlyArray<A> },
-  picked: string | null,
-): { readonly face: A | null; readonly behind: ReadonlyArray<A> } {
-  const chosen = behind.find((state) => state.id === picked && state.asks);
-  return face?.asks && chosen
-    ? { face: chosen, behind: [face, ...behind.filter((state) => state !== chosen)] }
-    : { face, behind };
+  front: string | null,
+): { readonly face: A | null; readonly request: A | null; readonly behind: ReadonlyArray<A> } {
+  if (face === null) return { face, request: null, behind };
+  const states = [face, ...behind];
+  const requests = states.filter(isRequest);
+  const request = requests.find((state) => state.id === front) ?? requests[0] ?? null;
+  const shown = request !== null && isRequest(face) ? request : face;
+  return {
+    face: shown,
+    request,
+    behind: states.filter((state) => state !== shown && state !== request),
+  };
 }
+
+/**
+ * The question the composer's words answer. It is settled while the composer is empty, when its
+ * placeholder says so: a question that arrives mid-sentence does not take the sentence.
+ */
+export const stepDraftQuestion = (
+  settled: string | null,
+  input: { readonly draftEmpty: boolean; readonly question: string | null },
+): string | null => (input.draftEmpty ? input.question : settled);
 
 /** How the pill moves: quick, with a few percent of overshoot. The web spells the same curve in CSS. */
 export const PILL_SPRING = { mass: 1, stiffness: 340, damping: 27 } as const;

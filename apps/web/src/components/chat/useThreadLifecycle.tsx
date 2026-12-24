@@ -55,7 +55,7 @@ import { composerDraftHasUserContent, useComposerDraftStore } from "../../compos
 import { useEnvironmentScope } from "~/state/session";
 import { threadEnvironment } from "../../state/threads";
 import { vcsEnvironment } from "../../state/vcs";
-import { useChildThreadInputs, readThreadShell, waitForThreadShell } from "../../state/entities";
+import { readThreadShell, waitForThreadShell } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
 import { environmentShell } from "../../state/shell";
 import { Button } from "../ui/button";
@@ -76,7 +76,6 @@ import { useAtomValue } from "@effect/atom-react";
 import type { RunStopPresentation } from "@t3tools/client-runtime/state/thread-execution";
 import { Atom } from "effect/reactivity";
 import { childThreadRequestsAtom, environmentThreadDetails } from "../../state/threads";
-import { childThreadsAskingElsewhere } from "@t3tools/client-runtime/state/thread-requests";
 import { openSideChatTab } from "../../lib/sideChatPane";
 import type { useLocalDispatchState } from "./useLocalDispatchState";
 const RELATED_THREAD_SHELL_WAIT_MS = 1_000;
@@ -502,10 +501,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   };
   const onOpenRelatedThreadStable = useStableCallback(onOpenRelatedThread);
   // What a child asks is answered in the pill; the rest needs its own conversation.
-  const childThreadInputs = childThreadsAskingElsewhere(
-    useChildThreadInputs(activeThreadRef),
-    useAtomValue(childThreadRequestsAtom(activeThreadRef)),
-  );
+  const childThreadInputs = useAtomValue(childThreadRequestsAtom(activeThreadRef)).elsewhere;
   const childInputNow = childInputNowItem({
     childThreadInputs,
     parentAwaitingUser: Boolean(

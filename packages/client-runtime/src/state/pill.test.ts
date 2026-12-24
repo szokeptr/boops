@@ -5,12 +5,14 @@ import { describe, expect, it } from "vite-plus/test";
 import type { ThreadStructureVisibleTurnItem } from "./models.ts";
 import {
   arrangePill,
-  bringToFront,
+  arrangeRequests,
   deriveTurnWork,
   PILL_DONE_MIN_TURN_MS,
   pillElapsed,
   type PillKind,
   type SettledState,
+  stepDraftQuestion,
+  stepFrontRequest,
   stepSettled,
   stepTurnDone,
   type TurnDoneState,
@@ -76,24 +78,53 @@ describe("turnItemStep", () => {
   });
 });
 
-describe("bringToFront", () => {
-  const approval = { id: "approval", asks: true };
-  const question = { id: "question", asks: true };
-  const working = { id: "working" };
-  const arranged = { face: approval, behind: [question, working] };
+describe("arrangeRequests", () => {
+  const state = (kind: PillKind) => ({ kind, id: kind });
+  const [approval, question] = [state("approval"), state("question")];
+  const [working, voice] = [state("working"), state("voice")];
 
-  it("puts a waiting request in front of another one, and nothing else", () => {
-    expect(bringToFront(arranged, null)).toEqual(arranged);
-    expect(bringToFront(arranged, "question")).toEqual({
+  it("opens one request and leaves the others behind it", () => {
+    const arranged = { face: approval, behind: [question, working] };
+    expect(arrangeRequests(arranged, "approval")).toEqual({
+      face: approval,
+      request: approval,
+      behind: [question, working],
+    });
+    expect(arrangeRequests(arranged, "question")).toEqual({
       face: question,
+      request: question,
       behind: [approval, working],
     });
-    expect(bringToFront(arranged, "working")).toEqual(arranged);
-    // Answered since, or something more pressing than a request took the pill.
-    expect(bringToFront(arranged, "gone")).toEqual(arranged);
-    const offline = { face: { id: "connection" }, behind: [approval, question] };
-    expect(bringToFront(offline, "question")).toEqual(offline);
   });
+
+  it("keeps the request's card under a face that presses more", () => {
+    expect(arrangeRequests({ face: voice, behind: [approval, question] }, "question")).toEqual({
+      face: voice,
+      request: question,
+      behind: [approval],
+    });
+    expect(arrangeRequests({ face: voice, behind: [working] }, null)).toEqual({
+      face: voice,
+      request: null,
+      behind: [working],
+    });
+  });
+});
+
+it("keeps a request in front until it is answered, whatever arrives", () => {
+  expect(stepFrontRequest(null, [])).toBeNull();
+  expect(stepFrontRequest(null, ["question"])).toBe("question");
+  expect(stepFrontRequest("question", ["approval", "question"])).toBe("question");
+  expect(stepFrontRequest("question", ["approval"])).toBe("approval");
+});
+
+it("does not take a sentence begun before the question as its answer", () => {
+  const question = "request:city";
+  const during = stepDraftQuestion(null, { draftEmpty: false, question });
+  expect(during).toBeNull();
+  // Emptied, the composer offers to answer, and what is written from there on does.
+  const offered = stepDraftQuestion(during, { draftEmpty: true, question });
+  expect(stepDraftQuestion(offered, { draftEmpty: false, question })).toBe(question);
 });
 
 describe("deriveTurnWork", () => {

@@ -18,6 +18,8 @@ export interface PendingApprovalCardProps {
   readonly canOperateThread: boolean;
   readonly approval: PendingApproval;
   readonly respondingApprovalId: RuntimeRequestId | null;
+  /** What to do about a request that can no longer be answered. */
+  readonly goneHint?: string;
   readonly onRespond: (
     requestId: RuntimeRequestId,
     decision: ProviderApprovalDecision,
@@ -72,7 +74,7 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
       {warning ? <Text className="text-xs text-warning-foreground">{warning}</Text> : null}
       {!canRespond ? (
         <Text className="text-sm text-foreground-muted">
-          This request can no longer be answered. Stop the bot and ask again.
+          This request can no longer be answered. {props.goneHint ?? "Stop the bot and ask again."}
         </Text>
       ) : (
         <>

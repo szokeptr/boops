@@ -117,8 +117,6 @@ function voiceState(session: DictationSession | null): PillState | null {
   };
 }
 
-const placeOf = (waiting: number) => (waiting > 1 ? `1 of ${waiting}` : undefined);
-
 const noticeKind = (item: ComposerBannerStackItem): PillState["kind"] =>
   item.id.startsWith("environment-unavailable:")
     ? "connection"
@@ -216,6 +214,9 @@ export interface ComposerPillProps {
     readonly onRespond: Parameters<typeof ApprovalCard>[0]["onRespond"];
   } | null;
   readonly question: Omit<QuestionCardProps, "accent"> | null;
+  /** The request whose card is open, among this conversation's and its helpers'. */
+  readonly front: string | null;
+  readonly onFront: (requestId: string) => void;
   readonly onOpenThread: (threadId: ThreadId, environmentId: EnvironmentId) => void;
   /** A request in the conversation, such as for a secret, that is out of view. */
   readonly unseenAsk: { readonly onShow: () => void } | null;
@@ -301,8 +302,6 @@ export function ComposerPill(props: ComposerPillProps) {
     };
   };
 
-  const [childApproval] = children.approvals;
-  const [childQuestion] = children.questions;
   const openChild = ({ thread }: { readonly thread: ScopedThreadRef }) =>
     props.onOpenThread(thread.threadId, thread.environmentId);
 
@@ -313,10 +312,10 @@ export function ComposerPill(props: ComposerPillProps) {
       ? null
       : {
           kind: "approval",
-          id: `approval:${approval.request.requestId}`,
+          id: approval.request.requestId,
           icon: <ShieldIcon className="text-warning" />,
           label: approvalTitle(approval.request, name),
-          detail: placeOf(approval.waiting),
+          detail: approval.waiting > 1 ? `1 of ${approval.waiting}` : undefined,
           asks: true,
           announce: "alert",
           card: (
@@ -331,55 +330,35 @@ export function ComposerPill(props: ComposerPillProps) {
             />
           ),
         },
-    childApproval === undefined
-      ? null
-      : {
-          kind: "approval",
-          id: `approval:${childApproval.approval.requestId}`,
-          icon: <ShieldIcon className="text-warning" />,
-          label: approvalTitle(childApproval.approval, childAskerName(childApproval)),
-          detail: placeOf(children.approvals.length),
-          asks: true,
-          announce: "alert",
-          card: (
-            <HelperApproval
-              key={childApproval.approval.requestId}
-              entry={childApproval}
-              name={childAskerName(childApproval)}
-              onOpen={() => openChild(childApproval)}
-            />
-          ),
-        },
+    ...children.approvals.map((entry): PillState => ({
+      kind: "approval",
+      id: entry.approval.requestId,
+      icon: <ShieldIcon className="text-warning" />,
+      label: approvalTitle(entry.approval, childAskerName(entry)),
+      asks: true,
+      announce: "alert",
+      card: <HelperApproval entry={entry} onOpen={() => openChild(entry)} />,
+    })),
     question === null
       ? null
       : {
           kind: "question",
-          id: `question:${question.prompt.requestId}`,
+          id: question.prompt.requestId,
           icon: <MessageCircleQuestionMarkIcon className="text-warning" />,
           label: questionTitle(question.prompt, name),
           asks: true,
           announce: "alert",
-          card: <QuestionCard key={question.prompt.requestId} {...question} accent={accent} />,
+          card: <QuestionCard {...question} accent={accent} />,
         },
-    childQuestion === undefined
-      ? null
-      : {
-          kind: "question",
-          id: `question:${childQuestion.question.requestId}`,
-          icon: <MessageCircleQuestionMarkIcon className="text-warning" />,
-          label: questionTitle(childQuestion.question, childAskerName(childQuestion)),
-          detail: placeOf(children.questions.length),
-          asks: true,
-          announce: "alert",
-          card: (
-            <HelperQuestion
-              key={childQuestion.question.requestId}
-              entry={childQuestion}
-              accent={accent}
-              onOpen={() => openChild(childQuestion)}
-            />
-          ),
-        },
+    ...children.questions.map((entry): PillState => ({
+      kind: "question",
+      id: entry.question.requestId,
+      icon: <MessageCircleQuestionMarkIcon className="text-warning" />,
+      label: questionTitle(entry.question, childAskerName(entry)),
+      asks: true,
+      announce: "alert",
+      card: <HelperQuestion entry={entry} accent={accent} onOpen={() => openChild(entry)} />,
+    })),
     nowState("stopping", props.stopping, "status"),
     props.unseenAsk === null
       ? null
@@ -424,6 +403,8 @@ export function ComposerPill(props: ComposerPillProps) {
     <PillShell
       face={held}
       behind={behind}
+      front={props.front}
+      onFront={props.onFront}
       tint={bot === null ? null : furLookFor(bot.avatar, bot.title).coat}
       scroll={props.scroll}
       below={props.below}

@@ -519,6 +519,11 @@ export const composerDraftsAtom = Atom.make<Record<string, ComposerDraft>>({}).p
  * attachment upload worker; a failed load stays false until the next
  * `ensureComposerDraftsLoaded` caller retries it.
  */
+/** Whether a draft has no words, for what changes with the first one rather than with each. */
+export const composerDraftWordlessAtom = Atom.family((draftKey: string) =>
+  Atom.make((get) => (get(composerDraftsAtom)[draftKey]?.text ?? "").trim() === ""),
+);
+
 export const composerDraftsLoadedAtom = Atom.make(false).pipe(
   Atom.keepAlive,
   Atom.withLabel("mobile:composer-drafts-loaded"),

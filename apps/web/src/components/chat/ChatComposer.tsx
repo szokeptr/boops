@@ -36,7 +36,6 @@ import type {
   ScopedThreadRef,
   ServerProvider,
   ThreadId,
-  UserInputQuestion,
 } from "@t3tools/contracts";
 import {
   EnvironmentRequestInvalidError,
@@ -259,6 +258,7 @@ import { type AppModelOption, getAppModelOptionsForInstance } from "../../modelS
 import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import { isVideoAttachment, type SessionPhase, type Thread, type ThreadShell } from "../../types";
 import { type ComposerPromptHistoryPosition } from "./composerPromptHistory";
+import { stepDraftQuestion } from "@t3tools/client-runtime/state/pill";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import type {
   LatestProposedPlanState,
@@ -304,6 +304,12 @@ function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
   return armed;
 }
 
+/** A bot's question that the composer's words can answer. */
+export interface ComposerPillQuestion {
+  readonly key: string;
+  readonly takesWords: boolean;
+}
+
 export interface ChatComposerHandle {
   focusAtEnd: () => void;
   focusAt: (cursor: number) => void;
@@ -342,7 +348,7 @@ export interface ChatComposerHandle {
   getSendContext: () => {
     answeringPendingUserInput: boolean;
     /** The bot's question on show in the pill, which a message here answers. */
-    pillQuestion: Pick<UserInputQuestion, "allowCustomAnswer"> | null;
+    pillQuestion: ComposerPillQuestion | null;
     prompt: string;
     images: ComposerImageAttachment[];
     files: ComposerFileAttachment[];
@@ -419,6 +425,8 @@ export interface ChatComposerProps {
   pendingApprovals: PendingApproval[];
   onHeldRequestIdsChange: (requestIds: ReadonlySet<string>) => void;
   pendingUserInputs: PendingUserInput[];
+  /** The bot's own question while it is in front in the pill. */
+  pillQuestion: ComposerPillQuestion | null;
   activePendingProgress: {
     questionIndex: number;
     isLastQuestion: boolean;
@@ -566,6 +574,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     pendingApprovals,
     onHeldRequestIdsChange,
     pendingUserInputs: incomingPendingUserInputs,
+    pillQuestion: incomingPillQuestion,
     activePendingProgress: incomingPendingProgress,
     activePendingResolvedAnswers,
     activePendingIsResponding: incomingPendingIsResponding,
@@ -665,13 +674,19 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const pendingUserInputs = answersHere ? incomingPendingUserInputs : [];
   const activePendingProgress = answersHere ? incomingPendingProgress : null;
   const activePendingIsResponding = answersHere && incomingPendingIsResponding;
-  const pillQuestion =
-    botName === undefined || holdingUserInput
-      ? null
-      : (incomingPendingProgress?.activeQuestion ?? null);
   const isLiteralPendingAnswer = activePendingProgress?.activeQuestion?.initialAnswer !== undefined;
   const isEditingQueuedMessage = editingQueuedAttachments !== null;
   const composerDraft = useComposerThreadDraft(composerDraftTarget);
+  const [draftQuestion, setDraftQuestion] = useState<string | null>(null);
+  const nextDraftQuestion = stepDraftQuestion(draftQuestion, {
+    draftEmpty: composerDraft.prompt.trim() === "",
+    question: incomingPillQuestion?.key ?? null,
+  });
+  if (nextDraftQuestion !== draftQuestion) setDraftQuestion(nextDraftQuestion);
+  const pillQuestion =
+    incomingPillQuestion !== null && incomingPillQuestion.key === nextDraftQuestion
+      ? incomingPillQuestion
+      : null;
   const composerDraftTargetKeyRef = useRef("");
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the committed draft target key to a ref read by async handlers
   useLayoutEffect(() => {
@@ -3235,6 +3250,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       interactionMode,
       planModeUiEnabled,
       compactThreadContextStable,
+      pillQuestion,
     ],
   );
 
@@ -3617,9 +3633,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                               : showProviderUnavailable
                                 ? "Enable a provider in Settings to send a message"
                                 : pillQuestion !== null
-                                  ? pillQuestion.allowCustomAnswer === false
-                                    ? "Choose an option above"
-                                    : "Or type your answer"
+                                  ? pillQuestion.takesWords
+                                    ? `Or type your answer to ${botName}`
+                                    : "Choose an option above"
                                   : botName !== undefined
                                     ? `Message ${botName}`
                                     : DEFAULT_COMPOSER_PLACEHOLDER

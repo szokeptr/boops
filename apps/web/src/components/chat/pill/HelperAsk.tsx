@@ -15,6 +15,7 @@ import {
   seedUserInputDraftAnswers,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
+import { childAskerName } from "@t3tools/client-runtime/state/pill";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
 import { type ReactNode, useState } from "react";
 
@@ -78,7 +79,6 @@ function FromChild(props: {
 
 export function HelperApproval(props: {
   readonly entry: ChildThreadApproval;
-  readonly name: string;
   readonly onOpen: () => void;
 }) {
   const { approval, thread, title } = props.entry;
@@ -89,7 +89,8 @@ export function HelperApproval(props: {
     <FromChild title={title} error={error} onOpen={props.onOpen}>
       <ApprovalCard
         approval={approval}
-        name={props.name}
+        name={childAskerName(props.entry)}
+        goneHint="Open its conversation to go on."
         cwd={undefined}
         threadRef={thread}
         disabled={!canRespond}

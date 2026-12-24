@@ -28,6 +28,7 @@ import {
 } from "../../lib/attachmentUploadQueue";
 import { composerDraftContentChanged } from "./composerSend.logic";
 import {
+  answerPendingUserInputInWords,
   buildPendingUserInputAnswers,
   setPendingUserInputCustomAnswer,
   togglePendingUserInputOptionSelection,
@@ -566,16 +567,26 @@ export function usePendingThreadRequests(input: {
   };
   const onAdvanceActivePendingUserInputStable = useStableCallback(onAdvanceActivePendingUserInput);
 
-  /** Answers the question on show with a message from the composer, and moves on or sends. */
-  const onAnswerActivePendingUserInputInWords = (text: string) => {
+  /**
+   * Answers the question on show with a message from the composer, and moves on or sends. False
+   * while another answer is on its way, so the composer keeps the words.
+   */
+  const onAnswerActivePendingUserInputInWords = (words: string): boolean => {
     const question = activePendingProgress?.activeQuestion;
-    if (!activePendingUserInput || !activePendingProgress || !question) return;
+    if (
+      !activePendingUserInput ||
+      !activePendingProgress ||
+      !question ||
+      activePendingIsResponding
+    ) {
+      return false;
+    }
     const drafts = {
       ...activePendingDraftAnswers,
-      [question.id]: setPendingUserInputCustomAnswer(
+      [question.id]: answerPendingUserInputInWords(
         question,
         activePendingDraftAnswers[question.id],
-        text,
+        words,
       ),
     };
     setPendingUserInputAnswersByRequestId((existing) => ({
@@ -587,10 +598,11 @@ export function usePendingThreadRequests(input: {
     }));
     if (!activePendingProgress.isLastQuestion) {
       setActivePendingUserInputQuestionIndex(activePendingProgress.questionIndex + 1);
-      return;
+      return true;
     }
     const answers = buildPendingUserInputAnswers(activePendingUserInput.questions, drafts);
     if (answers) void onRespondToUserInput(activePendingUserInput.requestId, answers);
+    return true;
   };
 
   const onPreviousActivePendingUserInputQuestion = () => {

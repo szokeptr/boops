@@ -1662,7 +1662,6 @@ function useMarkdownStyles(): MarkdownStyleSets {
   };
 }
 
-/** Messages from other agents fold to one line so the user's own messages stay easy to find. */
 // `extraData` holds the result, so it has to stay the same object while a reply streams. Built inside
 // ThreadFeed it changed with the feed, and every chunk rendered every visible row.
 function useOwnBubble(
@@ -1682,6 +1681,7 @@ function useOwnBubble(
   );
 }
 
+/** Messages from other agents fold to one line so the user's own messages stay easy to find. */
 function AgentMessageFoldHeader(props: {
   readonly environmentId: EnvironmentId;
   readonly senderThreadId?: ThreadId;

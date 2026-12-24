@@ -1,10 +1,17 @@
-import { bringToFront, type PillKind, PILL_SPRING } from "@t3tools/client-runtime/state/pill";
+import {
+  arrangeRequests,
+  isRequest,
+  type PillKind,
+  PILL_SPRING,
+} from "@t3tools/client-runtime/state/pill";
 import { GlassContainer, GlassView } from "expo-glass-effect";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   type LayoutChangeEvent,
   Pressable,
+  ScrollView,
+  type ScrollViewInstance,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -175,6 +182,8 @@ function Face(props: {
   readonly state: PillState;
   readonly open: boolean;
   readonly opens: boolean;
+  /** Its card waits for an answer rather than informs. */
+  readonly asks: boolean;
   readonly onToggle: () => void;
 }) {
   const { state, open, opens } = props;
@@ -216,7 +225,7 @@ function Face(props: {
           </>
         )}
         {state.clock ? <PillClock {...state.clock} /> : null}
-        {opens && (state.asks || state.detail) ? (
+        {opens && (props.asks || state.detail) ? (
           <SymbolView
             name={open ? "chevron.down" : "chevron.up"}
             size={10}
@@ -243,6 +252,13 @@ export function PillShell(props: {
   readonly colorScheme: "light" | "dark";
   readonly face: PillState | null;
   readonly behind: ReadonlyArray<PillState>;
+  /** The request whose card is open, by the id of its state. */
+  readonly front: string | null;
+  readonly onFront: (id: string) => void;
+  /** What the header, the keyboard and the composer leave for an open card. */
+  readonly cardMaxHeight: number;
+  /** The keyboard types into the card, whose field stays in view as the card makes way. */
+  readonly typing: boolean;
   /** Buttons that share the capsule, such as the queue; each brings its own divider. */
   readonly segments: ReactNode;
   readonly showScrollToEnd: boolean;
@@ -267,8 +283,8 @@ export function PillShell(props: {
 
   // What the pill said last stays in it while it fades out. A label may have moved on by then,
   // which a fade does not show; keeping up with it would render everything twice.
-  const [picked, setPicked] = useState<string | null>(null);
-  const shown = bringToFront(props, picked);
+  const cardScroll = useRef<ScrollViewInstance>(null);
+  const shown = arrangeRequests(props, props.front);
   const visible = shown.face !== null || segments !== null;
   const [last, setLast] = useState({ ...shown, segments });
   const lastId = last.face?.id;
@@ -277,11 +293,14 @@ export function PillShell(props: {
   if (visible && (lastId !== faceId || segmentsChanged)) {
     setLast({ ...shown, segments });
   }
-  const { face, behind } = visible ? shown : last;
+  const { face, request, behind } = visible ? shown : last;
   const shownSegments = visible ? segments : last.segments;
-  // What someone opened or closed by hand holds for that state alone, not for its next turn. A
-  // question keeps its choice while something brief, such as dictation, holds the pill.
-  if (toggle !== null && toggle.id !== face?.id && !toggle.asks) setToggle(null);
+  // The open request keeps its card under a face that presses more, such as dictation.
+  const carded = request ?? face;
+  const asks = carded?.asks === true;
+  // What someone opened or closed by hand holds for that card alone, not for its next turn. A
+  // request keeps its choice while another one is in front.
+  if (toggle !== null && toggle.id !== carded?.id && !toggle.asks) setToggle(null);
 
   const spoken =
     props.speaks && shown.face?.announce === true
@@ -292,8 +311,8 @@ export function PillShell(props: {
     if (spoken !== null) AccessibilityInfo.announceForAccessibility(spoken);
   }, [spoken]);
 
-  const opens = face !== null && (face.card != null || behind.length > 0);
-  const open = visible && opens && (toggle?.id === face.id ? toggle.open : face.asks === true);
+  const opens = carded !== null && (carded.card != null || behind.length > 0);
+  const open = visible && opens && (toggle?.id === carded.id ? toggle.open : asks);
   const maxWidth = Math.min(overlayWidth, windowWidth) - 24;
   const rowMaxWidth = maxWidth - (showScrollToEnd ? PILL_HEIGHT + ARROW_GAP : 0);
   const cardWidth = Math.min(rowMaxWidth, CARD_MAX_WIDTH);
@@ -307,7 +326,7 @@ export function PillShell(props: {
   );
   const frameHeight = useDerivedValue(() => withSpring(height, SPRING), [height]);
   const { askCoverage } = props;
-  const askHeight = open && face?.asks === true ? cardHeight : 0;
+  const askHeight = open && asks ? cardHeight : 0;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- springs the shared value the feed's inset reads when a question opens, grows or closes
   useEffect(() => {
     askCoverage.set(withSpring(askHeight, SPRING));
@@ -359,34 +378,43 @@ export function PillShell(props: {
           className="absolute inset-0 bg-screen"
           style={backingStyle}
         />
-        {open && face !== null ? (
+        {open && carded !== null ? (
           <Animated.View
-            key={`card:${face.id}`}
+            key={`card:${carded.id}`}
             entering={reducedMotion ? undefined : FACE_ENTERING}
             exiting={reducedMotion ? undefined : FACE_EXITING}
-            onLayout={(event: LayoutChangeEvent) => measureCard(event.nativeEvent.layout.height)}
+            onLayout={(event: LayoutChangeEvent) => {
+              measureCard(event.nativeEvent.layout.height);
+              if (props.typing) cardScroll.current?.scrollToEnd({ animated: false });
+            }}
             className="absolute px-2 pt-2"
             style={{ bottom: PILL_HEIGHT, width: cardWidth }}
           >
-            {face.card}
-            {behind.length > 0 ? (
-              <>
-                {face.card != null ? <View className="mx-2 my-1 h-px bg-border" /> : null}
-                {behind.map((state) => (
-                  <View key={state.id}>
-                    <PillRow
-                      icon={state.icon}
-                      label={state.label}
-                      detail={state.detail}
-                      // One request is open at a time; a waiting one is a row that takes its place.
-                      onPress={state.asks && face.asks ? () => setPicked(state.id) : state.onPress}
-                      trailing={state.action ? <PillActionButton action={state.action} /> : null}
-                    />
-                    {state.kind === "limit" ? state.card : null}
-                  </View>
-                ))}
-              </>
-            ) : null}
+            <ScrollView
+              ref={cardScroll}
+              alwaysBounceVertical={false}
+              keyboardShouldPersistTaps="handled"
+              style={{ maxHeight: props.cardMaxHeight }}
+            >
+              {carded.card}
+              {behind.length > 0 ? (
+                <>
+                  {carded.card != null ? <View className="mx-2 my-1 h-px bg-border" /> : null}
+                  {behind.map((state) => (
+                    <View key={state.id}>
+                      <PillRow
+                        icon={state.icon}
+                        label={state.label}
+                        detail={state.detail}
+                        onPress={isRequest(state) ? () => props.onFront(state.id) : state.onPress}
+                        trailing={state.action ? <PillActionButton action={state.action} /> : null}
+                      />
+                      {state.kind === "limit" ? state.card : null}
+                    </View>
+                  ))}
+                </>
+              ) : null}
+            </ScrollView>
             <View className="mx-2 mt-1.5 h-px bg-border" />
           </Animated.View>
         ) : null}
@@ -406,7 +434,10 @@ export function PillShell(props: {
                 state={face}
                 open={open}
                 opens={opens}
-                onToggle={() => setToggle({ id: face.id, open: !open, asks: face.asks === true })}
+                asks={asks}
+                onToggle={() => {
+                  if (carded !== null) setToggle({ id: carded.id, open: !open, asks });
+                }}
               />
             </Animated.View>
           )}
@@ -443,7 +474,7 @@ export function PillShell(props: {
       style={[{ bottom: "100%", marginBottom: PILL_BOTTOM }, liftStyle]}
       onLayout={(event) => setOverlayWidth(event.nativeEvent.layout.width)}
     >
-      {open && face?.asks !== true ? (
+      {open && !asks ? (
         // A tap anywhere else closes what a tap opened.
         <Pressable
           accessibilityElementsHidden
@@ -455,7 +486,7 @@ export function PillShell(props: {
             right: -windowWidth,
             height: windowHeight,
           }}
-          onPressIn={() => face && setToggle({ id: face.id, open: false, asks: false })}
+          onPressIn={() => carded && setToggle({ id: carded.id, open: false, asks: false })}
         />
       ) : null}
       {NATIVE_LIQUID_GLASS_SUPPORTED ? (

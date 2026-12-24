@@ -59,8 +59,6 @@ const glyph = (name: AppSymbolName, tint = "accent-icon-muted", size = 14) => (
   <SymbolView name={name} size={size} tintColorClassName={tint} type="monochrome" />
 );
 
-const placeOf = (waiting: number) => (waiting > 1 ? `1 of ${waiting}` : null);
-
 function useVoiceState(draftKey: string | null): PillState | null {
   const voice = useGlobalVoiceInput();
   if (draftKey === null || voice.ownerKey !== draftKey) return null;
@@ -158,10 +156,12 @@ export interface ThreadPillProps {
   readonly approval: (PendingApprovalCardProps & { readonly waiting: number }) | null;
   readonly question: Omit<PillQuestionCardProps, "environmentId" | "canOperateThread"> | null;
   /** What a helper's question shares with the bot's own. */
-  readonly questionLayout: Pick<
-    PillQuestionCardProps,
-    "accent" | "maxHeight" | "onInputFocusChange"
-  >;
+  readonly questionLayout: Pick<PillQuestionCardProps, "accent" | "onInputFocusChange">;
+  /** The request whose card is open, among this conversation's and its helpers'. */
+  readonly front: string | null;
+  readonly onFront: (requestId: string) => void;
+  readonly cardMaxHeight: number;
+  readonly typingInCard: boolean;
   readonly canOperateThread: boolean;
   readonly onOpenThread: (thread: ScopedThreadRef) => void;
   /** A request in the conversation, such as for a secret, that is out of view. */
@@ -325,8 +325,6 @@ export function ThreadPill(props: ThreadPillProps) {
     };
   };
 
-  const [childApproval] = children.approvals;
-  const [childQuestion] = children.questions;
   const openChild = (child: { readonly thread: ScopedThreadRef }) => {
     Keyboard.dismiss();
     props.onOpenThread(child.thread);
@@ -354,67 +352,49 @@ export function ThreadPill(props: ThreadPillProps) {
       ? null
       : {
           kind: "approval",
-          id: `approval:${approval.approval.requestId}`,
+          id: approval.approval.requestId,
           icon: glyph("exclamationmark.shield", "accent-warning-foreground", 15),
           label: approvalTitle(approval.approval, name),
-          detail: placeOf(approval.waiting),
+          detail: approval.waiting > 1 ? `1 of ${approval.waiting}` : null,
           asks: true,
           card: <PendingApprovalCard {...approval} />,
         },
-    childApproval === undefined
-      ? null
-      : {
-          kind: "approval",
-          id: `approval:${childApproval.approval.requestId}`,
-          icon: glyph("exclamationmark.shield", "accent-warning-foreground", 15),
-          label: approvalTitle(childApproval.approval, childAskerName(childApproval)),
-          detail: placeOf(children.approvals.length),
-          asks: true,
-          announce: true,
-          card: (
-            <HelperApproval
-              key={childApproval.approval.requestId}
-              entry={childApproval}
-              onOpen={() => openChild(childApproval)}
-            />
-          ),
-        },
+    ...children.approvals.map((entry): PillState => ({
+      kind: "approval",
+      id: entry.approval.requestId,
+      icon: glyph("exclamationmark.shield", "accent-warning-foreground", 15),
+      label: approvalTitle(entry.approval, childAskerName(entry)),
+      asks: true,
+      announce: true,
+      card: <HelperApproval entry={entry} onOpen={() => openChild(entry)} />,
+    })),
     question === null
       ? null
       : {
           kind: "question",
-          id: `question:${question.request.requestId}`,
+          id: question.request.requestId,
           icon: glyph("questionmark.bubble", "accent-warning-foreground", 15),
           label: questionTitle(question.request, name),
           asks: true,
           card: (
             <PillQuestionCard
-              key={question.request.requestId}
               {...question}
               environmentId={environmentId}
               canOperateThread={props.canOperateThread}
             />
           ),
         },
-    childQuestion === undefined
-      ? null
-      : {
-          kind: "question",
-          id: `question:${childQuestion.question.requestId}`,
-          icon: glyph("questionmark.bubble", "accent-warning-foreground", 15),
-          label: questionTitle(childQuestion.question, childAskerName(childQuestion)),
-          detail: placeOf(children.questions.length),
-          asks: true,
-          announce: true,
-          card: (
-            <HelperQuestion
-              key={childQuestion.question.requestId}
-              entry={childQuestion}
-              {...props.questionLayout}
-              onOpen={() => openChild(childQuestion)}
-            />
-          ),
-        },
+    ...children.questions.map((entry): PillState => ({
+      kind: "question",
+      id: entry.question.requestId,
+      icon: glyph("questionmark.bubble", "accent-warning-foreground", 15),
+      label: questionTitle(entry.question, childAskerName(entry)),
+      asks: true,
+      announce: true,
+      card: (
+        <HelperQuestion entry={entry} {...props.questionLayout} onOpen={() => openChild(entry)} />
+      ),
+    })),
     props.error === null
       ? null
       : {
@@ -504,6 +484,10 @@ export function ThreadPill(props: ThreadPillProps) {
       colorScheme={props.colorScheme}
       face={face}
       behind={behind}
+      front={props.front}
+      onFront={props.onFront}
+      cardMaxHeight={props.cardMaxHeight}
+      typing={props.typingInCard}
       segments={segments}
       showScrollToEnd={props.showScrollToEnd}
       onScrollToEnd={props.onScrollToEnd}

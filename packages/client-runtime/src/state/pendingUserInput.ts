@@ -105,6 +105,24 @@ export function setPendingUserInputCustomAnswer(
   };
 }
 
+/** A message as the answer. Where several options can be right, it adds to the ones picked. */
+export function answerPendingUserInputInWords(
+  question: PendingUserInputQuestion,
+  draft: PendingUserInputDraftAnswer | undefined,
+  words: string,
+): PendingUserInputDraftAnswer {
+  const picked = question.multiSelect
+    ? question.options.filter((option) =>
+        isPendingUserInputOptionSelected(question, draft, option.value ?? option.label),
+      )
+    : [];
+  return setPendingUserInputCustomAnswer(
+    question,
+    draft,
+    [...picked.map((option) => option.label.trim()), words].join(", "),
+  );
+}
+
 export function isPendingUserInputOptionSelected(
   question: PendingUserInputQuestion,
   draft: PendingUserInputDraftAnswer | undefined,
