@@ -1665,6 +1665,25 @@ function useMarkdownStyles(): MarkdownStyleSets {
 }
 
 /** Messages from other agents fold to one line so the user's own messages stay easy to find. */
+// `extraData` holds the result, so it has to stay the same object while a reply streams. Built inside
+// ThreadFeed it changed with the feed, and every chunk rendered every visible row.
+function useOwnBubble(
+  colors: { readonly background: string; readonly foreground: string } | null,
+  styles: MarkdownStyleSet,
+) {
+  return useMemo(
+    () =>
+      colors === null
+        ? null
+        : {
+            background: colors.background,
+            foreground: colors.foreground,
+            markdownStyles: inkedMarkdownStyleSet(styles, colors.foreground),
+          },
+    [colors, styles],
+  );
+}
+
 function AgentMessageFoldHeader(props: {
   readonly environmentId: EnvironmentId;
   readonly senderThreadId?: ThreadId;
@@ -4077,19 +4096,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const markdownStyles = useMarkdownStyles();
   const ownBubbleColors = props.directMessage?.ownBubble ?? null;
   const conversationBot = props.directMessage?.bot ?? { name: props.threadTitle, avatar: null };
-  // Memoized by hand: `extraData` holds it, and the compiler rebuilds it with the feed, which
-  // rendered every visible row for every streamed chunk.
-  const ownBubble = useMemo(
-    () =>
-      ownBubbleColors
-        ? {
-            background: ownBubbleColors.background,
-            foreground: ownBubbleColors.foreground,
-            markdownStyles: inkedMarkdownStyleSet(markdownStyles.user, ownBubbleColors.foreground),
-          }
-        : null,
-    [markdownStyles.user, ownBubbleColors],
-  );
+  const ownBubble = useOwnBubble(ownBubbleColors, markdownStyles.user);
   const [pendingReactions, setPendingReactions] = useState<
     ReadonlyMap<MessageId, PendingMessageReaction>
   >(() => new Map());
