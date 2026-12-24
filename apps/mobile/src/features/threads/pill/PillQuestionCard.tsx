@@ -3,7 +3,9 @@ import {
   isPendingUserInputOptionSelected,
   type PendingUserInputAnswer,
   type PendingUserInputDraftAnswer,
+  type QuestionCardView,
   resolvePendingUserInputAnswer,
+  stepSentView,
   togglePendingUserInputOptionSelection,
 } from "@t3tools/client-runtime/state/pending-user-input";
 import type { ThreadUserInputQuestion } from "@t3tools/client-runtime/state/thread-requests";
@@ -46,14 +48,19 @@ export interface PillQuestionCardProps {
  * on, and the last one sends; "Something else" opens a field for the user's own words.
  */
 export function PillQuestionCard(props: PillQuestionCardProps) {
-  const { accent, drafts, questionIndex, request } = props;
+  const { accent, request } = props;
   const { questions } = request;
+  const [sent, setSent] = useState<QuestionCardView | null>(null);
+  const live = { drafts: props.drafts, questionIndex: props.questionIndex };
+  const nextSent = stepSentView(sent, { questions, live, responding: props.responding });
+  if (nextSent !== sent) setSent(nextSent);
+  const { drafts, questionIndex } = nextSent ?? live;
   const question = questions[questionIndex];
   const [openedId, setOpenedId] = useState<string | null>(null);
   if (!question) return null;
   const isLast = questionIndex >= questions.length - 1;
   const answerable = request.responseCapability !== "not_resumable";
-  const disabled = !props.canOperateThread || props.responding || !answerable;
+  const disabled = !props.canOperateThread || props.responding || nextSent !== null || !answerable;
   const draft = drafts[question.id];
   const written = draft?.customAnswer ?? "";
   const opened = openedId === question.id;
