@@ -349,6 +349,8 @@ export interface ChatComposerHandle {
     answeringPendingUserInput: boolean;
     /** The bot's question on show in the pill, which a message here answers. */
     pillQuestion: ComposerPillQuestion | null;
+    /** The bot waits for an answer that a message sent now is not. */
+    questionWaits: boolean;
     prompt: string;
     images: ComposerImageAttachment[];
     files: ComposerFileAttachment[];
@@ -687,6 +689,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     incomingPillQuestion !== null && incomingPillQuestion.key === nextDraftQuestion
       ? incomingPillQuestion
       : null;
+  const questionWaits =
+    botName !== undefined &&
+    incomingPendingUserInputs.length > 0 &&
+    pillQuestion === null &&
+    activePendingApproval === null;
   const composerDraftTargetKeyRef = useRef("");
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the committed draft target key to a ref read by async handlers
   useLayoutEffect(() => {
@@ -3153,6 +3160,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       getSendContext: () => ({
         answeringPendingUserInput: activePendingProgress !== null,
         pillQuestion,
+        questionWaits,
         shownPendingApprovalIds: pendingApprovals
           .map((approval) => approval.requestId)
           .filter((requestId) => !heldRequestIds.has(requestId)),
@@ -3251,6 +3259,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       planModeUiEnabled,
       compactThreadContextStable,
       pillQuestion,
+      questionWaits,
     ],
   );
 
