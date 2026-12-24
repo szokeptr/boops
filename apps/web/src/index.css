@@ -680,6 +680,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 @utility pill-face-in {
   animation: pill-in 240ms 40ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
 
+  /* The copy that fades out keeps what it shows. */
+  [inert] & {
+    animation: none;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     animation: none;
   }
@@ -687,6 +692,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 
 @utility pill-card-in {
   animation: pill-in 260ms 60ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+
+  /* The copy that fades out keeps what it shows. */
+  [inert] & {
+    animation: none;
+  }
 
   @media (prefers-reduced-motion: reduce) {
     animation: none;

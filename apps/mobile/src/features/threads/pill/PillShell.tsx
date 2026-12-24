@@ -320,6 +320,8 @@ export function PillShell(props: {
       { translateY: frameHeight.value - windowHeight },
     ],
   }));
+  const backing = useDerivedValue(() => withTiming(open ? 0.7 : 0.4, FADE_TIMING), [open]);
+  const backingStyle = useAnimatedStyle(() => ({ opacity: backing.value }));
   const presence = useDerivedValue(() => withTiming(visible ? 1 : 0, FADE_TIMING), [visible]);
   const contentStyle = useAnimatedStyle(() => ({ opacity: presence.value }));
   const separation = useDerivedValue(
@@ -341,21 +343,17 @@ export function PillShell(props: {
 
   const content = (
     <Animated.View style={[frameStyle, contentStyle]} pointerEvents="box-none">
-      {/* Glass alone lets text behind the pill read through it, and a card holds text of its own. */}
-      <View pointerEvents="none" className="absolute inset-0 bg-screen/40" />
-      {open ? (
-        <Animated.View
-          pointerEvents="none"
-          entering={reducedMotion ? undefined : FACE_ENTERING}
-          exiting={reducedMotion ? undefined : FACE_EXITING}
-          className="absolute inset-0 bg-screen/50"
-        />
-      ) : null}
       <Animated.View
         pointerEvents="box-none"
         className="absolute left-0 top-0 items-center justify-end"
         style={[{ width: maxWidth, height: windowHeight }, stageStyle]}
       >
+        {/* Glass alone lets text behind the pill read through it, and a card holds text of its own. */}
+        <Animated.View
+          pointerEvents="none"
+          className="absolute inset-0 bg-screen"
+          style={backingStyle}
+        />
         {open && face !== null ? (
           <Animated.View
             key={`card:${face.id}`}
