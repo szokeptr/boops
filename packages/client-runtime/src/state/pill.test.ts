@@ -103,7 +103,7 @@ describe("arrangeRequests", () => {
       request: question,
       behind: [approval],
     });
-    expect(arrangeRequests({ face: voice, behind: [working] }, null)).toEqual({
+    expect(arrangeRequests({ face: voice, behind: [state("done"), working] }, null)).toEqual({
       face: voice,
       request: null,
       behind: [working],
