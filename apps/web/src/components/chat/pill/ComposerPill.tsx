@@ -133,11 +133,20 @@ function noticeState(item: ComposerBannerStackItem): PillState {
     id: item.id,
     icon: <span className={`flex ${tone}`}>{item.icon}</span>,
     label: item.title,
-    // A one-line error says everything already.
-    detail: item.description === item.title ? undefined : item.description,
+    // A one-line error says everything already. The face is a button, which cannot hold another,
+    // such as an account's address that shows on a click.
+    detail: item.description === item.title || item.children != null ? undefined : item.description,
     // A panel someone asked for, such as usage, opens at once.
     asks: item.children != null,
-    card: item.children ?? (item.description ? prose(item.description) : undefined),
+    card:
+      item.children != null || item.more != null || item.description ? (
+        <>
+          {item.description ? prose(item.description) : null}
+          {item.children}
+          {item.more ? <div className="flex flex-wrap gap-1 px-1 pt-1">{item.more}</div> : null}
+        </>
+      ) : undefined,
+    wideActions: noticeKind(item) !== "connection",
     ...(item.variant === "error" || item.variant === "warning" ? { announce: "alert" } : {}),
     actions:
       item.actions || item.onDismiss ? (
@@ -188,7 +197,8 @@ export interface ComposerPillProps {
     readonly waiting: boolean;
     readonly compacting: boolean;
     readonly startingLabel: string | null;
-    readonly succeeded: boolean;
+    /** When the newest turn ended well. */
+    readonly completedAt: string | null;
   };
   readonly approval: {
     readonly request: PendingApproval;
@@ -235,7 +245,7 @@ export function ComposerPill(props: ComposerPillProps) {
   const turnState = useTurn(environmentId, {
     key: props.threadKey,
     startedAt: work.working ? work.startedAt : null,
-    succeeded: work.succeeded,
+    completedAt: work.completedAt,
   });
   const done = turnState.phase === "done" ? turnState : null;
 

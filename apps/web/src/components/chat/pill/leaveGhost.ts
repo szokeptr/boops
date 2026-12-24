@@ -16,6 +16,12 @@ export function leaveGhost(keyframes: Keyframe[], duration: number) {
       const frame = host.getBoundingClientRect();
       const { offsetWidth: width, offsetHeight: height } = element;
       const ghost = element.cloneNode(true) as HTMLElement;
+      // A cloned canvas starts empty.
+      const drawn = element.querySelectorAll("canvas");
+      ghost.querySelectorAll("canvas").forEach((canvas, index) => {
+        const source = drawn[index];
+        if (source && source.width > 0) canvas.getContext("2d")?.drawImage(source, 0, 0);
+      });
       // The element is still in the page here; strict mode also runs this without removing it.
       queueMicrotask(() => {
         if (element.isConnected || width === 0) return;

@@ -3080,7 +3080,7 @@ export default function ChatView(props: ChatViewProps) {
         waiting: awaitingUser !== null,
         compacting: isCompacting,
         startingLabel: activeActivityRun?.providerStartingLabel ?? null,
-        succeeded: activeLatestRun?.status === "completed",
+        completedAt: activeLatestRun?.status === "completed" ? activeLatestRun.completedAt : null,
       }}
       approval={
         pillApproval === undefined

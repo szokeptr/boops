@@ -254,6 +254,8 @@ export function PillShell(props: {
    * the conversation, so there the conversation makes room.
    */
   readonly askCoverage: SharedValue<number>;
+  /** On the screen in front, so a conversation under it stays quiet. */
+  readonly speaks: boolean;
 }) {
   const { segments, showScrollToEnd } = props;
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
@@ -279,7 +281,7 @@ export function PillShell(props: {
   if (toggle !== null && toggle.id !== face?.id && !toggle.asks) setToggle(null);
 
   const spoken =
-    props.face?.announce === true
+    props.speaks && props.face?.announce === true
       ? [props.face.label, props.face.detail].filter(Boolean).join(", ")
       : null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells VoiceOver and TalkBack about a state that appeared by itself
@@ -376,7 +378,7 @@ export function PillShell(props: {
                       onPress={state.onPress}
                       trailing={state.action ? <PillActionButton action={state.action} /> : null}
                     />
-                    {state.kind === "approval" ? state.card : null}
+                    {state.kind === "approval" || state.kind === "limit" ? state.card : null}
                   </View>
                 ))}
               </>

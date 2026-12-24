@@ -146,7 +146,8 @@ export interface ThreadPillProps {
     readonly waiting: boolean;
     readonly runId: string | null;
     readonly compacting: boolean;
-    readonly succeeded: boolean;
+    /** When the newest turn ended well. */
+    readonly completedAt: string | null;
   };
   readonly connection: ConnectionStatus | null;
   readonly syncLabel: string | null;
@@ -190,7 +191,7 @@ export function ThreadPill(props: ThreadPillProps) {
   const turnState = useTurn(environmentId, {
     key: threadKey,
     startedAt: work.startedAt,
-    succeeded: work.succeeded,
+    completedAt: work.completedAt,
   });
 
   const progress =
@@ -449,6 +450,7 @@ export function ThreadPill(props: ThreadPillProps) {
       onScrollToEnd={props.onScrollToEnd}
       lift={props.lift}
       askCoverage={props.askCoverage}
+      speaks={focused && appActive}
     />
   );
 }

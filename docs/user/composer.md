@@ -53,6 +53,17 @@ in split screen.
 
 See [images and videos](#images-and-videos-in-messages) for previewing and saving media.
 
+## The pill above the composer
+
+One pill above the composer tells you what is happening in a conversation: what the bot is doing and
+for how long, a lost connection, dictation, a usage limit, a command that needs your approval. It
+floats, so messages stay where they are when it comes and goes.
+
+It shows one thing at a time, the most pressing first. Tap it, or rest the pointer on it, to open a
+card with the rest, such as the running command, the bot's task list and its
+[long work](./work-in-progress.md). A card that asks you something opens by itself. Fold it away
+with its bottom row to read the conversation first; it waits there until you answer.
+
 ## Send while the agent is working
 
 On web and desktop, choose **Settings → Chat → Follow-up behavior** to queue
@@ -284,9 +295,9 @@ Claude instances can also compact idle threads for you. See
 
 With Codex and Claude, send `/goal` followed by what "done" means, for example
 `/goal all tests in packages/api pass`. The agent keeps working across turns
-until it judges the goal met. The thread shows **Goal** while it works, and a
-line at the end of the thread (above the composer on mobile) shows the goal and
-its progress.
+until it judges the goal met. The thread shows **Goal** while it works, and
+[the pill above the composer](#the-pill-above-the-composer) shows the goal and its
+progress when nothing more pressing is going on.
 
 - `/goal` alone shows the current goal. `/goal clear` removes it.
 - Codex also supports `/goal pause` and `/goal resume`. Stopping a Codex goal

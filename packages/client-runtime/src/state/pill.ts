@@ -50,6 +50,8 @@ export const PILL_SPRING = { mass: 1, stiffness: 340, damping: 27 } as const;
 const PILL_STEP_DELAY_MS = 1_500;
 /** Below this a finished turn leaves without a word. */
 export const PILL_DONE_MIN_TURN_MS = 10_000;
+/** A turn that ended longer ago than this is over, not just done. */
+const PILL_DONE_FRESH_MS = 15_000;
 /** How long the pill says a turn is done. */
 const PILL_DONE_VISIBLE_MS = 2_600;
 
@@ -251,7 +253,8 @@ export function stepTurnDone(
     readonly key: string;
     /** When the running turn started, on the server's clock; null while none runs. */
     readonly startedAt: string | null;
-    readonly succeeded: boolean;
+    /** When the newest turn ended well, on the server's clock; null for any other ending. */
+    readonly completedAt: string | null;
     readonly hidePassed: boolean;
   },
   now: () => number,
@@ -267,10 +270,14 @@ export function stepTurnDone(
   if (state === null || state.key !== key) return { phase: "idle", key };
   if (state.phase === "idle") return state;
   if (state.phase === "done") return input.hidePassed ? { phase: "idle", key } : state;
-  const endedAt = now();
-  const tookMs = toServerClock(endedAt) - Date.parse(state.startedAt);
-  return input.succeeded && tookMs >= PILL_DONE_MIN_TURN_MS
-    ? { phase: "done", key, tookMs, hideAt: endedAt + PILL_DONE_VISIBLE_MS }
+  if (input.completedAt === null) return { phase: "idle", key };
+  const seenAt = now();
+  const completedAt = Date.parse(input.completedAt);
+  const tookMs = completedAt - Date.parse(state.startedAt);
+  // A device that slept through the end has nothing fresh to say about it.
+  const fresh = toServerClock(seenAt) - completedAt < PILL_DONE_FRESH_MS;
+  return fresh && tookMs >= PILL_DONE_MIN_TURN_MS
+    ? { phase: "done", key, tookMs, hideAt: seenAt + PILL_DONE_VISIBLE_MS }
     : { phase: "idle", key };
 }
 
