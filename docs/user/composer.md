@@ -56,13 +56,20 @@ See [images and videos](#images-and-videos-in-messages) for previewing and savin
 ## The pill above the composer
 
 One pill above the composer tells you what is happening in a conversation: what the bot is doing and
-for how long, a lost connection, dictation, a usage limit, a command that needs your approval. It
+for how long, a question or approval it waits for, a lost connection, dictation, a usage limit. It
 floats, so messages stay where they are when it comes and goes.
 
 It shows one thing at a time, the most pressing first. Tap it, or rest the pointer on it, to open a
 card with the rest, such as the running command, the bot's task list and its
-[long work](./work-in-progress.md). A card that asks you something opens by itself. Fold it away
-with its bottom row to read the conversation first; it waits there until you answer.
+[long work](./work-in-progress.md).
+
+A card that asks you something opens by itself. Fold it away with its bottom row to read the
+conversation first; it waits there until you answer. Pick an option, or choose **Something else** to
+use your own words. A message you start while a bot's question is open answers it too, so you can
+dictate an answer; a message you had already begun waits until the question is settled.
+
+A bot's helpers ask in the same place, and your answer goes to the helper. One request is open at a
+time. Press another one in the card to answer it first.
 
 ## Send while the agent is working
 
