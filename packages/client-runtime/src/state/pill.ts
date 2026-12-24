@@ -44,6 +44,22 @@ export function arrangePill<A extends { readonly kind: PillKind }>(
   return { face, behind };
 }
 
+/**
+ * Of several requests one is open at a time. The user can bring another to the front, which holds
+ * until that one is answered or something more pressing than a request takes the pill.
+ */
+export function bringToFront<
+  A extends { readonly id: string; readonly asks?: boolean | undefined },
+>(
+  { face, behind }: { readonly face: A | null; readonly behind: ReadonlyArray<A> },
+  picked: string | null,
+): { readonly face: A | null; readonly behind: ReadonlyArray<A> } {
+  const chosen = behind.find((state) => state.id === picked && state.asks);
+  return face?.asks && chosen
+    ? { face: chosen, behind: [face, ...behind.filter((state) => state !== chosen)] }
+    : { face, behind };
+}
+
 /** How the pill moves: quick, with a few percent of overshoot. The web spells the same curve in CSS. */
 export const PILL_SPRING = { mass: 1, stiffness: 340, damping: 27 } as const;
 

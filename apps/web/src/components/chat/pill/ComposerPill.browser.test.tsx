@@ -247,6 +247,63 @@ it("opens an approval by itself, keeps it open, and makes room for it", async ()
   await expect.element(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
 });
 
+it("asks one thing at a time, and brings another request to the front on a press", async () => {
+  setup();
+  const onToggleOption = vi.fn();
+  const question = {
+    prompt: {
+      requestId: RuntimeRequestId.make("question"),
+      createdAt: "2026-12-24T00:00:00.000Z",
+      questions: [
+        {
+          id: "city",
+          header: "City",
+          question: "Which city?",
+          options: [{ label: "Vienna", description: "Vienna" }],
+          multiSelect: false,
+        },
+      ],
+      responseCapability: "live",
+      dismissible: false,
+    },
+    threadRef: { environmentId: NOTHING.environmentId, threadId: NOTHING.threadId },
+    disabled: false,
+    isResponding: false,
+    answers: {},
+    questionIndex: 0,
+    onToggleOption,
+    onAdvance: () => undefined,
+    onBack: () => undefined,
+    onDismiss: () => undefined,
+    onChangeCustomAnswer: () => undefined,
+  } satisfies ComposerPillProps["question"];
+  const approval = {
+    request: {
+      requestId: RuntimeRequestId.make("approval"),
+      requestKind: "command",
+      createdAt: "2026-12-24T00:00:00.000Z",
+      detail: "npm run db:reset",
+      responseCapability: "live",
+    },
+    waiting: 1,
+    disabled: false,
+    isResponding: false,
+    cwd: undefined,
+    onRespond: async () => undefined,
+  } satisfies ComposerPillProps["approval"];
+  await using screen = await render(pill({ approval, question }));
+  const option = screen.getByRole("button", { name: "Vienna" });
+  await expect.element(screen.getByText("npm run db:reset")).toBeVisible();
+  await expect.element(option).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "The agent has a question" }).click();
+  await expect.element(screen.getByText("npm run db:reset")).not.toBeInTheDocument();
+  await option.click();
+  expect(onToggleOption).toHaveBeenCalledWith("city", "Vienna");
+  // Answered, it leaves; what waited behind it is in front again.
+  await screen.rerender(pill({ approval }));
+  await expect.element(screen.getByText("npm run db:reset")).toBeVisible();
+});
+
 it("comes and goes without changing the height its conversation is laid out against", async () => {
   setup();
   await using screen = await render(pill());

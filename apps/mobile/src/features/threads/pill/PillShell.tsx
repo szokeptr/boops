@@ -1,4 +1,4 @@
-import { type PillKind, PILL_SPRING } from "@t3tools/client-runtime/state/pill";
+import { bringToFront, type PillKind, PILL_SPRING } from "@t3tools/client-runtime/state/pill";
 import { GlassContainer, GlassView } from "expo-glass-effect";
 import { type ReactNode, useEffect, useState } from "react";
 import {
@@ -267,22 +267,25 @@ export function PillShell(props: {
 
   // What the pill said last stays in it while it fades out. A label may have moved on by then,
   // which a fade does not show; keeping up with it would render everything twice.
-  const visible = props.face !== null || segments !== null;
-  const [last, setLast] = useState({ face: props.face, behind: props.behind, segments });
+  const [picked, setPicked] = useState<string | null>(null);
+  const shown = bringToFront(props, picked);
+  const visible = shown.face !== null || segments !== null;
+  const [last, setLast] = useState({ ...shown, segments });
   const lastId = last.face?.id;
-  const faceId = props.face?.id;
+  const faceId = shown.face?.id;
   const segmentsChanged = (last.segments === null) !== (segments === null);
   if (visible && (lastId !== faceId || segmentsChanged)) {
-    setLast({ face: props.face, behind: props.behind, segments });
+    setLast({ ...shown, segments });
   }
-  const { face, behind, segments: shownSegments } = visible ? props : last;
+  const { face, behind } = visible ? shown : last;
+  const shownSegments = visible ? segments : last.segments;
   // What someone opened or closed by hand holds for that state alone, not for its next turn. A
   // question keeps its choice while something brief, such as dictation, holds the pill.
   if (toggle !== null && toggle.id !== face?.id && !toggle.asks) setToggle(null);
 
   const spoken =
-    props.speaks && props.face?.announce === true
-      ? [props.face.label, props.face.detail].filter(Boolean).join(", ")
+    props.speaks && shown.face?.announce === true
+      ? [shown.face.label, shown.face.detail].filter(Boolean).join(", ")
       : null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells VoiceOver and TalkBack about a state that appeared by itself
   useEffect(() => {
@@ -375,10 +378,11 @@ export function PillShell(props: {
                       icon={state.icon}
                       label={state.label}
                       detail={state.detail}
-                      onPress={state.onPress}
+                      // One request is open at a time; a waiting one is a row that takes its place.
+                      onPress={state.asks && face.asks ? () => setPicked(state.id) : state.onPress}
                       trailing={state.action ? <PillActionButton action={state.action} /> : null}
                     />
-                    {state.asks || state.kind === "limit" ? state.card : null}
+                    {state.kind === "limit" ? state.card : null}
                   </View>
                 ))}
               </>

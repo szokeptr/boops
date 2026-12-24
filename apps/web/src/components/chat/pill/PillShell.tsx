@@ -1,4 +1,4 @@
-import type { PillKind } from "@t3tools/client-runtime/state/pill";
+import { bringToFront, type PillKind } from "@t3tools/client-runtime/state/pill";
 import { ArrowDownIcon, ChevronDownIcon } from "lucide-react";
 import {
   type CSSProperties,
@@ -226,6 +226,7 @@ function Pill(props: {
   readonly state: PillState;
   readonly behind: ReadonlyArray<PillState>;
   readonly tint: string | null;
+  readonly onPick: (id: string) => void;
 }) {
   const { state, behind } = props;
   const [toggle, setToggle] = useState<PillToggle | null>(null);
@@ -323,20 +324,25 @@ function Pill(props: {
                   state.card != null && "mt-1.5 border-t border-foreground/8 pt-1.5",
                 )}
               >
-                {behind.map((item) => (
-                  <div key={item.id}>
-                    {/* A list of work in progress names each piece itself. */}
-                    {item.kind === "progress" && item.card != null ? null : (
-                      <PillRow
-                        icon={item.icon}
-                        label={item.label}
-                        detail={item.clock ?? (item.card == null ? item.detail : undefined)}
-                        actions={item.actions}
-                      />
-                    )}
-                    {item.card}
-                  </div>
-                ))}
+                {behind.map((item) => {
+                  // One request is open at a time; a waiting one is a row that takes its place.
+                  const waits = item.asks === true && item.actions === undefined;
+                  return (
+                    <div key={item.id}>
+                      {/* A list of work in progress names each piece itself. */}
+                      {item.kind === "progress" && item.card != null ? null : (
+                        <PillRow
+                          icon={item.icon}
+                          label={item.label}
+                          detail={item.clock ?? (item.card == null ? item.detail : undefined)}
+                          actions={item.actions}
+                          onClick={waits && state.asks ? () => props.onPick(item.id) : undefined}
+                        />
+                      )}
+                      {waits ? null : item.card}
+                    </div>
+                  );
+                })}
               </div>
             ) : null}
             <div aria-hidden className="mx-2 mt-1.5 h-px bg-foreground/8" />
@@ -374,7 +380,9 @@ export function PillShell(props: {
   /** Under a composer that sits in the middle of the page, where a headline has the space above. */
   readonly below?: boolean | undefined;
 }) {
-  const { below = false, face, scroll } = props;
+  const { below = false, scroll } = props;
+  const [picked, setPicked] = useState<string | null>(null);
+  const { face, behind } = bringToFront(props, picked);
   return (
     <div
       data-pill-anchor=""
@@ -385,7 +393,9 @@ export function PillShell(props: {
       style={{ "--pill-arrow-room": scroll ? "6rem" : "0rem" } as CSSProperties}
     >
       <div data-pill-ghosts="" className="group/pill relative">
-        {face === null ? null : <Pill state={face} behind={props.behind} tint={props.tint} />}
+        {face === null ? null : (
+          <Pill state={face} behind={behind} tint={props.tint} onPick={setPicked} />
+        )}
         {scroll === null ? null : (
           <div
             className={cn(
