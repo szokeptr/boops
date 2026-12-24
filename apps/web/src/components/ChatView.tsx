@@ -3082,6 +3082,7 @@ export default function ChatView(props: ChatViewProps) {
               questionIndex: activePendingQuestionIndex,
               onToggleOption: onSelectActivePendingUserInputOptionStable,
               onAdvance: onAdvanceActivePendingUserInputStable,
+              onBack: onPreviousActivePendingUserInputQuestionStable,
               onDismiss: onDismissUserInputStable,
               onChangeCustomAnswer: onChangeActivePendingUserInputCustomAnswer,
             }

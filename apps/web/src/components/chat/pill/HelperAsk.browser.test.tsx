@@ -79,6 +79,9 @@ it("answers a helper's questions one by one, in the helper's own thread", async 
   await using screen = await render(
     <HelperQuestion entry={entry} accent={null} onOpen={() => undefined} />,
   );
+  await screen.getByRole("button", { name: "Budapest" }).click();
+  await expect.element(screen.getByText("What should I call it?")).toBeVisible();
+  await screen.getByRole("button", { name: "Previous question" }).click();
   await screen.getByRole("button", { name: "Vienna" }).click();
   await expect.element(screen.getByText("What should I call it?")).toBeVisible();
   const send = screen.getByRole("button", { name: "Send" });

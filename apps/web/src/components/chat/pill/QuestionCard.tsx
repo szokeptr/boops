@@ -1,6 +1,6 @@
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import type { RuntimeRequestId, ScopedThreadRef } from "@t3tools/contracts";
-import { CheckIcon } from "lucide-react";
+import { CheckIcon, ChevronLeftIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { cn } from "~/lib/utils";
@@ -23,6 +23,7 @@ export interface QuestionCardProps {
   readonly questionIndex: number;
   readonly onToggleOption: (questionId: string, optionValue: string) => void;
   readonly onAdvance: () => void;
+  readonly onBack: () => void;
   readonly onDismiss: (requestId: RuntimeRequestId) => void;
   readonly onChangeCustomAnswer: (questionId: string, value: string) => void;
   /** The bot's colour, which a picked option wears. */
@@ -81,7 +82,18 @@ export function QuestionCard(props: QuestionCardProps) {
             className="min-w-0 flex-1 select-text font-semibold text-foreground"
           />
           {prompt.questions.length > 1 ? (
-            <span className="mt-0.5 shrink-0 text-muted-foreground text-xs tabular-nums">
+            <span className="flex shrink-0 items-center gap-0.5 text-muted-foreground text-xs tabular-nums">
+              {progress.questionIndex > 0 ? (
+                <Button
+                  size="icon-xs"
+                  variant="ghost-muted"
+                  aria-label="Previous question"
+                  disabled={locked}
+                  onClick={props.onBack}
+                >
+                  <ChevronLeftIcon className="rtl:rotate-180" />
+                </Button>
+              ) : null}
               {progress.questionIndex + 1} of {prompt.questions.length}
             </span>
           ) : null}

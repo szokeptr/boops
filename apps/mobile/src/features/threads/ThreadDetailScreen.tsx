@@ -1057,9 +1057,9 @@ function ThreadDetailBody(
     botQuestionStep !== null && botQuestionStep.requestId === activeUserInputRequestId
       ? botQuestionStep.index
       : 0;
-  const advanceBotQuestion = () => {
+  const stepBotQuestion = (by: 1 | -1) => {
     if (activeUserInputRequestId === null) return;
-    setBotQuestionStep({ requestId: activeUserInputRequestId, index: botQuestionIndex + 1 });
+    setBotQuestionStep({ requestId: activeUserInputRequestId, index: botQuestionIndex + by });
   };
   const botQuestion = directMessage
     ? props.activePendingUserInput?.questions[botQuestionIndex]
@@ -1380,7 +1380,7 @@ function ThreadDetailBody(
                 answeringQuestion.id,
                 text,
               );
-              advanceBotQuestion();
+              stepBotQuestion(1);
               return "responded" as const;
             }
             const answers = buildPendingUserInputAnswers(questions, {
@@ -1827,7 +1827,8 @@ function ThreadDetailBody(
                                   text,
                                 );
                             },
-                            onAdvance: advanceBotQuestion,
+                            onAdvance: () => stepBotQuestion(1),
+                            onBack: () => stepBotQuestion(-1),
                             onSubmit: (answers) => void props.onSubmitUserInput(answers),
                             onDismiss: () => void props.onDismissUserInput(),
                           }

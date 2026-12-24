@@ -132,6 +132,7 @@ export function HelperQuestion(
         onSelectOption={setOption}
         onChangeCustomAnswer={setCustomAnswer}
         onAdvance={() => setQuestionIndex(questionIndex + 1)}
+        onBack={() => setQuestionIndex(questionIndex - 1)}
         onSubmit={(answers) =>
           void answer(() => respond({ environmentId, input: { threadId, requestId, answers } }))
         }
