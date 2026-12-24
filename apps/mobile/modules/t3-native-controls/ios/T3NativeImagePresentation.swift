@@ -6,7 +6,7 @@ final class T3NativeImagePresentation {
   nonisolated let identifier: String
   private let images: [T3ViewerImage]
   private let viewer: T3ImageViewerController
-  private let completion: (Error?) -> Void
+  private var completion: ((Error?) -> Void)?
   private var urls: [Int: URL] = [:]
   private var loading: [Int: Task<Void, Never>] = [:]
   private var files: [URL] = []
@@ -26,7 +26,10 @@ final class T3NativeImagePresentation {
       // UIKit clears the current transition only after the appearance callbacks.
       DispatchQueue.main.async { if self?.dismissRequested == true { self?.dismiss() } }
     }
-    viewer.onClose = { [weak self] in self?.finish() }
+    // The chat may open its next image while this one is still shrinking into place, so the
+    // promise settles first. Holding self here keeps the files until the viewer is gone.
+    viewer.onClosing = { [weak self] in self?.settle() }
+    viewer.onClose = { self.finish() }
     viewer.onPageChange = { [weak self] in self?.loadNearby() }
     presenter.present(viewer, animated: true)
     // UIKit refuses silently when the presenter is mid-transition.
@@ -79,6 +82,12 @@ final class T3NativeImagePresentation {
     finished = true
     for task in loading.values { task.cancel() }
     for file in files { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
-    completion(error)
+    viewer.onClose = nil
+    settle(error: error)
+  }
+
+  private func settle(error: Error? = nil) {
+    completion?(error)
+    completion = nil
   }
 }

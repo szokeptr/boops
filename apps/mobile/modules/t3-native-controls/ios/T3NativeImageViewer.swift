@@ -334,6 +334,8 @@ fileprivate final class T3ImagePage: UIViewController, UIScrollViewDelegate {
 final class T3ImageViewerController: UIViewController, UIPageViewControllerDataSource,
   UIPageViewControllerDelegate {
   var onAppear: (() -> Void)?
+  /// The close can no longer be called off, though its animation still runs.
+  var onClosing: (() -> Void)?
   var onClose: (() -> Void)?
   var onPageChange: (() -> Void)?
   private let items: [T3ViewerImage]
@@ -422,7 +424,15 @@ final class T3ImageViewerController: UIViewController, UIPageViewControllerDataS
 
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
-    if isBeingDismissed, !UIAccessibility.isReduceMotionEnabled { view.backgroundColor = .clear }
+    guard isBeingDismissed else { return }
+    if !UIAccessibility.isReduceMotionEnabled { view.backgroundColor = .clear }
+    guard let transitionCoordinator, transitionCoordinator.isInteractive else {
+      onClosing?()
+      return
+    }
+    transitionCoordinator.notifyWhenInteractionChanges { [weak self] context in
+      if !context.isCancelled { self?.onClosing?() }
+    }
   }
 
   override func viewDidAppear(_ animated: Bool) {
