@@ -8,7 +8,10 @@ import {
   PILL_DONE_MIN_TURN_MS,
   pillElapsed,
   type PillKind,
+  type SettledState,
+  stepSettled,
   stepTurnDone,
+  type TurnDoneState,
   turnItemStep,
 } from "./pill.ts";
 
@@ -124,6 +127,36 @@ it.each([
   expect(pillElapsed(startedAt, Date.parse(startedAt) + elapsed)).toBe(label);
 });
 
+describe("stepSettled", () => {
+  const step = (
+    state: SettledState | null,
+    value: string | null,
+    at: number,
+    { key = "turn", settlePassed = false } = {},
+  ) => stepSettled(state, { key, value, settlePassed }, () => at);
+
+  it("names a step once it lasts, and keeps it until another one does", () => {
+    const first = step(null, "Searching files", 0);
+    expect(first.settled).toBeNull();
+    expect(step(first, "Searching files", 900)).toBe(first);
+    const named = step(first, "Searching files", 1_500, { settlePassed: true });
+    expect(named).toMatchObject({ settled: "Searching files", settlesAt: null });
+
+    // A pause and a burst of short steps leave the label alone, each restarting the wait.
+    const pause = step(named, null, 2_000);
+    const burst = step(pause, "Reading a.ts", 2_300);
+    expect(burst).toMatchObject({ settled: "Searching files", next: "Reading a.ts" });
+    expect(burst.settlesAt).toBe(3_800);
+    expect(step(burst, "Searching files", 2_600)).toMatchObject({
+      settled: "Searching files",
+      settlesAt: null,
+    });
+    // Nothing named for long enough is nothing to say.
+    expect(step(pause, null, 3_500, { settlePassed: true }).settled).toBeNull();
+    expect(step(named, "Thinking", 0, { key: "next turn" }).settled).toBeNull();
+  });
+});
+
 describe("stepTurnDone", () => {
   const startedAt = "2026-12-24T10:00:00.000Z";
   const start = Date.parse(startedAt);
@@ -132,21 +165,35 @@ describe("stepTurnDone", () => {
   const never = () => {
     throw new Error("read the clock");
   };
+  // The server's clock runs an hour ahead of this device.
+  const ahead = (deviceMs: number) => deviceMs + 3_600_000;
+  const at = (serverMs: number) => () => serverMs - 3_600_000;
+  const step = (
+    state: TurnDoneState | null,
+    input: Parameters<typeof stepTurnDone>[1],
+    now: () => number,
+  ) => stepTurnDone(state, input, now, ahead);
 
   it("celebrates only a long enough turn that was seen running and went well", () => {
-    const running = stepTurnDone(null, run, never);
-    const confirmed = { ...run, startedAt: "2026-12-24T10:00:01.000Z" };
-    expect(stepTurnDone(running, confirmed, never)).toBe(running);
-    const done = stepTurnDone(running, over, () => start + 134_000);
+    const running = step(null, run, never);
+    // The server's start replaces the local one a moment in; it is still the same turn.
+    const confirmed = "2026-12-24T10:00:01.000Z";
+    expect(step(running, { ...run, startedAt: confirmed }, never)).toEqual({
+      phase: "running",
+      key: "a",
+      startedAt: confirmed,
+      seed: startedAt,
+    });
+    const done = step(running, over, at(start + 134_000));
     expect(done).toMatchObject({ phase: "done", tookMs: 134_000 });
-    expect(stepTurnDone(done, over, never)).toBe(done);
-    expect(stepTurnDone(done, { ...over, hidePassed: true }, never).phase).toBe("idle");
+    expect(step(done, over, never)).toBe(done);
+    expect(step(done, { ...over, hidePassed: true }, never).phase).toBe("idle");
 
-    expect(stepTurnDone(null, over, never).phase).toBe("idle");
-    expect(stepTurnDone(running, { ...over, key: "b" }, never).phase).toBe("idle");
+    expect(step(null, over, never).phase).toBe("idle");
+    expect(step(running, { ...over, key: "b" }, never).phase).toBe("idle");
     const failed = { ...over, succeeded: false };
-    expect(stepTurnDone(running, failed, () => start + 134_000).phase).toBe("idle");
-    const quick = () => start + PILL_DONE_MIN_TURN_MS - 1;
-    expect(stepTurnDone(running, over, quick).phase).toBe("idle");
+    expect(step(running, failed, at(start + 134_000)).phase).toBe("idle");
+    const quick = at(start + PILL_DONE_MIN_TURN_MS - 1);
+    expect(step(running, over, quick).phase).toBe("idle");
   });
 });

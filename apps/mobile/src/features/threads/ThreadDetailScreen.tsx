@@ -1,4 +1,3 @@
-import { ChildThreadApprovals } from "./ChildThreadApprovals";
 import { useOpenThreadInspector } from "./thread-inspector-navigation";
 import { useSidebarWorkspaceTabs } from "../workspace/useSystemWorkspaceTabBar";
 import { useWorkspaceTabs } from "../workspace/WorkspaceTabsContext";
@@ -14,7 +13,6 @@ import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entitie
 import { createThreadVisitTracker } from "@t3tools/client-runtime/state/thread-visits";
 import { useChildThreadInputs, useThreadReportedModelSelection } from "../../state/entities";
 import { setComposerReply, type ComposerReply } from "../../state/composer-reply";
-import { ChatGptUsageLimitNotice } from "./ChatGptUsageLimitNotice";
 import { useFocusEffect, useNavigation, useIsFocused } from "@react-navigation/native";
 import {
   effectiveSnoozed,
@@ -1752,6 +1750,7 @@ function ThreadDetailBody(
                     environmentId={props.environmentId}
                     thread={props.selectedThread}
                     threadKey={selectedThreadKey}
+                    detailRef={props.selectedThreadDetailRef}
                     draftKey={props.composerDraftKey ?? selectedThreadKey}
                     bot={
                       directMessage
@@ -1847,14 +1846,6 @@ function ThreadDetailBody(
                         />
                       </Animated.View>
                     ) : null}
-                    <ChatGptUsageLimitNotice
-                      key={`chatgpt-limit:${props.selectedThread.latestRun?.runId}`}
-                      thread={props.selectedThread}
-                    />
-                    <ChildThreadApprovals
-                      threadRef={props.selectedThreadDetailRef}
-                      maxHeight={pendingUserInputMaxHeight}
-                    />
                     <ThreadGuestShareBar
                       threadRef={props.selectedThreadDetailRef}
                       canOperateThread={props.canOperateThread}

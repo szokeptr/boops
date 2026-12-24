@@ -35,6 +35,12 @@ export interface PillState {
   readonly announce?: "alert" | "status";
 }
 
+interface PillToggle {
+  readonly id: string;
+  readonly open: boolean;
+  readonly asks: boolean;
+}
+
 const HOVER_OPEN_MS = 260;
 const HOVER_CLOSE_MS = 180;
 const FACE_LEAVE: Keyframe[] = [
@@ -71,6 +77,16 @@ function makeRoom(card: HTMLDivElement | null) {
   return () => {
     stop();
     overlay.style.removeProperty("--pill-ask-height");
+  };
+}
+
+/** Both at once: room while the card is open, and a fade once it is not. */
+function askLeaves(card: HTMLDivElement | null) {
+  const releaseRoom = makeRoom(card);
+  const leave = faceLeaves(card);
+  return () => {
+    leave?.();
+    releaseRoom?.();
   };
 }
 
@@ -130,44 +146,44 @@ function Face(props: {
           {state.icon}
         </span>
       ) : null}
-      <span className="min-w-0 truncate font-medium">{state.label}</span>
+      <span
+        key={typeof state.label === "string" ? state.label : "label"}
+        ref={faceLeaves}
+        className="pill-face-in min-w-0 truncate font-medium"
+      >
+        {state.label}
+      </span>
       {state.detail && !(open && opens) ? (
         <span className="min-w-0 shrink-[1000] truncate text-muted-foreground">{state.detail}</span>
       ) : null}
       {state.clock ? <span className="text-muted-foreground">{state.clock}</span> : null}
     </>
   );
-  const className = cn(
-    "flex h-9 min-w-0 items-center gap-2 rounded-full [&_svg]:size-3.5 [&_svg]:shrink-0",
-    state.actions ? "ps-3.5 pe-2" : "px-3.5",
-  );
   return (
     <div className="flex h-9 min-w-0 items-center justify-center text-xs">
-      {opens ? (
-        <button
-          type="button"
-          aria-expanded={open}
-          className={cn(
-            className,
-            "cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-          )}
-          onPointerDown={(event) => event.preventDefault()}
-          onClick={props.onToggle}
-        >
-          {face}
-          {state.asks ? (
-            <ChevronDownIcon
-              aria-hidden
-              className={cn(
-                "text-muted-foreground transition-transform duration-200 motion-reduce:transition-none",
-                !open && "rotate-180",
-              )}
-            />
-          ) : null}
-        </button>
-      ) : (
-        <div className={className}>{face}</div>
-      )}
+      {/* One element whether it opens or not, so gaining a card does not restart what it shows. */}
+      <button
+        type="button"
+        aria-expanded={opens ? open : undefined}
+        disabled={!opens}
+        className={cn(
+          "flex h-9 min-w-0 items-center gap-2 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset enabled:cursor-pointer [&_svg]:size-3.5 [&_svg]:shrink-0",
+          state.actions ? "ps-3.5 pe-2" : "px-3.5",
+        )}
+        onPointerDown={(event) => event.preventDefault()}
+        onClick={props.onToggle}
+      >
+        {face}
+        {opens && state.asks ? (
+          <ChevronDownIcon
+            aria-hidden
+            className={cn(
+              "text-muted-foreground transition-transform duration-200 motion-reduce:transition-none",
+              !open && "rotate-180",
+            )}
+          />
+        ) : null}
+      </button>
       {state.actions ? (
         <span className="flex shrink-0 items-center gap-1 pe-1.5">{state.actions}</span>
       ) : null}
@@ -181,9 +197,10 @@ function Pill(props: {
   readonly tint: string | null;
 }) {
   const { state, behind } = props;
-  const [toggle, setToggle] = useState<{ readonly id: string; readonly open: boolean } | null>(
-    null,
-  );
+  const [toggle, setToggle] = useState<PillToggle | null>(null);
+  // What someone opened or closed by hand holds for that state alone, not for its next turn. A
+  // question keeps its choice while something brief, such as dictation, holds the pill.
+  if (toggle !== null && toggle.id !== state.id && !toggle.asks) setToggle(null);
   const [hovered, setHovered] = useState(false);
   const opens = state.card != null || behind.length > 0;
   const asked = toggle?.id === state.id ? toggle.open : null;
@@ -194,8 +211,11 @@ function Pill(props: {
     hoverTimer.current = window.setTimeout(
       () => {
         setHovered(next);
-        // A card closed by hand may open again the next time the pointer comes by.
-        if (!next) setToggle((current) => (current?.open === false ? null : current));
+        // A card closed by hand may open again the next time the pointer comes by. A question
+        // would open by itself, so its choice stays.
+        if (!next) {
+          setToggle((current) => (current && !current.open && !current.asks ? null : current));
+        }
       },
       next ? HOVER_OPEN_MS : HOVER_CLOSE_MS,
     );
@@ -205,7 +225,7 @@ function Pill(props: {
 
   const close = useEffectEvent(() => {
     setHovered(false);
-    setToggle({ id: state.id, open: false });
+    setToggle({ id: state.id, open: false, asks: state.asks === true });
   });
   const closesOutside = open && state.asks !== true;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listens for a press outside the open card and for Escape, which nothing inside it can see
@@ -255,12 +275,10 @@ function Pill(props: {
           open ? "w-[min(26rem,100cqi)]" : "w-max max-w-[calc(100cqi-var(--pill-arrow-room))]",
         )}
       >
-        {/* Mounted while closed only when it asks, so a half-read request keeps its place. */}
-        {open || state.asks ? (
+        {open ? (
           <div
             key={`card:${state.id}`}
-            ref={state.asks ? makeRoom : null}
-            hidden={!open}
+            ref={state.asks ? askLeaves : faceLeaves}
             className="pill-card-in min-w-0 p-1.5 pb-0 text-xs"
           >
             {state.card}
@@ -296,7 +314,7 @@ function Pill(props: {
               window.clearTimeout(hoverTimer.current);
               // Opened by the pointer resting on it, a click keeps it open.
               const restingOpen = asked === null && hovered && state.asks !== true;
-              setToggle({ id: state.id, open: restingOpen || !open });
+              setToggle({ id: state.id, open: restingOpen || !open, asks: state.asks === true });
             }}
           />
         </div>
@@ -320,21 +338,28 @@ export function PillShell(props: {
   /** The bot's coat, mixed faintly into the glass. */
   readonly tint: string | null;
   readonly scroll: { readonly summary: string | null; readonly onClick: () => void } | null;
+  /** Under a composer that sits in the middle of the page, where a headline has the space above. */
+  readonly below?: boolean | undefined;
 }) {
-  const { face, scroll } = props;
+  const { below = false, face, scroll } = props;
   return (
     <div
       data-pill-anchor=""
-      className="@container pointer-events-none absolute inset-x-0 bottom-full z-20 mb-2 flex h-9 items-end justify-center"
+      className={cn(
+        "@container pointer-events-none absolute inset-x-0 z-20 flex h-9 justify-center",
+        below ? "top-full mt-3 items-start" : "bottom-full mb-2 items-end",
+      )}
       style={{ "--pill-arrow-room": scroll ? "6rem" : "0rem" } as CSSProperties}
     >
-      <div data-pill-ghosts="" className="relative">
+      <div data-pill-ghosts="" className="group/pill relative">
         {face === null ? null : <Pill state={face} behind={props.behind} tint={props.tint} />}
         {scroll === null ? null : (
           <div
             className={cn(
               "pill-arrow-in pointer-events-auto",
-              face !== null && "absolute start-full bottom-1 ms-2",
+              face !== null &&
+                // An open card can be as wide as a narrow pane, with no room beside it.
+                "absolute start-full bottom-1 ms-2 @max-lg:group-has-data-pill-open/pill:hidden",
             )}
           >
             <Button

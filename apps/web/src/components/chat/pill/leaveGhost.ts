@@ -1,6 +1,7 @@
 /**
- * A ref that lets an element fade after React has removed it: a copy stays at the bottom center
- * of the nearest `data-pill-ghosts`, plays `keyframes` and goes. The copy is inert, so nothing
+ * A ref that lets an element fade after React has removed it: a copy stays where the element was
+ * in the nearest `data-pill-ghosts`, plays `keyframes` and goes. The copy keeps its distance to
+ * the host's bottom center, which holds still while the pill changes size. It is inert, so nothing
  * about it can be clicked or read out.
  */
 export function leaveGhost(keyframes: Keyframe[], duration: number) {
@@ -10,21 +11,28 @@ export function leaveGhost(keyframes: Keyframe[], duration: number) {
       const host = element.parentElement?.closest<HTMLElement>("[data-pill-ghosts]");
       const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (!host || still || document.hidden) return;
+      const parent = element.parentElement;
+      const from = element.getBoundingClientRect();
+      const frame = host.getBoundingClientRect();
       const { offsetWidth: width, offsetHeight: height } = element;
       const ghost = element.cloneNode(true) as HTMLElement;
       // The element is still in the page here; strict mode also runs this without removing it.
       queueMicrotask(() => {
-        if (element.isConnected || !host.isConnected) return;
+        if (element.isConnected || width === 0) return;
+        // Whatever left with its parent fades as part of the parent's own copy.
+        if (!host.isConnected || !parent?.isConnected) return;
         ghost.inert = true;
         ghost.ariaHidden = "true";
         ghost.removeAttribute("data-pill");
+        const offCenter = from.left + from.width / 2 - (frame.left + frame.width / 2);
         Object.assign(ghost.style, {
           position: "absolute",
-          bottom: "0",
-          left: "50%",
-          translate: "-50%",
+          bottom: `${frame.bottom - from.bottom}px`,
+          left: `calc(50% + ${offCenter - width / 2}px)`,
+          translate: "none",
           width: `${width}px`,
           height: `${height}px`,
+          margin: "0",
           animation: "none",
           transition: "none",
           pointerEvents: "none",

@@ -38,6 +38,7 @@ const DEFAULT_APPROVAL_OPTIONS: ReadonlyArray<ProviderApprovalOption> = [
   { decision: "decline", label: "Decline" },
 ];
 
+/** One of possibly several approvals from helpers, for the pill's card. */
 export function PendingApprovalCard(props: PendingApprovalCardProps) {
   const options: ReadonlyArray<ProviderApprovalOption> =
     props.approval.options ?? DEFAULT_APPROVAL_OPTIONS;
@@ -46,11 +47,8 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
   const disabled = !canRespond || props.respondingApprovalId === props.approval.requestId;
   const [explanationOpen, setExplanationOpen] = useState(false);
   return (
-    <View className="gap-2.5 rounded-[20px] border border-border bg-card-alt p-4">
-      <Text className="font-t3-bold text-2xs uppercase tracking-[1.1px] text-foreground-secondary">
-        Approval needed
-      </Text>
-      <Text className="font-t3-bold text-lg text-foreground">
+    <View className="gap-2 rounded-2xl p-1.5">
+      <Text className="text-sm text-foreground">
         {props.approval.appName ?? REQUEST_KIND_TITLES[props.approval.requestKind]}
       </Text>
       {props.approval.detail ? (
@@ -93,6 +91,7 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
           <Button
             key={option.decision}
             label={option.label}
+            size="compact"
             tone={
               option.decision === "accept"
                 ? "primary"
