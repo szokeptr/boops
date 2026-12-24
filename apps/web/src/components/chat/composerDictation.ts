@@ -54,7 +54,11 @@ type BrowserDictationDependencies = Pick<
 export function createBrowserDictation(options: {
   readonly media: DictationMedia;
   readonly transcribe: (clip: Blob) => Promise<string>;
-}): BrowserDictationDependencies & { readonly releaseMicrophone: () => void } {
+}): BrowserDictationDependencies & {
+  readonly releaseMicrophone: () => void;
+  /** The microphone while it is open. */
+  readonly microphone: () => MediaStream | null;
+} {
   const { media } = options;
   const clips = new Map<string, Blob>();
   let nextClip = 0;
@@ -118,6 +122,7 @@ export function createBrowserDictation(options: {
   return {
     recorder,
     releaseMicrophone,
+    microphone: () => stream,
     requestPermission: async () => {
       const requested = generation;
       try {

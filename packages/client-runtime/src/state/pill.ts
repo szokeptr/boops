@@ -1,0 +1,203 @@
+import { dynamicToolSurface, dynamicToolTitle } from "@t3tools/shared/toolActivity";
+import { resolveT3McpToolDefinition } from "@t3tools/shared/t3McpToolPresentation";
+
+import { commandDisplayText, commandProgramName } from "../work-log/commandLabel.ts";
+import type { ThreadStructureTurnItem, ThreadStructureVisibleTurnItem } from "./models.ts";
+import { formatSubagentDisplayTitle } from "./subagentDisplay.ts";
+
+/** What the pill above the composer can show, most pressing first. */
+const PILL_ORDER = [
+  // The user is speaking, or just did.
+  "voice",
+  // Without the machine nothing below can be answered or trusted.
+  "connection",
+  // The bot stopped and waits for a yes or no.
+  "approval",
+  "stopping",
+  "error",
+  "limit",
+  // Something else that waits for the user: a question out of view, a helper's request.
+  "attention",
+  // News about the machine or this conversation, such as a server update.
+  "notice",
+  "working",
+  // A turn that just ended, for a moment.
+  "done",
+  "syncing",
+  "background",
+  "progress",
+  "lifecycle",
+  "goal",
+] as const;
+
+export type PillKind = (typeof PILL_ORDER)[number];
+
+/** Settles which state holds the pill. The others stay reachable in its card, in the same order. */
+export function arrangePill<A extends { readonly kind: PillKind }>(
+  states: ReadonlyArray<A | null>,
+): { readonly face: A | null; readonly behind: ReadonlyArray<A> } {
+  const [face = null, ...behind] = PILL_ORDER.flatMap((kind) =>
+    states.filter((state) => state?.kind === kind),
+  ).filter((state) => state !== null);
+  return { face, behind };
+}
+
+/** How long a step has to last before the pill names it, so a burst of tools stays "Working". */
+export const PILL_STEP_DELAY_MS = 1_500;
+/** Below this a finished turn leaves without a word. */
+export const PILL_DONE_MIN_TURN_MS = 10_000;
+/** How long the pill says a turn is done. */
+const PILL_DONE_VISIBLE_MS = 2_600;
+
+export interface TurnWork {
+  /** What the bot does at this moment, in a few words; null when nothing says more than "Working". */
+  readonly step: string | null;
+  /** The command it runs, in full. */
+  readonly command: string | null;
+  readonly tasks: {
+    readonly done: number;
+    readonly total: number;
+    readonly current: string;
+  } | null;
+}
+
+const NO_TURN_WORK: TurnWork = { step: null, command: null, tasks: null };
+
+const baseName = (path: string) => path.split(/[\\/]/u).findLast((part) => part !== "") ?? path;
+
+/** "Get Typical Order" and "COMPOSIO_GET_TOOLS" as a person would write them. */
+function sentenceCase(title: string): string {
+  const words = title.replaceAll(/[_-]+/gu, " ").trim();
+  const [first = "", ...rest] = words;
+  const plain = words === words.toUpperCase() || /^(?:\p{Lu}\p{Ll}*\s?)+$/u.test(words);
+  return first.toUpperCase() + (plain ? rest.join("").toLowerCase() : rest.join(""));
+}
+
+function toolStep(item: Extract<ThreadStructureTurnItem, { type: "dynamic_tool" }>): string | null {
+  const definition = resolveT3McpToolDefinition(item.toolName, item.input);
+  if (definition !== null) {
+    const [, running, , detail] = definition.labels;
+    return `${running} ${detail}`;
+  }
+  if (dynamicToolSurface(item.toolName, item.input) === "computer") return "Using the computer";
+  const title = dynamicToolTitle(item.toolName, item.input, item.title) ?? item.title?.trim();
+  if (!title) return null;
+  const path = /^read\s+(\S.*)$/iu.exec(title)?.[1];
+  if (path !== undefined) return `Reading ${baseName(path)}`;
+  return sentenceCase(title);
+}
+
+/** The running item in a few words, or null when it is not a step, such as a question. */
+export function turnItemStep(item: ThreadStructureTurnItem): string | null {
+  switch (item.type) {
+    case "reasoning":
+      return "Thinking";
+    case "assistant_message":
+      return "Writing";
+    case "command_execution":
+      return `Running ${commandProgramName(item.input) ?? "a command"}`;
+    case "file_change":
+      return `Editing ${baseName(item.fileName)}`;
+    case "file_search":
+      return "Searching files";
+    case "web_search":
+      return "Searching the web";
+    case "subagent":
+      return `Waiting for ${formatSubagentDisplayTitle(item.title?.trim() || "a helper")}`;
+    case "dynamic_tool":
+      return toolStep(item);
+    default:
+      return null;
+  }
+}
+
+/** What a running turn is doing, for the pill and its card. */
+export function deriveTurnWork(
+  rows: ReadonlyArray<ThreadStructureVisibleTurnItem>,
+  runId: string | null,
+): TurnWork {
+  if (runId === null) return NO_TURN_WORK;
+  let current: ThreadStructureTurnItem | null = null;
+  let plan: Extract<ThreadStructureTurnItem, { type: "todo_list" }> | null = null;
+  // Newest first: only the end of the conversation can belong to the running turn.
+  for (let index = rows.length - 1; index >= 0 && (current === null || plan === null); index -= 1) {
+    const item = rows[index]!.item;
+    if (item.runId !== runId) {
+      if (item.runId === null) continue;
+      break;
+    }
+    if (item.type === "todo_list") plan ??= item;
+    else if (item.status === "running") current ??= item;
+  }
+  const next = plan?.steps.find((step) => step.status !== "completed");
+  return {
+    step: current === null ? null : turnItemStep(current),
+    command: current?.type === "command_execution" ? commandDisplayText(current.input) : null,
+    tasks:
+      plan === null || next === undefined
+        ? null
+        : {
+            done: plan.steps.filter((step) => step.status === "completed").length,
+            total: plan.steps.length,
+            current: (plan.steps.find((step) => step.status === "running") ?? next).text,
+          },
+  };
+}
+
+/** A run's age as the pill counts it: "8s", "2m 14s", "1h 05m". */
+export function pillElapsed(startedAt: string, nowMs: number): string {
+  const seconds = Math.max(0, Math.floor((nowMs - Date.parse(startedAt)) / 1_000) || 0);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ${pad(seconds % 60)}s`;
+  return `${Math.floor(minutes / 60)}h ${pad(minutes % 60)}m`;
+}
+
+/** Follows one conversation's turns, to say "Done in 2m 14s" for one the user saw run. */
+export type TurnDoneState =
+  | { readonly phase: "idle"; readonly key: string }
+  | { readonly phase: "running"; readonly key: string; readonly startedAt: string }
+  | {
+      readonly phase: "done";
+      readonly key: string;
+      readonly tookMs: number;
+      readonly hideAt: number;
+    };
+
+/** Returns `state` itself when nothing changes, so it can run on every render. */
+export function stepTurnDone(
+  state: TurnDoneState | null,
+  input: {
+    readonly key: string;
+    /** When the running turn started, on the clock `now` reads; null while none runs. */
+    readonly startedAt: string | null;
+    readonly succeeded: boolean;
+    readonly hidePassed: boolean;
+  },
+  now: () => number,
+): TurnDoneState {
+  const { key, startedAt } = input;
+  if (startedAt !== null) {
+    return state?.phase === "running" && state.key === key && state.startedAt === startedAt
+      ? state
+      : { phase: "running", key, startedAt };
+  }
+  if (state === null || state.key !== key) return { phase: "idle", key };
+  if (state.phase === "idle") return state;
+  if (state.phase === "done") return input.hidePassed ? { phase: "idle", key } : state;
+  const endedAt = now();
+  const tookMs = endedAt - Date.parse(state.startedAt);
+  return input.succeeded && tookMs >= PILL_DONE_MIN_TURN_MS
+    ? { phase: "done", key, tookMs, hideAt: endedAt + PILL_DONE_VISIBLE_MS }
+    : { phase: "idle", key };
+}
+
+/** The phrases a bot's pill opens a turn with; one per turn, so the pill does not fidget. */
+const OPENING_PHRASES = ["On it", "Thinking it over", "Working on it", "Piecing it together"];
+
+export function openingPhrase(startedAt: string): string {
+  let seed = 0;
+  for (const char of startedAt) seed += char.charCodeAt(0);
+  return OPENING_PHRASES[seed % OPENING_PHRASES.length]!;
+}

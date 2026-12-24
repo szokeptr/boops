@@ -2710,14 +2710,15 @@ describe("v2 run and attempt history", () => {
           ? [row.id, row.groupedWithPrevious, row.groupedWithNext]
           : [row.id, row.kind],
       );
-    // A time marker heads the conversation, and the typing row never gets one.
+    // A time marker heads the conversation.
     expect(directMessage(false)).toEqual([
       ["time-marker:user-entry", "time-marker"],
       ["user-entry", false, false],
       ["assistant-thought-entry", false, true],
       ["assistant-final-entry", true, false],
     ]);
-    expect(directMessage(true).at(-1)).toEqual(["working-indicator-row", "working"]);
+    // The pill says that the bot works, so a turn adds and removes no row.
+    expect(directMessage(true)).toEqual(directMessage(false));
     // The marker's time stands for the row it heads, so that row drops its own.
     expect(
       deriveMessagesTimelineRows({
