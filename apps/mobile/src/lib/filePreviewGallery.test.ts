@@ -4,7 +4,7 @@ import type { FilePreviewItem } from "../components/FilePreviewModal.types";
 import type { DraftComposerAttachment } from "./composerImages";
 import { composerImageGallery } from "./composerImageGallery";
 import { messageImageGallery } from "../features/threads/messageImageGallery";
-import { filePreviewGallery, filePreviewKey } from "./filePreviewGallery";
+import { filePreviewGallery, filePreviewKey, isVectorPreview } from "./filePreviewGallery";
 
 vi.mock("./uuid", () => ({}));
 
@@ -86,5 +86,27 @@ describe("image preview groups", () => {
     };
     expect(filePreviewKey(a)).toBe(filePreviewKey(b));
     expect(filePreviewGallery(b, [a])).toEqual([b]);
+  });
+
+  it.each([
+    ["a mime type", { uri: "https://x.test/1", mimeType: "image/svg+xml" }, true],
+    ["a data URI", { uri: "data:image/svg+xml;base64,AA" }, true],
+    ["a signed URL", { uri: "https://x.test/chart.svg?token=1" }, true],
+    [
+      "a workspace path under a plain name",
+      {
+        name: "Chart",
+        environmentId: EnvironmentId.make("test"),
+        resource: {
+          _tag: "media-file" as const,
+          threadId: ThreadId.make("thread"),
+          path: "/work/Chart.SVG",
+        },
+      },
+      true,
+    ],
+    ["a photo", { uri: "https://x.test/svg/photo.jpg" }, false],
+  ])("recognizes an SVG by %s", (_case, item, expected) => {
+    expect(isVectorPreview({ kind: "image", ...item })).toBe(expected);
   });
 });

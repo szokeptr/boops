@@ -8,6 +8,7 @@ public final class T3NativeControlsModule: Module {
   private let presentationSources = T3PresentationSources()
   private var videoPresentation: T3NativeVideoPresentation?
   private var filePresentation: T3NativeFilePresentation?
+  private var imagePresentation: T3NativeImagePresentation?
 
   public func definition() -> ModuleDefinition {
     Events("videoPlaybackChange")
@@ -74,27 +75,41 @@ public final class T3NativeControlsModule: Module {
                            identifier: identifier, promise: promise)
     }.runOnQueue(.main)
 
-    AsyncFunction("presentFiles") { (urls: [URL], titles: [String], selectedIndex: Int, sourceIdentifiers: [String], identifier: String, promise: Promise) in
-      guard !urls.isEmpty, urls.count == titles.count, urls.count == sourceIdentifiers.count,
-        urls.indices.contains(selectedIndex)
-      else {
+    // Presents before any image has loaded; setImage delivers each one as it is found.
+    AsyncFunction("presentImages") { (titles: [String], sourceIdentifiers: [String], selectedIndex: Int, identifier: String, promise: Promise) in
+      guard titles.count == sourceIdentifiers.count, titles.indices.contains(selectedIndex) else {
         throw URLError(.badURL)
       }
-      let file = try self.makeFilePresentation(sourceIdentifiers: sourceIdentifiers, identifier: identifier,
-                                               promise: promise)
-      guard let presenter = self.appContext?.utilities?.currentViewController() else {
-        file.dismiss()
-        return
+      guard self.imagePresentation == nil, self.filePresentation == nil, self.videoPresentation == nil,
+        let presenter = self.appContext?.utilities?.currentViewController()
+      else { throw URLError(.cannotLoadFromNetwork) }
+      let sources = self.presentationSources
+      let images = zip(titles, sourceIdentifiers).map { title, source in
+        T3ViewerImage(title: title) { [weak sources] in sources?.view(for: source) }
       }
-      file.present(urls: urls, titles: titles, selectedIndex: selectedIndex, from: presenter)
+      let presentation = T3NativeImagePresentation(
+        identifier: identifier, images: images, selectedIndex: selectedIndex
+      ) { [weak self] in
+        self?.imagePresentation = nil
+        promise.resolve(nil)
+      }
+      self.imagePresentation = presentation
+      presentation.present(from: presenter)
+    }.runOnQueue(.main)
+
+    AsyncFunction("setImage") { (identifier: String, index: Int, url: URL?) in
+      guard let presentation = self.imagePresentation, presentation.identifier == identifier else { return }
+      presentation.setImage(at: index, url: url)
     }.runOnQueue(.main)
 
     OnDestroy {
       let presentation = self.videoPresentation
       let file = self.filePresentation
+      let images = self.imagePresentation
       DispatchQueue.main.async {
         presentation?.dismiss()
         file?.dismiss()
+        images?.dismiss()
       }
     }
 
@@ -246,7 +261,7 @@ public final class T3NativeControlsModule: Module {
     let isPlayableURL = url.isFileURL
       ? FileManager.default.isReadableFile(atPath: url.path)
       : (["https", "http"].contains(url.scheme?.lowercased() ?? "") && url.host != nil)
-    guard videoPresentation == nil, filePresentation == nil,
+    guard videoPresentation == nil, filePresentation == nil, imagePresentation == nil,
       let presenter = appContext?.utilities?.currentViewController(),
       isPlayableURL
     else {
@@ -274,13 +289,13 @@ public final class T3NativeControlsModule: Module {
     if videoPresentation?.identifier == identifier { videoPresentation?.dismiss() }
   }
 
-  private func makeFilePresentation(sourceIdentifiers: [String], identifier: String,
+  private func makeFilePresentation(sourceIdentifier: String, identifier: String,
                                     promise: Promise) throws -> T3NativeFilePresentation {
-    guard filePresentation == nil, videoPresentation == nil,
+    guard filePresentation == nil, videoPresentation == nil, imagePresentation == nil,
       appContext?.utilities?.currentViewController() != nil
     else { throw URLError(.cannotLoadFromNetwork) }
     let file = T3NativeFilePresentation(identifier: identifier, sources: presentationSources,
-                                        sourceIdentifiers: sourceIdentifiers) { [weak self] error in
+                                        sourceIdentifier: sourceIdentifier) { [weak self] error in
       self?.filePresentation = nil
       if let error { promise.reject(error) } else { promise.resolve(nil) }
     }
@@ -290,13 +305,14 @@ public final class T3NativeControlsModule: Module {
 
   private func presentFile(url: URL, title: String, sourceIdentifier: String,
                            identifier: String, promise: Promise) throws {
-    let file = try makeFilePresentation(sourceIdentifiers: [sourceIdentifier], identifier: identifier, promise: promise)
+    let file = try makeFilePresentation(sourceIdentifier: sourceIdentifier, identifier: identifier, promise: promise)
     guard let presenter = appContext?.utilities?.currentViewController() else { file.dismiss(); return }
     file.present(url: url, title: title, from: presenter)
   }
 
   private func dismissFilePresentation(identifier: String) {
     if filePresentation?.identifier == identifier { filePresentation?.dismiss() }
+    if imagePresentation?.identifier == identifier { imagePresentation?.dismiss() }
   }
 
   private func shareFile(url: URL, title: String, sourceIdentifier: String, promise: Promise) throws {

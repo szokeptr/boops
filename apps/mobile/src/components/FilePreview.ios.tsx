@@ -11,13 +11,6 @@ const NativeControls = requireNativeModule<{
     sourceIdentifier: string,
     identifier: string,
   ): Promise<void>;
-  presentFiles(
-    uris: readonly string[],
-    names: readonly string[],
-    selectedIndex: number,
-    sourceIdentifiers: readonly string[],
-    identifier: string,
-  ): Promise<void>;
   dismissFile(identifier: string): Promise<void>;
 }>("T3NativeControls");
 
@@ -26,7 +19,7 @@ function NativeFilePreview(props: {
   readonly onRequestClose: () => void;
   readonly onOpenError?: (error: unknown) => void;
 }) {
-  const { uri, name, sourceIdentifier, gallery } = props.source;
+  const { uri, name, sourceIdentifier } = props.source;
   const identifier = useId();
   const onRequestClose = useEffectEvent(props.onRequestClose);
   const onOpenError = useEffectEvent((error: unknown) => {
@@ -37,20 +30,7 @@ function NativeFilePreview(props: {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- presents the native file preview and dismisses it on cleanup
   useEffect(() => {
     let canceled = false;
-    const presentation =
-      gallery && gallery.length > 1
-        ? NativeControls.presentFiles(
-            gallery.map((item) => item.uri),
-            gallery.map((item) => item.name ?? "Preview"),
-            Math.max(
-              0,
-              gallery.findIndex((item) => item.uri === uri),
-            ),
-            gallery.map((item) => item.sourceIdentifier ?? ""),
-            identifier,
-          )
-        : NativeControls.presentFile(uri, name ?? "Preview", sourceIdentifier ?? "", identifier);
-    void presentation
+    void NativeControls.presentFile(uri, name ?? "Preview", sourceIdentifier ?? "", identifier)
       .catch((error: unknown) => {
         if (!canceled) onOpenError(error);
       })
@@ -61,7 +41,7 @@ function NativeFilePreview(props: {
       canceled = true;
       void NativeControls.dismissFile(identifier).catch(() => undefined);
     };
-  }, [uri, name, sourceIdentifier, identifier, gallery]);
+  }, [uri, name, sourceIdentifier, identifier]);
 
   return null;
 }
