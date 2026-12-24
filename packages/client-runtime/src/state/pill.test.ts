@@ -5,6 +5,7 @@ import { describe, expect, it } from "vite-plus/test";
 import type { ThreadStructureVisibleTurnItem } from "./models.ts";
 import {
   arrangePill,
+  bringToFront,
   deriveTurnWork,
   PILL_DONE_MIN_TURN_MS,
   pillElapsed,
@@ -72,6 +73,26 @@ describe("turnItemStep", () => {
     [{ type: "approval_request" }, null],
   ])("%o reads as %s", (fields, step) => {
     expect(turnItemStep(item(fields))).toBe(step);
+  });
+});
+
+describe("bringToFront", () => {
+  const approval = { id: "approval", asks: true };
+  const question = { id: "question", asks: true };
+  const working = { id: "working" };
+  const arranged = { face: approval, behind: [question, working] };
+
+  it("puts a waiting request in front of another one, and nothing else", () => {
+    expect(bringToFront(arranged, null)).toEqual(arranged);
+    expect(bringToFront(arranged, "question")).toEqual({
+      face: question,
+      behind: [approval, working],
+    });
+    expect(bringToFront(arranged, "working")).toEqual(arranged);
+    // Answered since, or something more pressing than a request took the pill.
+    expect(bringToFront(arranged, "gone")).toEqual(arranged);
+    const offline = { face: { id: "connection" }, behind: [approval, question] };
+    expect(bringToFront(offline, "question")).toEqual(offline);
   });
 });
 
