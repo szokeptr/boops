@@ -4,7 +4,7 @@ import { AsyncResult } from "effect/reactivity";
 import * as Dialog from "./ui/Dialog";
 import type { ComposerContextRecord, EnvironmentId } from "@t3tools/contracts";
 import { Pressable, View } from "react-native";
-import { Image } from "expo-image";
+import { Image, type ImageSource } from "expo-image";
 import { useId, useState } from "react";
 import type { DraftComposerAttachment } from "../lib/composerImages";
 import { composerAttachmentInlineUri, isFileBackedComposerAttachment } from "../lib/composerImages";
@@ -26,6 +26,7 @@ export function ComposerContextAttachment(props: {
 }) {
   const { record, attachment } = props;
   const shareSourceIdentifier = useId();
+  const imageSourceIdentifier = useId();
   const resource = {
     _tag: "attachment" as const,
     attachmentId: record.attachmentId,
@@ -78,25 +79,29 @@ export function ComposerContextAttachment(props: {
       );
     }
   };
+  const imageSource: ImageSource | undefined =
+    uri == null
+      ? undefined
+      : remoteEnvironmentId === null
+        ? { uri }
+        : assetImageSource(remoteEnvironmentId, resource, uri);
   return (
     <View className="gap-3">
       {record.kind === "image" && uri ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Preview ${record.name}`}
-          onPress={() => setPreviewOpen(true)}
-        >
-          <Image
-            source={
-              remoteEnvironmentId === null
-                ? { uri }
-                : assetImageSource(remoteEnvironmentId, resource, uri)
-            }
-            style={{ width: "100%", height: 280 }}
-            contentFit="contain"
-            accessibilityLabel={record.name}
-          />
-        </Pressable>
+        <PresentationSource identifier={imageSourceIdentifier}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Preview ${record.name}`}
+            onPress={() => setPreviewOpen(true)}
+          >
+            <Image
+              source={imageSource}
+              style={{ width: "100%", height: 280 }}
+              contentFit="contain"
+              accessibilityLabel={record.name}
+            />
+          </Pressable>
+        </PresentationSource>
       ) : null}
       {error || (!local && asset._tag === "Failure") ? (
         <Text className="text-foreground-muted">
@@ -119,6 +124,8 @@ export function ComposerContextAttachment(props: {
             kind: "image",
             name: record.name,
             uri,
+            sourceIdentifier: imageSourceIdentifier,
+            imageCacheKey: imageSource?.cacheKey,
             actionsSource: {
               name: record.name,
               mimeType: record.mimeType,

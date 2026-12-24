@@ -1160,6 +1160,7 @@ function PendingMessageImage(props: {
   readonly onPressPreview: (source: FilePreviewSource) => void;
 }) {
   const withGallery = useFilePreviewGallery();
+  const sourceIdentifier = useId();
   const { attachment, handoff } = props;
   const fileBacked = isFileBackedComposerAttachment(attachment);
   const preview = useLocalAttachmentPreview(fileBacked ? attachment : null);
@@ -1167,22 +1168,24 @@ function PendingMessageImage(props: {
   const uri =
     handoff?.uri ?? (fileBacked ? preview.uri : (attachment.dataUrl ?? attachment.previewUri));
   return (
-    <MessageImage
-      key={attachment.id}
-      source={uri == null ? undefined : { uri }}
-      className={props.className}
-      maxWidth={props.maxWidth}
-      height={props.height}
-      accessibilityLabel={`Open ${attachment.name}`}
-      {...handoffProps(handoff)}
-      onLoad={(size) => {
-        if (uri) props.onImageLoad?.({ uri, aspectRatio: size.width / size.height });
-      }}
-      onPress={() => {
-        const source = composerImageGallery([attachment])[0];
-        if (source) props.onPressPreview(withGallery(source));
-      }}
-    />
+    <PresentationSource identifier={sourceIdentifier}>
+      <MessageImage
+        key={attachment.id}
+        source={uri == null ? undefined : { uri }}
+        className={props.className}
+        maxWidth={props.maxWidth}
+        height={props.height}
+        accessibilityLabel={`Open ${attachment.name}`}
+        {...handoffProps(handoff)}
+        onLoad={(size) => {
+          if (uri) props.onImageLoad?.({ uri, aspectRatio: size.width / size.height });
+        }}
+        onPress={() => {
+          const source = composerImageGallery([attachment])[0];
+          if (source) props.onPressPreview(withGallery({ ...source, sourceIdentifier }));
+        }}
+      />
+    </PresentationSource>
   );
 }
 

@@ -27,6 +27,7 @@ vi.mock("expo-image", () => ({
 }));
 vi.mock("../state/assets", () => ({ refreshAsset: harness.refresh }));
 vi.mock("../lib/localAttachmentPreview", () => ({}));
+vi.mock("./ui/Dialog", () => ({}));
 
 import { assetImageCacheKey } from "../lib/assetImageSource";
 import { ImageGalleryPreview } from "./ImageGalleryPreview.ios";

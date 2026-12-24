@@ -47,7 +47,6 @@ export function filePreviewName(source: FilePreviewItem): string {
 /** SVGs, which the native image viewer cannot decode. */
 export function isVectorPreview(source: FilePreviewItem): boolean {
   if (source.mimeType === "image/svg+xml") return true;
-  if ("attachment" in source) return source.attachment.mimeType === "image/svg+xml";
   if ("uri" in source && source.uri.startsWith("data:image/svg+xml")) return true;
   const paths = [
     source.name,

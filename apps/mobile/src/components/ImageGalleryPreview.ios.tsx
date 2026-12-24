@@ -5,6 +5,7 @@ import { cachedImageFile } from "../lib/cachedImageFile";
 import { filePreviewKey, filePreviewName } from "../lib/filePreviewGallery";
 import { resolvePreviewItem } from "../lib/resolvePreviewItem";
 import type { ImageGalleryPreviewProps } from "./ImageGalleryPreview";
+import * as Dialog from "./ui/Dialog";
 
 const NativeControls = requireNativeModule<{
   presentImages(
@@ -38,7 +39,10 @@ export function ImageGalleryPreview(props: ImageGalleryPreviewProps) {
       selectedIndex,
       identifier,
     )
-      .catch(() => undefined)
+      .catch(() => {
+        if (!controller.signal.aborted)
+          Dialog.alert("Could not open image", "Please try again in a moment.");
+      })
       .finally(() => {
         if (!controller.signal.aborted) onRequestClose();
       });
