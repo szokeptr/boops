@@ -32,10 +32,12 @@ import { AppText as Text } from "../../../components/ui/AppText";
 import { useAppActive, useReduceMotionEnabled } from "../../../lib/appState";
 import { useNowMinuteMs } from "../../../lib/clock";
 import { useProject } from "../../../state/entities";
+import { useEnvironmentPresentation } from "../../../state/presentation";
 import { useProgress } from "../../../state/progress";
 import { childThreadRequestsAtom } from "../../../state/threads";
 import { useQuietThreadStructure } from "../../../state/use-thread-detail";
 import { BotAvatarSlot } from "../../bots/BotAvatarSlot";
+import { useConnectionDiagnosis } from "../../connection/ConnectionDiagnosisDetails";
 import { BrowserPreviewButton } from "../../browser/browser-preview-button";
 import { DevicePreviewButton } from "../../devices/device-preview-button";
 import { ProgressMark } from "../../home-feed/ProgressRow";
@@ -200,6 +202,11 @@ export function ThreadPill(props: ThreadPillProps) {
   const voice = useVoiceState(props.draftKey);
   const limit = useUsageLimitState(thread, environmentId);
   const failure = useRunFailureState(thread);
+  const { diagnosis } = useConnectionDiagnosis(
+    environmentId,
+    useEnvironmentPresentation(environmentId).presentation,
+  );
+  const offlineReason = diagnosis?.headline ?? props.connection?.reason ?? null;
   const turn = deriveTurnWork(turnItems, work.startedAt === null ? null : work.runId);
   const step = useSettledStep(`${threadKey}:${work.runId}`, turn.step);
   const turnState = useTurn(environmentId, {
@@ -343,9 +350,9 @@ export function ThreadPill(props: ThreadPillProps) {
           label: props.connection.label,
           announce: true,
           card:
-            props.connection.reason === null ? undefined : (
+            offlineReason === null ? undefined : (
               <Text selectable className="px-2 py-1.5 text-sm text-foreground-muted">
-                {props.connection.reason}
+                {offlineReason}
               </Text>
             ),
           action: { label: "Retry now", onPress: props.connection.onRetry },
