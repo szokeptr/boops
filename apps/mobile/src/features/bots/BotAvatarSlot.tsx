@@ -133,21 +133,20 @@ export function BotAvatarSlot(props: {
 
 const DOTS_DELAY_MS = 400;
 let dotsUrl: string | null = null;
+const encodedDots = () => dotsUrl;
+const encodeDots = () => (dotsUrl = workingDotsDataUrl());
 
 /**
  * The working dots, a moment late: encoding them blocks JS for a sixth of a second or more, and
  * most blobs only stand in for a fur look that is about to load.
  */
 function useWorkingDots(working: boolean): string | null {
-  const [url, setUrl] = useState(dotsUrl);
+  const [url, setUrl] = useState(encodedDots);
   const missing = working && url === null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- encodes the dots on a timer that leaves with the blob
   useEffect(() => {
     if (!missing) return;
-    const timer = setTimeout(() => {
-      dotsUrl ??= workingDotsDataUrl();
-      setUrl(dotsUrl);
-    }, DOTS_DELAY_MS);
+    const timer = setTimeout(() => setUrl(encodeDots()), DOTS_DELAY_MS);
     return () => clearTimeout(timer);
   }, [missing]);
   return url;
