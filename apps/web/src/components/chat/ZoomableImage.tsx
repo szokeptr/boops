@@ -7,6 +7,7 @@ import {
 } from "../../lib/windowControlsOverlay";
 
 import { AttachmentImage } from "../media/AttachmentImage";
+import { Spinner } from "../ui/spinner";
 
 const MAX_ZOOM = 8;
 
@@ -154,7 +155,13 @@ export function ZoomableImage({
   };
 
   return (
-    <div className="min-w-0">
+    <div className={naturalSize.width ? "min-w-0" : "relative min-h-12 min-w-12"}>
+      {naturalSize.width ? null : (
+        // Only a wait long enough to notice shows the spinner.
+        <span className="absolute inset-0 z-10 flex items-center justify-center text-white transition-opacity delay-400 duration-150 starting:opacity-0">
+          <Spinner aria-label="Loading image" size="lg" />
+        </span>
+      )}
       <div
         ref={attachViewport}
         role="region"
