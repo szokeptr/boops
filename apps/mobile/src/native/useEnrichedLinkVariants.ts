@@ -145,13 +145,13 @@ export function useEnrichedLinkVariants(
                 borderColor: "transparent",
                 borderWidth: 0,
                 borderRadius: 6,
-                // Nothing is drawn around a plain address, so it lines up with the text.
-                paddingHorizontal: link.icon ? 5 : 0,
+                // Only a chip is set apart; a link lines up with the text around it.
+                paddingHorizontal: link.chip ? 5 : 0,
                 paddingVertical: 2,
               },
               fontFamily: textStyle.fontFamily,
               color: chipForeground ?? link.color ?? textStyle.fileTextColor,
-              underline: !link.icon && linksNeedUnderline(textStyle),
+              underline: !link.chip && linksNeedUnderline(textStyle),
               backgroundColor: "transparent",
             },
           ];

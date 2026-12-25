@@ -42,7 +42,7 @@ function LinkPreviewCard({ url }: { readonly url: string }) {
       // The message's own text is what a selection copies and what find looks through.
       data-markdown-copy=""
       data-thread-find-ignore
-      className="relative my-1 flex h-14 w-72 max-w-full min-w-0 overflow-hidden rounded-lg bg-message-foreground/10 text-start text-message-foreground transition-colors hover:bg-message-foreground/16 focus-visible:outline-2 focus-visible:outline-ring"
+      className="relative my-1 flex h-14 min-w-[min(18rem,62cqw)] max-w-96 overflow-hidden rounded-lg bg-message-foreground/10 text-start text-message-foreground transition-colors hover:bg-message-foreground/16 focus-visible:outline-2 focus-visible:outline-ring"
       onClick={(event) => {
         if (event.button !== 0 || event.shiftKey || event.altKey) return;
         event.preventDefault();
@@ -63,7 +63,7 @@ function LinkPreviewCard({ url }: { readonly url: string }) {
           <PreviewImage image={data?.image ?? null} />
         </span>
         <span className="min-w-0 flex-1 px-2.5">
-          <span className="line-clamp-2 text-xs leading-4 font-semibold" dir="auto">
+          <span className="line-clamp-2 text-xs leading-4 font-medium" dir="auto">
             {title}
           </span>
           <span className="block truncate text-2xs leading-4 opacity-70">{source}</span>

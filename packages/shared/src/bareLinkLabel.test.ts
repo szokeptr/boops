@@ -16,6 +16,7 @@ describe("bareUrlLinkLabel", () => {
     ["https://github.com/pingdotgg/t3code/pull/123", "pingdotgg/t3code#123"],
     ["https://github.com/pingdotgg/t3code/issues/45#issuecomment-1", "pingdotgg/t3code#45"],
     ["https://x.com/theo/status/2136193752117252340?s=46", "x.com/theo/status/2136193752117252340"],
+    ["https://www.youtube.com/watch?v=dQw4w9WgXcQ", "youtube.com/watch?v=dQw4w9WgXcQ"],
     ["https://www.example.com", "example.com"],
     ["https://www.example.com/a/path/#part", "example.com/a/path"],
     [
