@@ -426,6 +426,7 @@ const TURN_FOLD_HEIGHT = 42;
 const FEED_PADDING_TOP = 12;
 // A row whose height did not change after a reflow never reports; its anchor expires.
 const REFLOW_ANCHOR_TTL_MS = 1_000;
+const UNBUBBLED_LINK_PREVIEW_WIDTH = 340;
 const USER_BUBBLE_HORIZONTAL_PADDING = 3.5 * 3.5;
 const ASSISTANT_ROW_HORIZONTAL_PADDING = 3.5;
 
@@ -2305,6 +2306,7 @@ function renderFeedEntry(
             environmentId={props.environmentId}
             inkColor={markdownStyles.assistant.nativeTextStyle.color}
             onLinkPress={props.markdownLinkHandlers.onLinkPress}
+            maxWidth={UNBUBBLED_LINK_PREVIEW_WIDTH}
           />
         </MarkdownImageAvailableWidthContext>
       </View>
@@ -3243,6 +3245,7 @@ function renderFeedEntry(
                 environmentId={props.environmentId}
                 inkColor={styles.nativeTextStyle.color}
                 onLinkPress={props.markdownLinkHandlers.onLinkPress}
+                maxWidth={UNBUBBLED_LINK_PREVIEW_WIDTH}
               />
             )}
           </MarkdownImageAvailableWidthContext>

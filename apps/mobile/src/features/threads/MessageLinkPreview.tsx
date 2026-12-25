@@ -15,7 +15,6 @@ import { MarkdownImageAvailableWidthContext } from "./ThreadMarkdownImage";
 /** Two lines of title and one of source; the same for every link, so nothing moves on arrival. */
 const CARD_HEIGHT = 60;
 const CARD_MIN_WIDTH = 268;
-const CARD_MAX_WIDTH = 340;
 const ICON_SIZE = 30;
 
 interface MessageLinkPreviewProps {
@@ -25,6 +24,8 @@ interface MessageLinkPreviewProps {
   /** The bubble's ink; the card tints itself from it so it reads on any bubble color. */
   readonly inkColor: string;
   readonly onLinkPress: ((href: string) => void) | undefined;
+  /** For a message with no bubble to hold the card's width. */
+  readonly maxWidth?: number;
 }
 
 /** The card under a message for the one link it previews, or nothing. */
@@ -57,7 +58,7 @@ function LinkPreviewCard(
       style={{
         height,
         minWidth: available > 0 ? Math.min(CARD_MIN_WIDTH, available) : CARD_MIN_WIDTH,
-        maxWidth: CARD_MAX_WIDTH,
+        maxWidth: props.maxWidth,
         backgroundColor: themeColorWithAlpha(inkColor, 0.1),
         borderCurve: "continuous",
       }}

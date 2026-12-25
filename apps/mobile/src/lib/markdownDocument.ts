@@ -467,6 +467,32 @@ function markdownWithWindowsPathDestinations(markdown: string): string {
   return applyMarkdownEdits(markdown, edits);
 }
 
+const BARE_ADDRESS = /https?:\/\/[^\s<>]+/gi;
+/** The addresses md4c links in full by itself. */
+const PLAIN_ADDRESS =
+  /^https?:\/\/[\w.-]+(?::\d+)?(?:\/[\w./~%+,@!()-]*)?(?:\?[\w./~%&=+,@!()-]*)?(?:#[\w.+-]*)?$/i;
+
+/**
+ * md4c leaves an address with accents, or with more than a word after `#`, as plain text, and cuts
+ * one that carries another address in half. In angle brackets it takes each one whole.
+ */
+export function markdownWithWholeAddresses(markdown: string): string {
+  if (!markdown.match(BARE_ADDRESS)?.some((address) => !PLAIN_ADDRESS.test(address))) {
+    return markdown;
+  }
+  const edits: MarkdownEdit[] = [];
+  const visit = (node: MarkdownNode) => {
+    const start = node.position?.start.offset;
+    const end = node.position?.end.offset;
+    if (node.type === "link" && start !== undefined && end !== undefined) {
+      const authored = markdown.slice(start, end);
+      if (/^https?:/i.test(authored)) edits.push({ start, end, content: `<${authored}>` });
+    } else if ("children" in node) node.children.forEach(visit);
+  };
+  visit(parser.parse(markdown));
+  return applyMarkdownEdits(markdown, edits);
+}
+
 // HTML wrappers can expose Markdown that wasn't in the first AST, so normalize them first.
 export function markdownForNativeParsing(markdown: string): string {
   return markdownWithWindowsPathDestinations(markdownWithHtml(markdown));
