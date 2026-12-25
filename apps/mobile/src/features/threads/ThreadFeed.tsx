@@ -2973,6 +2973,26 @@ function renderFeedEntry(
               )}
             >
               {openSender}
+              {/* Before the label: it leaves while the message sends, and the label must not slide. */}
+              {props.onEditPendingMessage !== null &&
+              entry.pendingMessage &&
+              !entry.acknowledged &&
+              !entry.pendingMessage.creation &&
+              entry.pendingMessage.messageId !== props.dispatchingMessageId ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit pending message"
+                  hitSlop={8}
+                  className={cn("w-7 items-center justify-center", statusInGap ? "h-5" : "h-7")}
+                  onPress={() => {
+                    if (entry.pendingMessage && props.onEditPendingMessage) {
+                      props.onEditPendingMessage(entry.pendingMessage);
+                    }
+                  }}
+                >
+                  <SymbolView name="pencil" size={14} tintColor={iconSubtleColor} />
+                </Pressable>
+              ) : null}
               {intentBadge ? (
                 <View
                   accessible
@@ -2999,25 +3019,6 @@ function renderFeedEntry(
                 <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
                   {entry.pendingMessage && !entry.acknowledged ? "Pending" : timestampLabel}
                 </Text>
-              ) : null}
-              {props.onEditPendingMessage !== null &&
-              entry.pendingMessage &&
-              !entry.acknowledged &&
-              !entry.pendingMessage.creation &&
-              entry.pendingMessage.messageId !== props.dispatchingMessageId ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Edit pending message"
-                  hitSlop={8}
-                  className={cn("w-7 items-center justify-center", statusInGap ? "h-5" : "h-7")}
-                  onPress={() => {
-                    if (entry.pendingMessage && props.onEditPendingMessage) {
-                      props.onEditPendingMessage(entry.pendingMessage);
-                    }
-                  }}
-                >
-                  <SymbolView name="pencil" size={14} tintColor={iconSubtleColor} />
-                </Pressable>
               ) : null}
               {!props.directMessage && presentation.text.trim().length > 0 ? (
                 <UserMessageCopyButton
