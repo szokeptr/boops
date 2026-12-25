@@ -43,7 +43,6 @@ import { ThreadBotExchangeRow } from "./ThreadBotExchangeRow";
 import { BotAnsweredQuestionCard } from "./BotAnsweredQuestionCard";
 import { ThreadRoutineRunsRow } from "./ThreadRoutineRunsRow";
 import { GuestBubbleTint, GuestMessageName } from "./guestMessageStyle";
-import { useThreadQueuedRuns } from "./ThreadQueueControl";
 import { ThreadGuestPendingMessage, useThreadGuestShare } from "./ThreadGuestShareBar";
 import { ConnectionRequestCard } from "./ConnectionRequestCard";
 import { LinkRequestCard } from "./LinkRequestCard";
@@ -66,7 +65,10 @@ import {
   resolveUserMessagePresentation,
   routineLabelText,
 } from "@t3tools/client-runtime/user-message";
-import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
+import {
+  canForkProjectedAssistantItem,
+  type QueuedThreadRun,
+} from "@t3tools/client-runtime/state/thread-workflows";
 import type { WorkflowOpening } from "@t3tools/client-runtime/state/subagentRuntime";
 import {
   AuthFilesystemReadScope,
@@ -448,6 +450,8 @@ export interface ThreadFeedProps {
   readonly worktreeSetup?: WorktreeSetupCardProps | null;
   readonly setupWorkingStartedAt?: string | null;
   readonly queuedMessages: ReadonlyArray<QueuedThreadMessage>;
+  /** From the render that built `feed`: read apart, a starting run is in neither for a frame. */
+  readonly queuedRuns?: ReadonlyArray<QueuedThreadRun> | undefined;
   readonly dispatchingMessageId: MessageId | null;
   readonly onEditPendingMessage: ((message: QueuedThreadMessage) => void) | null;
   /** Null hides Edit on sent messages. */
@@ -3472,7 +3476,6 @@ function useThreadFeedPresentation(
   expandedWorkGroups: Record<string, boolean>,
 ) {
   const [feedCache] = useState(createThreadFeedCache);
-  const queuedRuns = useThreadQueuedRuns(props.directMessage ? props.detailRef : null);
   if (props.directMessage) {
     return withTimeMarkers(
       insertQueuedRunMessages(
@@ -3482,7 +3485,7 @@ function useThreadFeedPresentation(
           props.queuedMessages,
         ),
         props.feed,
-        queuedRuns,
+        props.queuedRuns ?? [],
       ),
     );
   }
