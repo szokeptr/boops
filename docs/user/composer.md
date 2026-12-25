@@ -398,6 +398,17 @@ File links refer to the environment's machine, including when you connect remote
 Previews use the original file, even outside the workspace. Moving or deleting it
 can break the preview, so save a copy if you need to keep it.
 
+## Link previews
+
+A message with one link shows a small card with the page's title and picture. A link inside a
+sentence of a reply, a list of links, and links to Google documents or mail stay plain, and so do
+addresses on your own network.
+
+The computer that runs Boops reads the page, once, and keeps the answer. Your phone or browser never
+contacts the site until you open the link. For a post on X, the post's number also goes to
+FxTwitter, which supplies its picture. Some sites turn such readers away; their card shows what the
+address says instead.
+
 ## Files outside the workspace
 
 Follow an agent's file link to read a report or other file outside the workspace.

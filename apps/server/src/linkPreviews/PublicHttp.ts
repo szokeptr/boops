@@ -67,9 +67,19 @@ type Fetch = (url: string, init: Undici.RequestInit) => Promise<Undici.Response>
 
 type Interfaces = typeof NodeOS.networkInterfaces;
 
+/** The IPv4 address inside one that an IPv6-only network translates. */
+function translatedIpv4(address: string): string | null {
+  const [, high, low] = /^64:ff9b::([\da-f]{1,4}):([\da-f]{1,4})$/i.exec(address) ?? [];
+  if (high === undefined || low === undefined) return null;
+  return [high, low]
+    .flatMap((part) => [parseInt(part, 16) >> 8, parseInt(part, 16) & 255])
+    .join(".");
+}
+
 /**
  * Whether an address leads back to this machine or its neighbours although it is a public one: over
- * IPv6, and on a rented server, a site can answer with the very address that asked it.
+ * IPv6, and on a rented server, a site can answer with the very address that asked it. A home
+ * router's own public address cannot be known from here.
  */
 function isOwnNetwork(address: string, interfaces: Interfaces): boolean {
   const own = new NodeNet.BlockList();
@@ -84,7 +94,8 @@ function isOwnNetwork(address: string, interfaces: Interfaces): boolean {
     const prefix = Number(cidr?.split("/")[1] ?? (type === "ipv6" ? 64 : 32));
     own.addSubnet(mine.split("%")[0]!, type === "ipv6" ? Math.min(prefix, 64) : prefix, type);
   }
-  return own.check(address, NodeNet.isIPv6(address) ? "ipv6" : "ipv4");
+  const target = translatedIpv4(address) ?? address;
+  return own.check(target, NodeNet.isIPv6(target) ? "ipv6" : "ipv4");
 }
 
 const isReachable = (address: string, interfaces: Interfaces) =>

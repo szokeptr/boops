@@ -26,6 +26,16 @@ describe("messagePreviewUrl", () => {
       "[Foo](https://example.com/Foo\\_bar?a=1&amp;b=2)",
       "https://example.com/Foo_bar?a=1&b=2",
     ],
+    [
+      "a bare address exactly as written",
+      "https://example.com/?a=1&amp;b=2",
+      "https://example.com/?a=1&amp;b=2",
+    ],
+    [
+      "a link after a loose comment mark",
+      "a <!-- b https://example.com/a",
+      "https://example.com/a",
+    ],
     ["no message with two links", `${POST}\nhttps://example.com/b`, null],
     [
       "no list of sources",

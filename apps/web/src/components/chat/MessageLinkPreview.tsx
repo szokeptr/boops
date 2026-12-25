@@ -43,7 +43,7 @@ function LinkPreviewCard({ url }: { readonly url: string }) {
       data-link-preview=""
       data-thread-find-ignore
       className={cn(
-        "relative my-1 flex h-14 min-w-[min(18rem,62cqw)] overflow-hidden rounded-lg bg-message-foreground/10 text-start text-message-foreground transition-colors hover:bg-message-foreground/16 focus-visible:outline-2 focus-visible:outline-ring",
+        "relative my-1 flex h-14 min-w-[min(18rem,62cqw)] overflow-hidden rounded-lg bg-message-foreground/7 text-start text-message-foreground transition-colors hover:bg-message-foreground/12 focus-visible:outline-2 focus-visible:outline-ring",
         // A bubble holds the card's width; plain text on the page does not.
         !ctx.directMessage && "max-w-96",
       )}
@@ -53,7 +53,7 @@ function LinkPreviewCard({ url }: { readonly url: string }) {
         void openLink(url, { event }).catch(() => window.open(url, "_blank", "noopener"));
       }}
     >
-      <span aria-hidden className="size-14 shrink-0 bg-message-foreground/8" />
+      <span aria-hidden className="size-14 shrink-0 bg-message-foreground/6" />
       <span
         // Without an answer yet the card stays blank for a moment, then shows the address alone.
         key={settled ? "settled" : "waiting"}
@@ -81,17 +81,18 @@ function LinkPreviewCard({ url }: { readonly url: string }) {
 
 function PreviewImage({ image }: { readonly image: LinkPreview["image"] }) {
   if (image === null) return <LinkIcon aria-hidden className="size-4 opacity-55" />;
+  if (image.kind === "photo") {
+    return <img src={image.dataUrl} alt="" draggable={false} className="size-full object-cover" />;
+  }
   return (
-    <img
-      src={image.dataUrl}
-      alt=""
-      draggable={false}
-      className={
-        image.kind === "photo"
-          ? "size-full object-cover"
-          : // A site's icon is drawn for a light tab; many are black on nothing.
-            "size-7 rounded-md bg-white object-contain"
-      }
-    />
+    // A site's icon is drawn for a light tab; many are black on nothing.
+    <span className="relative size-7 before:absolute before:inset-px before:rounded-sm before:bg-white">
+      <img
+        src={image.dataUrl}
+        alt=""
+        draggable={false}
+        className="relative size-full rounded-md object-contain"
+      />
+    </span>
   );
 }

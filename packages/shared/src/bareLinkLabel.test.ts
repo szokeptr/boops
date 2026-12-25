@@ -43,6 +43,7 @@ describe("bareUrlLinkLabel", () => {
   });
 
   it.each([
+    ["label of many slashes", `x${"/".repeat(100_000)}x`, "https://example.com/a"],
     ["written label", "the inbox", "https://mail.google.com/mail/u/0"],
     ["different URL as text", "https://example.com/a", "https://example.com/b"],
     ["mailto autolink", "me@example.com", "mailto:me@example.com"],

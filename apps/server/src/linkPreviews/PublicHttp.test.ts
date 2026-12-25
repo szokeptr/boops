@@ -114,6 +114,7 @@ describe("PublicHttp", () => {
     ["a public and a private address", ["93.184.215.14", "127.0.0.1"]],
     ["this machine over IPv6", ["::1"]],
     ["a neighbour of this machine on its public network", ["2a02:ab88:1:2::1"]],
+    ["a cloud host's own service, translated to IPv6", ["64:ff9b::a83f:8110"]],
   ] as const)("never opens a socket to a name that resolves to %s", ([, addresses]) =>
     Effect.gen(function* () {
       let connections = 0;
