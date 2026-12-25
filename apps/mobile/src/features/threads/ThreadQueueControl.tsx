@@ -5,7 +5,6 @@ import {
   queuedRunEditBlockedReason,
 } from "@t3tools/client-runtime/queued-run-edit";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { QueuedThreadRun } from "@t3tools/client-runtime/state/thread-workflows";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -67,19 +66,6 @@ function useThreadQueueWorkflow(target: QueueTarget) {
 export function useThreadQueuedCount(target: QueueTarget | null) {
   return useAtomValue(
     target === null ? EMPTY_QUEUED_COUNT_ATOM : environmentThreadDetails.queuedCountAtom(target),
-  );
-}
-
-const EMPTY_QUEUED_RUNS: ReadonlyArray<QueuedThreadRun> = [];
-const EMPTY_QUEUED_RUNS_ATOM = Atom.make(null).pipe(
-  Atom.withLabel("mobile-thread-queued-runs:empty"),
-);
-
-export function useThreadQueuedRuns(target: QueueTarget | null): ReadonlyArray<QueuedThreadRun> {
-  return (
-    useAtomValue(
-      target === null ? EMPTY_QUEUED_RUNS_ATOM : environmentThreadDetails.queueWorkflowAtom(target),
-    )?.queuedRuns ?? EMPTY_QUEUED_RUNS
   );
 }
 

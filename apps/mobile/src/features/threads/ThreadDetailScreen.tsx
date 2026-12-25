@@ -223,7 +223,7 @@ import {
   ThreadComposer,
 } from "./ThreadComposer";
 import { ComposerPopoverHost } from "./ComposerPopoverHost";
-import { ThreadFeed, type ThreadFeedHistoryControls } from "./ThreadFeed";
+import { ThreadFeed, type ThreadFeedHistoryControls, type ThreadFeedProps } from "./ThreadFeed";
 import { WorkspaceMutationIdProvider } from "./WorkspaceMutationIdProvider";
 import { useThreadTurnSubagents } from "./ThreadAgentsSheet";
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
@@ -266,6 +266,7 @@ export interface ThreadDetailScreenProps {
   readonly feedbackSubmissions: ReadonlyArray<CodexFeedbackSubmission>;
   readonly onDismissFeedback: (id: MessageId) => void;
   readonly selectedThreadFeed: ReadonlyArray<ThreadFeedEntry>;
+  readonly queuedRuns?: ThreadFeedProps["queuedRuns"];
   readonly pendingHandoff?: HandoffEndpoints | null;
   readonly activityRun: ThreadFeedLatestRun | null;
   readonly activeWorkStartedAt: string | null;
@@ -1688,6 +1689,7 @@ function ThreadDetailBody(
                 setupWorkingStartedAt={directMessage ? null : props.setupWorkingStartedAt}
                 directMessage={directMessageFeed}
                 queuedMessages={props.queuedMessages}
+                queuedRuns={props.queuedRuns}
                 dispatchingMessageId={props.dispatchingMessageId}
                 // A native subagent has no composer to edit a pending message in;
                 // Cancel on the edit banner would discard it.
