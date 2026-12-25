@@ -16,6 +16,8 @@ import { MarkdownImageAvailableWidthContext } from "./ThreadMarkdownImage";
 const CARD_HEIGHT = 60;
 const CARD_MIN_WIDTH = 268;
 const ICON_SIZE = 30;
+/** Larger text makes the card taller; its picture stops here, so the words keep their room. */
+const PICTURE_MAX_WIDTH = 72;
 
 interface MessageLinkPreviewProps {
   readonly markdown: string;
@@ -46,6 +48,7 @@ function LinkPreviewCard(
   const { fontScale } = useWindowDimensions();
   const available = useContext(MarkdownImageAvailableWidthContext);
   const height = Math.round(CARD_HEIGHT * Math.max(1, fontScale));
+  const pictureWidth = Math.min(height, PICTURE_MAX_WIDTH);
   const { title, source } = linkPreviewText(url, data);
 
   return (
@@ -63,7 +66,11 @@ function LinkPreviewCard(
       }}
     >
       <View
-        style={{ width: height, height, backgroundColor: themeColorWithAlpha(inkColor, 0.08) }}
+        style={{
+          width: pictureWidth,
+          height,
+          backgroundColor: themeColorWithAlpha(inkColor, 0.08),
+        }}
       />
       <Animated.View
         // Without an answer yet the card stays blank for a moment, then shows the address alone.
@@ -73,7 +80,7 @@ function LinkPreviewCard(
         className="flex-row items-center"
         style={StyleSheet.absoluteFill}
       >
-        <View className="items-center justify-center" style={{ width: height, height }}>
+        <View className="items-center justify-center" style={{ width: pictureWidth, height }}>
           <PreviewImage image={data?.image ?? null} inkColor={inkColor} />
         </View>
         <View className="min-w-0 flex-1 px-2.5">
