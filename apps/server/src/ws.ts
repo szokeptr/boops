@@ -14,6 +14,7 @@ import * as ArtifactShares from "./artifacts/ArtifactShares.ts";
 import * as Dictation from "./dictation/Dictation.ts";
 import * as FurAvatars from "./furAvatars/FurAvatars.ts";
 import * as HomeFeed from "./homeFeed/HomeFeed.ts";
+import * as LinkPreviews from "./linkPreviews/LinkPreviews.ts";
 import * as Progress from "./progress/Progress.ts";
 import * as SharedContent from "./sharedContent/SharedContent.ts";
 import * as BotWidgets from "./botWidgets/BotWidgets.ts";
@@ -1584,6 +1585,7 @@ export const layerWsRpc = (
       const furAvatars = yield* FurAvatars.FurAvatars;
       const dictation = yield* Dictation.Dictation;
       const homeFeed = yield* HomeFeed.HomeFeed;
+      const linkPreviews = yield* LinkPreviews.LinkPreviews;
       const progress = yield* Progress.Progress;
       const sharedContent = yield* SharedContent.SharedContent;
       const botWidgets = yield* BotWidgets.BotWidgets;
@@ -2810,6 +2812,7 @@ export const layerWsRpc = (
         [WS_METHODS.connectAddressSet]: (input) => connectAddress.set(input),
         [WS_METHODS.furAvatarsSubscribe]: () => furAvatars.subscribe,
         [WS_METHODS.furAvatarsPreview]: ({ look }) => furAvatars.preview(look),
+        [WS_METHODS.linkPreviewsGet]: ({ url }) => linkPreviews.get(url),
         [WS_METHODS.homeFeedSubscribe]: () => homeFeed.subscribe,
         [WS_METHODS.homeFeedUpdate]: (input) => homeFeed.update(input),
         [WS_METHODS.homeFeedRefresh]: () => homeFeed.refresh("manual"),

@@ -2197,6 +2197,15 @@ code {
   color: var(--info-foreground);
 }
 
+/* Your bubble wears the bot's colour, where only its own ink is sure to read. */
+.chat-markdown.user-message-markdown
+  a:not(.chat-markdown-file-link, :has([data-slot="context-chip-label"])) {
+  color: var(--contrast-message-foreground);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
 /* Inline links share one color; a file link's icon still tells its type. Bubbles keep their ink. */
 .chat-markdown .chat-markdown-file-link:not([data-state]) {
   --context-chip-ink: var(--context-chip-message-ink, var(--info-foreground));

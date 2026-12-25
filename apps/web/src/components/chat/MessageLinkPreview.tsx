@@ -1,0 +1,91 @@
+import type { LinkPreview } from "@t3tools/contracts";
+import { linkPreviewText, messagePreviewUrl } from "@t3tools/shared/linkPreview";
+import { LinkIcon } from "lucide-react";
+import { memo, use, useState } from "react";
+
+import { useOpenLink } from "~/browser/useOpenLink";
+import { cn } from "~/lib/utils";
+import { linkPreviewEnvironment } from "~/state/linkPreviews";
+import { useEnvironmentQuery } from "~/state/query";
+
+import { TimelineRowCtx } from "./timelineRowContext";
+
+/** The card under a message for the one link it previews, or nothing. */
+export const MessageLinkPreview = memo(function MessageLinkPreview(props: {
+  readonly markdown: string;
+  readonly author: "user" | "bot";
+}) {
+  // A guest reads through their own route, which has no way to ask about a link.
+  const guest = use(TimelineRowCtx).turnItemSource !== undefined;
+  const url = guest ? null : messagePreviewUrl(props.markdown, props.author);
+  return url === null ? null : <LinkPreviewCard key={url} url={url} />;
+});
+
+function LinkPreviewCard({ url }: { readonly url: string }) {
+  const ctx = use(TimelineRowCtx);
+  const openLink = useOpenLink(ctx.threadRef);
+  const { data, error } = useEnvironmentQuery(
+    linkPreviewEnvironment.preview({
+      environmentId: ctx.activeThreadEnvironmentId,
+      input: { url },
+    }),
+  );
+  const settled = data !== null || error !== null;
+  // Only an answer that arrives while the card is on screen fades in.
+  const [settledAtMount] = useState(settled);
+  const { title, source } = linkPreviewText(url, data);
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      // The message's own text is what a selection copies and what find looks through.
+      data-markdown-copy=""
+      data-thread-find-ignore
+      className="relative my-1 flex h-14 w-72 max-w-full min-w-0 overflow-hidden rounded-lg bg-message-foreground/10 text-start text-message-foreground transition-colors hover:bg-message-foreground/16 focus-visible:outline-2 focus-visible:outline-ring"
+      onClick={(event) => {
+        if (event.button !== 0 || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        void openLink(url, { event }).catch(() => window.open(url, "_blank", "noopener"));
+      }}
+    >
+      <span aria-hidden className="size-14 shrink-0 bg-message-foreground/8" />
+      <span
+        // Without an answer yet the card stays blank for a moment, then shows the address alone.
+        key={settled ? "settled" : "waiting"}
+        className={cn(
+          "absolute inset-0 flex items-center",
+          !settledAtMount && "transition-opacity duration-200 starting:opacity-0",
+          !settled && "delay-1500",
+        )}
+      >
+        <span className="flex size-14 shrink-0 items-center justify-center">
+          <PreviewImage image={data?.image ?? null} />
+        </span>
+        <span className="min-w-0 flex-1 px-2.5">
+          <span className="line-clamp-2 text-xs leading-4 font-semibold" dir="auto">
+            {title}
+          </span>
+          <span className="block truncate text-2xs leading-4 opacity-70">{source}</span>
+        </span>
+      </span>
+    </a>
+  );
+}
+
+function PreviewImage({ image }: { readonly image: LinkPreview["image"] }) {
+  if (image === null) return <LinkIcon aria-hidden className="size-4 opacity-55" />;
+  return (
+    <img
+      src={image.dataUrl}
+      alt=""
+      draggable={false}
+      className={
+        image.kind === "photo"
+          ? "size-full object-cover"
+          : // A site's icon is drawn for a light tab; many are black on nothing.
+            "size-7 rounded-md bg-white object-contain"
+      }
+    />
+  );
+}

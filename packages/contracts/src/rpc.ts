@@ -474,6 +474,7 @@ import {
   HomeFeedSnapshot,
   HomeFeedUpdateInput,
 } from "./homeFeed.ts";
+import { LinkPreview, LinkPreviewInput } from "./linkPreview.ts";
 import {
   ProgressAnswerInput,
   ProgressError,
@@ -670,6 +671,7 @@ export const WS_METHODS = {
   connectAddressSet: "connectAddress.set",
   furAvatarsSubscribe: "furAvatars.subscribe",
   furAvatarsPreview: "furAvatars.preview",
+  linkPreviewsGet: "linkPreviews.get",
   homeFeedSubscribe: "homeFeed.subscribe",
   homeFeedUpdate: "homeFeed.update",
   homeFeedRefresh: "homeFeed.refresh",
@@ -1074,6 +1076,12 @@ const WsArtifactsSetPinnedRpc = Rpc.make(WS_METHODS.artifactsSetPinned, {
   payload: ArtifactsSetPinnedInput,
   error: ArtifactsRpcError,
 });
+const WsLinkPreviewsGetRpc = Rpc.make(WS_METHODS.linkPreviewsGet, {
+  payload: LinkPreviewInput,
+  success: LinkPreview,
+  error: EnvironmentAuthorizationError,
+});
+
 const HomeFeedRpcError = Schema.Union([HomeFeedError, EnvironmentAuthorizationError]);
 /** The home feed now, then again whenever a card or the check-in schedule changes. */
 const WsHomeFeedSubscribeRpc = Rpc.make(WS_METHODS.homeFeedSubscribe, {
@@ -2668,6 +2676,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsArtifactsSaveRenderRpc,
   WsArtifactsDeleteRpc,
   WsArtifactsSetPinnedRpc,
+  WsLinkPreviewsGetRpc,
   WsHomeFeedSubscribeRpc,
   WsHomeFeedUpdateRpc,
   WsHomeFeedRefreshRpc,

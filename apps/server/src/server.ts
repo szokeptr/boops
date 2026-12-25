@@ -98,6 +98,8 @@ import * as ProcessRunner from "./processRunner.ts";
 import * as GitManager from "./git/GitManager.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as Keybindings from "./keybindings.ts";
+import * as LinkPreviews from "./linkPreviews/LinkPreviews.ts";
+import * as PublicHttp from "./linkPreviews/PublicHttp.ts";
 import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
 import * as ServerOwnership from "./serverOwnership.ts";
 import * as AgentAwarenessRelay from "./relay/AgentAwarenessRelay.ts";
@@ -789,7 +791,12 @@ const layerRuntimeCoreDependencies = layerRuntimeCoreDependenciesBase.pipe(
   Layer.provideMerge(layerWorkspace),
   Layer.provideMerge(ProjectEnrichmentService.layer),
   Layer.provideMerge(
-    Layer.mergeAll(NativeAppIconResolver.layer, MediaThumbnails.layer, layerProjectFaviconResolver),
+    Layer.mergeAll(
+      NativeAppIconResolver.layer,
+      MediaThumbnails.layer,
+      LinkPreviews.layer.pipe(Layer.provide(PublicHttp.layer)),
+      layerProjectFaviconResolver,
+    ),
   ),
   Layer.provideMerge(layerRepositoryIdentityResolver),
   Layer.provideMerge(CodexManagedTokenBroker.layer),

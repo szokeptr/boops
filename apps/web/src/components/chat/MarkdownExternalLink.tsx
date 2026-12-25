@@ -78,24 +78,16 @@ export function MarkdownExternalLinkContent({
   bareUrlLabel?: string | null;
   children: ReactNode;
 }) {
-  if (bareUrlLabel) {
-    return (
-      <span className="whitespace-nowrap">
-        <MarkdownLinkFavicon host={host} />
-        {bareUrlLabel}
-      </span>
-    );
-  }
-
-  if (plainText) {
-    const leadingLength = leadingExternalLinkTextLength(plainText);
+  const text = bareUrlLabel ?? plainText;
+  if (text) {
+    const leadingLength = leadingExternalLinkTextLength(text);
     return (
       <>
         <span className="whitespace-nowrap">
           <MarkdownLinkFavicon host={host} />
-          {plainText.slice(0, leadingLength)}
+          {text.slice(0, leadingLength)}
         </span>
-        {breakableExternalLinkText(plainText.slice(leadingLength))}
+        {breakableExternalLinkText(text.slice(leadingLength))}
       </>
     );
   }

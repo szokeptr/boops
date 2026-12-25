@@ -71,6 +71,7 @@ import {
   useMessageBubbleMenu,
 } from "./MessageBubbleActions";
 import { MessageCopyButton } from "./MessageCopyButton";
+import { MessageLinkPreview } from "./MessageLinkPreview";
 import { canReplyToMessage, splitLeadingQuotes } from "./messageReply";
 import {
   MESSAGE_REACTION_BUBBLE_CLEARANCE,
@@ -1369,6 +1370,9 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
                     markdownCwd={ctx.markdownCwd}
                     collapsible={!folded}
                   />
+                  {folded ? null : (
+                    <MessageLinkPreview markdown={resolvedContext.text} author="user" />
+                  )}
                 </div>
               )}
             </div>
