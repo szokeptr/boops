@@ -6,7 +6,13 @@ import {
 import type { ThreadFeedEntry } from "../../lib/threadActivity";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { threadHasCaughtUpTo } from "@t3tools/client-runtime/state/threads";
-import { resolveUserMessageGrouping } from "@t3tools/client-runtime/user-message";
+import type { QueuedThreadRun } from "@t3tools/client-runtime/state/thread-workflows";
+import {
+  resolveUserMessageGrouping,
+  resolveUserMessagePresentation,
+} from "@t3tools/client-runtime/user-message";
+import * as DateTime from "effect/DateTime";
+import { serializeComposerMessageForServer } from "../../lib/composerContext";
 import type {
   AcknowledgedThreadMessage,
   QueuedThreadMessage,
@@ -27,6 +33,8 @@ export interface GuestPendingFeedEntry {
 export type PendingThreadFeedEntry = ThreadFeedEntry & {
   readonly pendingMessage?: QueuedThreadMessage;
   readonly acknowledged?: boolean;
+  /** The server holds the message until the bot's current turn ends. */
+  readonly queued?: boolean;
 };
 
 // An acknowledged row stops being pending once the thread catches up to it,
@@ -159,9 +167,9 @@ export function appendPendingThreadMessages(
         message: {
           id: pendingMessage.messageId,
           role: "user",
-          text: pendingMessage.text,
+          // What the server will echo; the draft's own text would redraw the bubble on delivery.
+          ...serializeComposerMessageForServer(pendingMessage.text, pendingMessage.context),
           attachments: [],
-          context: pendingMessage.context,
           createdAt: pendingMessage.createdAt,
           updatedAt: pendingMessage.createdAt,
           runId: null,
@@ -171,6 +179,64 @@ export function appendPendingThreadMessages(
         },
       })),
   ];
+}
+
+type QueuedConversationMessage = NonNullable<QueuedThreadRun["message"]>;
+const queuedRunRows = new WeakMap<QueuedConversationMessage, PendingThreadFeedEntry>();
+
+function queuedRunRow(message: QueuedConversationMessage): PendingThreadFeedEntry {
+  const cached = queuedRunRows.get(message);
+  if (cached) return cached;
+  const createdAt = DateTime.formatIso(message.createdAt);
+  const row: PendingThreadFeedEntry = {
+    type: "message",
+    id: message.id,
+    createdAt,
+    queued: true,
+    message: {
+      id: message.id,
+      role: "user",
+      text: message.text,
+      attachments: message.attachments,
+      ...(message.context ? { context: message.context } : {}),
+      createdAt,
+      updatedAt: DateTime.formatIso(message.updatedAt),
+      runId: message.runId,
+      streaming: false,
+      visibility: "local",
+      sourceThreadId: message.threadId,
+    },
+  };
+  queuedRunRows.set(message, row);
+  return row;
+}
+
+/**
+ * Keeps the user's own queued messages in a bot's conversation, where they were sent, until their
+ * turn starts and the timeline holds them. A send that joins the queue lands after them; any other
+ * send goes ahead of them, so it never changes places when the server confirms it.
+ */
+export function insertQueuedRunMessages(
+  rows: ReadonlyArray<PendingThreadFeedEntry>,
+  feed: ReadonlyArray<ThreadFeedEntry>,
+  queuedRuns: ReadonlyArray<QueuedThreadRun>,
+): ReadonlyArray<PendingThreadFeedEntry> {
+  if (queuedRuns.length === 0) return rows;
+  const shownIds = new Set<string>([...rows, ...feed].map((entry) => entry.id));
+  const queued = queuedRuns.flatMap(({ message }) =>
+    message?.createdBy === "user" &&
+    !shownIds.has(message.id) &&
+    // The conversation hides both once they run.
+    message.context?.call === undefined &&
+    !isCompactionCommandMessage(message) &&
+    resolveUserMessagePresentation(message).attribution === null
+      ? [queuedRunRow(message)]
+      : [],
+  );
+  if (queued.length === 0) return rows;
+  const joining = rows.findIndex((entry) => entry.pendingMessage?.dispatchMode === "queue");
+  const at = joining === -1 ? rows.length : joining;
+  return [...rows.slice(0, at), ...queued, ...rows.slice(at)];
 }
 
 /**

@@ -38,6 +38,7 @@ export function threadHasCaughtUpTo(
     readonly messages: ReadonlyArray<{ readonly id: string }> | undefined;
   },
 ): boolean {
-  if (write.sequence !== undefined && thread.sequence >= write.sequence) return true;
+  // The message lands one event before its timeline row, so holding it is not yet holding the write.
+  if (write.sequence !== undefined) return thread.sequence >= write.sequence;
   return thread.messages?.some((entry) => entry.id === write.messageId) ?? false;
 }

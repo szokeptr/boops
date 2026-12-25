@@ -43,6 +43,7 @@ import { ThreadBotExchangeRow } from "./ThreadBotExchangeRow";
 import { BotAnsweredQuestionCard } from "./BotAnsweredQuestionCard";
 import { ThreadRoutineRunsRow } from "./ThreadRoutineRunsRow";
 import { GuestBubbleTint, GuestMessageName } from "./guestMessageStyle";
+import { useThreadQueuedRuns } from "./ThreadQueueControl";
 import { ThreadGuestPendingMessage, useThreadGuestShare } from "./ThreadGuestShareBar";
 import { ConnectionRequestCard } from "./ConnectionRequestCard";
 import { LinkRequestCard } from "./LinkRequestCard";
@@ -180,6 +181,7 @@ import { useFilePreviewGallery, FilePreviewGallery } from "../../components/File
 import { assetImageSource } from "../../lib/assetImageSource";
 import { composerImageGallery } from "../../lib/composerImageGallery";
 import {
+  composerAttachmentInlineUri,
   isFileBackedComposerAttachment,
   type FileBackedComposerAttachment,
 } from "../../lib/composerImages";
@@ -212,6 +214,7 @@ import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { IOS_NAV_BAR_HEIGHT } from "../../lib/layoutMetrics";
 import { SYSTEM_FONT_FAMILY } from "../../lib/fontFamilies";
 import { scopedThreadKey } from "../../lib/scopedEntities";
+import { useDeadlinePassed } from "../../lib/clock";
 import { copyTextWithHaptic, tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { downloadAndShareAttachment } from "../../lib/attachmentDownload";
 import { mobileAssistantCitation } from "../../lib/composerCitation";
@@ -309,6 +312,7 @@ import {
 import {
   appendGuestPendingMessages,
   appendPendingThreadMessages,
+  insertQueuedRunMessages,
   createThreadFeedGrouping,
   isCompactionCommandFeedEntry,
   type GroupedThreadFeedRow,
@@ -511,6 +515,14 @@ async function waitForThreadShell(
   });
 }
 
+/** Most sends are confirmed well within this; a "Pending" that comes and goes reads as a blink. */
+const PENDING_LABEL_DELAY_MS = 1_000;
+
+function AfterPendingDelay(props: { readonly sentAt: string; readonly children: ReactNode }) {
+  const overdue = useDeadlinePassed(Date.parse(props.sentAt) + PENDING_LABEL_DELAY_MS);
+  return overdue ? props.children : null;
+}
+
 /** `mb-5`, the space after a message that ends its speaker's run. */
 const MESSAGE_GAP_HEIGHT = 20;
 
@@ -708,7 +720,9 @@ function MessageImage(props: {
 
 function MessageAttachmentImage(props: {
   readonly environmentId: EnvironmentId;
-  readonly attachmentId: string;
+  /** Null until the image is uploaded; `local` shows it meanwhile. */
+  readonly attachmentId: string | null;
+  readonly local?: QueuedThreadMessage["attachments"][number] | null;
   readonly name: string;
   readonly mimeType: string;
   readonly className: string;
@@ -720,21 +734,35 @@ function MessageAttachmentImage(props: {
 }) {
   const withGallery = useFilePreviewGallery();
   const sourceIdentifier = useId();
-  const resource = {
-    _tag: "attachment" as const,
-    attachmentId: props.attachmentId,
-    fileName: props.name,
-    mimeType: props.mimeType,
-  };
+  const local = props.local ?? null;
+  const localFile = local !== null && isFileBackedComposerAttachment(local) ? local : null;
+  const localPreview = useLocalAttachmentPreview(localFile);
+  const localUri =
+    local === null
+      ? null
+      : localFile !== null
+        ? localPreview.uri
+        : composerAttachmentInlineUri(local);
+  const resource =
+    props.attachmentId === null
+      ? null
+      : {
+          _tag: "attachment" as const,
+          attachmentId: props.attachmentId,
+          fileName: props.name,
+          mimeType: props.mimeType,
+        };
   const uri = useAssetUrl(props.environmentId, resource);
   const refreshAssetUrl = useRefreshAssetUrl(props.environmentId, resource);
   const retriedImage = useRef(false);
   const { handoff } = props;
+  // The composer already showed this image; reuse its pixels and shape instead of a blank box.
+  const heldUri = handoff?.uri ?? localUri;
   const source =
-    uri !== null
+    uri !== null && resource !== null
       ? assetImageSource(props.environmentId, resource, uri)
-      : handoff !== undefined
-        ? { uri: handoff.uri }
+      : heldUri != null
+        ? { uri: heldUri }
         : null;
 
   if (source === null) {
@@ -757,34 +785,38 @@ function MessageAttachmentImage(props: {
   return (
     <PresentationSource identifier={sourceIdentifier}>
       <MessageImage
-        key={props.attachmentId}
         source={source}
         className={props.className}
         maxWidth={props.maxWidth}
         height={props.height}
         accessibilityLabel={`Open ${props.name}`}
         {...handoffProps(handoff)}
-        onPress={() =>
-          props.onPressPreview(
-            withGallery({
-              kind: "image",
-              environmentId: props.environmentId,
-              resource,
-              name: props.name,
-              sourceIdentifier,
-              actionsSource: {
-                name: props.name,
-                mimeType: props.mimeType,
+        onPress={() => {
+          if (resource !== null) {
+            props.onPressPreview(
+              withGallery({
+                kind: "image",
                 environmentId: props.environmentId,
                 resource,
-              },
-            }),
-          )
-        }
+                name: props.name,
+                sourceIdentifier,
+                actionsSource: {
+                  name: props.name,
+                  mimeType: props.mimeType,
+                  environmentId: props.environmentId,
+                  resource,
+                },
+              }),
+            );
+            return;
+          }
+          const preview = local === null ? undefined : composerImageGallery([local])[0];
+          if (preview) props.onPressPreview(withGallery({ ...preview, sourceIdentifier }));
+        }}
         onLoad={(size) => {
           retriedImage.current = false;
-          if (handoff)
-            props.onImageLoad?.({ uri: handoff.uri, aspectRatio: size.width / size.height });
+          if (heldUri != null)
+            props.onImageLoad?.({ uri: heldUri, aspectRatio: size.width / size.height });
         }}
         onError={() => {
           if (retriedImage.current) return;
@@ -1047,40 +1079,32 @@ function UserMessageMedia(props: {
       const image = isImageAttachment(attachment);
       return {
         image,
-        content:
-          image && attachment.uploadedAttachmentId ? (
-            <MessageAttachmentImage
-              environmentId={props.environmentId}
-              attachmentId={attachment.uploadedAttachmentId}
-              name={attachment.name}
-              mimeType={attachment.mimeType}
-              {...imageProps(index)}
-              {...handoffProps(sentImageHandoff(props.messageId, index, attachment.id))}
-              onImageLoad={(loaded) => rememberSentImage(props.messageId, index, loaded)}
-              onPressPreview={props.onPressPreview}
-            />
-          ) : !image ? (
-            <UserMessageVideo
-              environmentId={props.environmentId}
-              messageId={props.messageId}
-              index={index}
-              local={isFileBackedComposerAttachment(attachment) ? attachment : null}
-              uploaded={
-                attachment.uploadedAttachmentId === undefined
-                  ? null
-                  : { ...attachment, type: "file", id: attachment.uploadedAttachmentId }
-              }
-              onPlaybackStart={props.onPlaybackStart}
-            />
-          ) : (
-            <PendingMessageImage
-              attachment={attachment}
-              {...imageProps(index)}
-              {...handoffProps(sentImageHandoff(props.messageId, index, attachment.id))}
-              onImageLoad={(image) => rememberSentImage(props.messageId, index, image)}
-              onPressPreview={props.onPressPreview}
-            />
-          ),
+        content: image ? (
+          <MessageAttachmentImage
+            environmentId={props.environmentId}
+            attachmentId={attachment.uploadedAttachmentId ?? null}
+            local={attachment}
+            name={attachment.name}
+            mimeType={attachment.mimeType}
+            {...imageProps(index)}
+            {...handoffProps(sentImageHandoff(props.messageId, index, attachment.id))}
+            onImageLoad={(loaded) => rememberSentImage(props.messageId, index, loaded)}
+            onPressPreview={props.onPressPreview}
+          />
+        ) : (
+          <UserMessageVideo
+            environmentId={props.environmentId}
+            messageId={props.messageId}
+            index={index}
+            local={isFileBackedComposerAttachment(attachment) ? attachment : null}
+            uploaded={
+              attachment.uploadedAttachmentId === undefined
+                ? null
+                : { ...attachment, type: "file", id: attachment.uploadedAttachmentId }
+            }
+            onPlaybackStart={props.onPlaybackStart}
+          />
+        ),
       };
     }),
     ...props.attachments.map((attachment, index) => ({
@@ -1154,45 +1178,6 @@ function UserMessageMedia(props: {
         </View>
       ))}
     </View>
-  );
-}
-
-function PendingMessageImage(props: {
-  readonly attachment: QueuedThreadMessage["attachments"][number];
-  readonly className: string;
-  readonly maxWidth?: number;
-  readonly height?: number;
-  readonly handoff?: SentImageHandoff;
-  readonly onImageLoad?: (image: SentImageHandoff) => void;
-  readonly onPressPreview: (source: FilePreviewSource) => void;
-}) {
-  const withGallery = useFilePreviewGallery();
-  const sourceIdentifier = useId();
-  const { attachment, handoff } = props;
-  const fileBacked = isFileBackedComposerAttachment(attachment);
-  const preview = useLocalAttachmentPreview(fileBacked ? attachment : null);
-  // The composer already showed this image; reuse its pixels and shape instead of a blank box.
-  const uri =
-    handoff?.uri ?? (fileBacked ? preview.uri : (attachment.dataUrl ?? attachment.previewUri));
-  return (
-    <PresentationSource identifier={sourceIdentifier}>
-      <MessageImage
-        key={attachment.id}
-        source={uri == null ? undefined : { uri }}
-        className={props.className}
-        maxWidth={props.maxWidth}
-        height={props.height}
-        accessibilityLabel={`Open ${attachment.name}`}
-        {...handoffProps(handoff)}
-        onLoad={(size) => {
-          if (uri) props.onImageLoad?.({ uri, aspectRatio: size.width / size.height });
-        }}
-        onPress={() => {
-          const source = composerImageGallery([attachment])[0];
-          if (source) props.onPressPreview(withGallery({ ...source, sourceIdentifier }));
-        }}
-      />
-    </PresentationSource>
   );
 }
 
@@ -1988,20 +1973,23 @@ function BubbleSwipeReply(props: {
   readonly author: string;
   readonly ownMessage: boolean;
   readonly iconColor: string | import("react-native").ColorValue;
-  readonly onReply: (reply: ComposerReply) => void;
+  /** Null while the message cannot be replied to, such as before it is sent. */
+  readonly onReply: ((reply: ComposerReply) => void) | null;
   readonly children: ReactNode;
 }) {
   const { environmentId, threadId, messageId, markdown, author, ownMessage, onReply } = props;
   const staticRow = useContext(ThreadFeedStaticRowContext);
-  const reply = () =>
-    replyTo(onReply, {
-      environmentId,
-      threadId,
-      messageId,
-      markdown,
-      author,
-      ...(ownMessage ? { role: "user" as const } : {}),
-    });
+  const reply =
+    onReply &&
+    (() =>
+      replyTo(onReply, {
+        environmentId,
+        threadId,
+        messageId,
+        markdown,
+        author,
+        ...(ownMessage ? { role: "user" as const } : {}),
+      }));
   if (staticRow) return props.children;
   return (
     <MessageSwipeReply iconColor={props.iconColor} onReply={reply}>
@@ -2197,8 +2185,8 @@ function renderFeedEntry(
     readonly workflowOpening: WorkflowOpening | null;
     readonly messageGrouping: GroupedThreadFeedRow["messageGrouping"];
     readonly directMessage: boolean;
-    /** Larger text gives the label a line of its own, or the next bubble would cover it. */
-    readonly statusFitsMessageGap: boolean;
+    /** The space under a user's message, tall enough for its status at any text size. */
+    readonly statusGapHeight: number;
     readonly conversationBot: { readonly name: string; readonly avatar: ProjectAvatar | null };
   },
 ) {
@@ -2483,9 +2471,10 @@ function renderFeedEntry(
     const styles =
       ownBubble?.markdownStyles ?? (isUser ? markdownStyles.user : markdownStyles.assistant);
     const timestampLabel = formatMessageTime(isUser ? message.createdAt : message.updatedAt);
-    // A DM's time markers carry when it was said; only a pending send is called out.
-    const showTimestamp =
-      !props.directMessage || Boolean(entry.pendingMessage && !entry.acknowledged);
+    const awaitingServer = Boolean(entry.pendingMessage && !entry.acknowledged);
+    const undelivered = entry.pendingMessage !== undefined || entry.queued === true;
+    // A DM's time markers carry when it was said; only a message still waiting is called out.
+    const showTimestamp = !props.directMessage || awaitingServer || entry.queued === true;
     const attachments = message.attachments ?? [];
     const hasReviewCommentContext = presentation.text.includes("<review_comment");
     // Android does not reposition children after maxWidth clamps bubbles; definite width prevents wide-block overlap.
@@ -2648,7 +2637,7 @@ function renderFeedEntry(
       const sentMessageEdit =
         props.onEditSentMessage != null &&
         props.unsettledTurnId === null &&
-        !entry.pendingMessage &&
+        !undelivered &&
         isEditableSentMessage(message)
           ? () => props.onEditSentMessage?.({ id: message.id, text: presentation.text })
           : undefined;
@@ -2661,7 +2650,7 @@ function renderFeedEntry(
       const onReplyToOwn =
         props.directMessage &&
         presentation.attribution === null &&
-        !entry.pendingMessage &&
+        !undelivered &&
         foldRowId === null &&
         presentation.text.trim().length > 0 &&
         !hasWideMarkdownBlock(renderedText, SIDEWAYS_BLOCK_OPTIONS)
@@ -2834,13 +2823,93 @@ function renderFeedEntry(
           Boolean(openSender || intentBadge || showTimestamp)
         : bubbleBodyVisible;
       // Inside the gap to the next message, so "Pending" can come and go without moving the list.
-      const statusInGap = props.directMessage && foldRowId === null && props.statusFitsMessageGap;
+      const statusInGap = props.directMessage && foldRowId === null;
+      const statusRow = (
+        <View
+          className={cn(
+            "flex-row items-center justify-end gap-1",
+            statusInGap ? "absolute right-0 bottom-0 pr-2" : "mt-1 pr-0.5",
+          )}
+          style={statusInGap ? { height: props.statusGapHeight } : undefined}
+        >
+          {openSender}
+          {/* Before the label: it leaves while the message sends, and the label must not slide. */}
+          {props.onEditPendingMessage !== null &&
+          entry.pendingMessage &&
+          !entry.acknowledged &&
+          !entry.pendingMessage.creation &&
+          entry.pendingMessage.messageId !== props.dispatchingMessageId ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Edit pending message"
+              hitSlop={8}
+              className={cn("w-7 items-center justify-center", statusInGap ? "h-full" : "h-7")}
+              onPress={() => {
+                if (entry.pendingMessage && props.onEditPendingMessage) {
+                  props.onEditPendingMessage(entry.pendingMessage);
+                }
+              }}
+            >
+              <SymbolView name="pencil" size={14} tintColor={iconSubtleColor} />
+            </Pressable>
+          ) : null}
+          {intentBadge ? (
+            <View
+              accessible
+              accessibilityLabel={intentBadge.accessibilityLabel}
+              className="flex-row items-center gap-1"
+            >
+              <SymbolView name="arrow.uturn.forward" size={12} tintColor={iconSubtleColor} />
+              <Text className="font-t3-medium text-xs text-foreground-secondary">
+                {intentBadge.label}
+              </Text>
+            </View>
+          ) : null}
+          {intentBadge && showTimestamp ? (
+            <Text
+              accessible={false}
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+              className="font-t3-medium text-xs text-foreground-secondary"
+            >
+              ·
+            </Text>
+          ) : null}
+          {showTimestamp ? (
+            <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
+              {awaitingServer ? "Pending" : entry.queued ? "Queued" : timestampLabel}
+            </Text>
+          ) : null}
+          {!props.directMessage && presentation.text.trim().length > 0 ? (
+            <UserMessageCopyButton
+              text={presentation.text}
+              onEdit={sentMessageEdit}
+              onCopy={
+                message.context && presentation.attribution !== "guest"
+                  ? () =>
+                      writeComposerContextClipboard(message.text, {
+                        version: 1,
+                        source: { environmentId: props.environmentId, messageId: message.id },
+                        records: message.context!.records,
+                      })
+                  : undefined
+              }
+              tintColor={iconSubtleColor}
+            />
+          ) : null}
+        </View>
+      );
       const userRow = (
         <Animated.View
           className={cn(
             "items-end",
-            props.messageGrouping.groupedWithNext ? "mb-1" : statusInGap ? "pb-5" : "mb-5",
+            props.messageGrouping.groupedWithNext ? "mb-1" : statusInGap ? undefined : "mb-5",
           )}
+          style={
+            statusInGap && !props.messageGrouping.groupedWithNext
+              ? { paddingBottom: props.statusGapHeight }
+              : undefined
+          }
           {...(enterAnimated ? { entering: FadeInDown.duration(220) } : {})}
         >
           {presentation.attribution === "t3code" ? (
@@ -2891,13 +2960,14 @@ function renderFeedEntry(
               className="items-end"
               style={{ maxWidth: props.duoColumns ? "85%" : props.userBubbleMaxWidth }}
             >
-              {fileCards.map((file) => {
+              {fileCards.map((file, index) => {
                 const pendingFile = pendingAttachments.find(
                   (attachment) => attachment.id === file.id,
                 );
                 return (
                   <MessageAttachmentFile
-                    key={file.id}
+                    // oxlint-disable-next-line react/no-array-index-key -- delivery re-ids attachments; a new key would remount the card
+                    key={index}
                     environmentId={props.environmentId}
                     attachment={
                       pendingFile?.uploadedAttachmentId
@@ -2920,7 +2990,7 @@ function renderFeedEntry(
               <ReactableBubble
                 messageId={message.id}
                 align="right"
-                reactable={!entry.pendingMessage}
+                reactable={!undelivered}
                 reactions={message.reactions}
                 onCopy={() => {
                   if (message.context && presentation.attribution !== "guest") {
@@ -2975,82 +3045,17 @@ function renderFeedEntry(
             )
           ) : null}
           {showStatusRow ? (
-            <View
-              className={cn(
-                "flex-row items-center justify-end gap-1",
-                statusInGap ? "absolute right-0 bottom-0 h-5 pr-2" : "mt-1 pr-0.5",
-              )}
-            >
-              {openSender}
-              {/* Before the label: it leaves while the message sends, and the label must not slide. */}
-              {props.onEditPendingMessage !== null &&
-              entry.pendingMessage &&
-              !entry.acknowledged &&
-              !entry.pendingMessage.creation &&
-              entry.pendingMessage.messageId !== props.dispatchingMessageId ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Edit pending message"
-                  hitSlop={8}
-                  className={cn("w-7 items-center justify-center", statusInGap ? "h-5" : "h-7")}
-                  onPress={() => {
-                    if (entry.pendingMessage && props.onEditPendingMessage) {
-                      props.onEditPendingMessage(entry.pendingMessage);
-                    }
-                  }}
-                >
-                  <SymbolView name="pencil" size={14} tintColor={iconSubtleColor} />
-                </Pressable>
-              ) : null}
-              {intentBadge ? (
-                <View
-                  accessible
-                  accessibilityLabel={intentBadge.accessibilityLabel}
-                  className="flex-row items-center gap-1"
-                >
-                  <SymbolView name="arrow.uturn.forward" size={12} tintColor={iconSubtleColor} />
-                  <Text className="font-t3-medium text-xs text-foreground-secondary">
-                    {intentBadge.label}
-                  </Text>
-                </View>
-              ) : null}
-              {intentBadge && showTimestamp ? (
-                <Text
-                  accessible={false}
-                  accessibilityElementsHidden
-                  importantForAccessibility="no"
-                  className="font-t3-medium text-xs text-foreground-secondary"
-                >
-                  ·
-                </Text>
-              ) : null}
-              {showTimestamp ? (
-                <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
-                  {entry.pendingMessage && !entry.acknowledged ? "Pending" : timestampLabel}
-                </Text>
-              ) : null}
-              {!props.directMessage && presentation.text.trim().length > 0 ? (
-                <UserMessageCopyButton
-                  text={presentation.text}
-                  onEdit={sentMessageEdit}
-                  onCopy={
-                    message.context && presentation.attribution !== "guest"
-                      ? () =>
-                          writeComposerContextClipboard(message.text, {
-                            version: 1,
-                            source: { environmentId: props.environmentId, messageId: message.id },
-                            records: message.context!.records,
-                          })
-                      : undefined
-                  }
-                  tintColor={iconSubtleColor}
-                />
-              ) : null}
-            </View>
+            props.directMessage && awaitingServer ? (
+              <AfterPendingDelay sentAt={message.createdAt}>{statusRow}</AfterPendingDelay>
+            ) : (
+              statusRow
+            )
           ) : null}
         </Animated.View>
       );
-      return onReplyToOwn ? (
+      // Wrapped before it can be replied to: adding the wrapper later would remount the bubble and
+      // play its entrance again.
+      return props.directMessage ? (
         <BubbleSwipeReply
           environmentId={props.environmentId}
           threadId={props.threadId}
@@ -3080,7 +3085,7 @@ function renderFeedEntry(
         !message.streaming &&
         renderedText.trim().length > 0 &&
         !hasWideMarkdownBlock(renderedText, SIDEWAYS_BLOCK_OPTIONS)
-          ? props.onReply
+          ? (props.onReply ?? null)
           : null;
       const bubble = (
         <Animated.View
@@ -3150,7 +3155,7 @@ function renderFeedEntry(
           </ReactableBubble>
         </Animated.View>
       );
-      return onReply ? (
+      return (
         <BubbleSwipeReply
           environmentId={props.environmentId}
           threadId={props.threadId}
@@ -3163,8 +3168,6 @@ function renderFeedEntry(
         >
           {bubble}
         </BubbleSwipeReply>
-      ) : (
-        bubble
       );
     }
     return (
@@ -3469,12 +3472,17 @@ function useThreadFeedPresentation(
   expandedWorkGroups: Record<string, boolean>,
 ) {
   const [feedCache] = useState(createThreadFeedCache);
+  const queuedRuns = useThreadQueuedRuns(props.directMessage ? props.detailRef : null);
   if (props.directMessage) {
     return withTimeMarkers(
-      appendPendingThreadMessages(
-        deriveDirectMessageFeed(props.feed, props.directMessage.parentProjectId),
+      insertQueuedRunMessages(
+        appendPendingThreadMessages(
+          deriveDirectMessageFeed(props.feed, props.directMessage.parentProjectId),
+          props.feed,
+          props.queuedMessages,
+        ),
         props.feed,
-        props.queuedMessages,
+        queuedRuns,
       ),
     );
   }
@@ -3633,9 +3641,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     baseFontSize: appearance.baseFontSize,
     fontScale,
   });
-  const statusFitsMessageGap =
-    scaledTypographyLineHeight(MOBILE_TYPOGRAPHY.label, appearance.baseFontSize) * fontScale <=
-    MESSAGE_GAP_HEIGHT;
+  const statusGapHeight = Math.max(
+    MESSAGE_GAP_HEIGHT,
+    scaledTypographyLineHeight(MOBILE_TYPOGRAPHY.label, appearance.baseFontSize) * fontScale,
+  );
   const settledPaneWidth = useWorkspaceSettledContentWidth();
   const splitLayout = (props.layoutVariant ?? "compact") !== "compact";
   // The next feed in the same pane opens at the size the last one measured, so its first
@@ -4727,7 +4736,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           {renderFeedEntry(info, {
             messageGrouping: info.item.messageGrouping,
             directMessage: Boolean(props.directMessage),
-            statusFitsMessageGap,
+            statusGapHeight,
             conversationBot,
             environmentId: props.environmentId,
             dispatchingMessageId: props.dispatchingMessageId,
