@@ -6,7 +6,10 @@ import {
 import type { ThreadFeedEntry } from "../../lib/threadActivity";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { threadHasCaughtUpTo } from "@t3tools/client-runtime/state/threads";
-import type { QueuedThreadRun } from "@t3tools/client-runtime/state/thread-workflows";
+import type {
+  QueuedThreadRun,
+  ThreadQueueWorkflowState,
+} from "@t3tools/client-runtime/state/thread-workflows";
 import {
   resolveUserMessageGrouping,
   resolveUserMessagePresentation,
@@ -91,6 +94,20 @@ export function createThreadFeedGrouping() {
         ? entry.message
         : undefined;
     };
+    // A steer above the queue keeps its own status, which only the last bubble of a group shows.
+    const endsAboveQueue = (index: number) => {
+      const entry = feed[index];
+      const next = feed[index + 1];
+      return (
+        entry?.type === "message" &&
+        next?.type === "message" &&
+        next.queued === true &&
+        entry.queued !== true &&
+        (entry.pendingMessage !== undefined ||
+          entry.message.inputIntent === "steer" ||
+          entry.message.inputIntent === "promoted_queued_to_steer")
+      );
+    };
     return feed.map((entry, index) => {
       const message = groupingMessage(index);
       const grouping =
@@ -104,8 +121,12 @@ export function createThreadFeedGrouping() {
             ? ungrouped
             : resolveUserMessageGrouping(
                 message,
-                index - 1 === options.setupAnchorIndex ? undefined : groupingMessage(index - 1),
-                index === options.setupAnchorIndex ? undefined : groupingMessage(index + 1),
+                index - 1 === options.setupAnchorIndex || endsAboveQueue(index - 1)
+                  ? undefined
+                  : groupingMessage(index - 1),
+                index === options.setupAnchorIndex || endsAboveQueue(index)
+                  ? undefined
+                  : groupingMessage(index + 1),
               );
       const previous = rows.get(entry);
       if (
@@ -211,6 +232,8 @@ function queuedRunRow(message: QueuedConversationMessage): PendingThreadFeedEntr
   return row;
 }
 
+export type ThreadFeedQueue = Pick<ThreadQueueWorkflowState, "queuedRuns" | "queuesFollowUps">;
+
 /**
  * Keeps the user's own queued messages in a bot's conversation, where they were sent, until their
  * turn starts and the timeline holds them. A send that joins the queue lands after them; any other
@@ -219,11 +242,11 @@ function queuedRunRow(message: QueuedConversationMessage): PendingThreadFeedEntr
 export function insertQueuedRunMessages(
   rows: ReadonlyArray<PendingThreadFeedEntry>,
   feed: ReadonlyArray<ThreadFeedEntry>,
-  queuedRuns: ReadonlyArray<QueuedThreadRun>,
+  queue: ThreadFeedQueue | undefined,
 ): ReadonlyArray<PendingThreadFeedEntry> {
-  if (queuedRuns.length === 0) return rows;
+  if (queue === undefined || queue.queuedRuns.length === 0) return rows;
   const shownIds = new Set<string>([...rows, ...feed].map((entry) => entry.id));
-  const queued = queuedRuns.flatMap(({ message }) =>
+  const queued = queue.queuedRuns.flatMap(({ message }) =>
     message?.createdBy === "user" &&
     !shownIds.has(message.id) &&
     // The conversation hides both once they run.
@@ -234,7 +257,11 @@ export function insertQueuedRunMessages(
       : [],
   );
   if (queued.length === 0) return rows;
-  const joining = rows.findIndex((entry) => entry.pendingMessage?.dispatchMode === "queue");
+  const joining = rows.findIndex(
+    ({ pendingMessage }) =>
+      pendingMessage !== undefined &&
+      (queue.queuesFollowUps || pendingMessage.dispatchMode === "queue"),
+  );
   const at = joining === -1 ? rows.length : joining;
   return [...rows.slice(0, at), ...queued, ...rows.slice(at)];
 }

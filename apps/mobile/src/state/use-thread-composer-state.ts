@@ -796,7 +796,7 @@ export function useThreadComposerState() {
     feedbackSubmissions,
     dismissFeedback,
     selectedThreadFeed,
-    queuedRuns: queueWorkflow?.queuedRuns,
+    queue: queueWorkflow ?? undefined,
     selectedThreadActivityRun,
     selectedThreadAnnouncedRun,
     selectedThreadDetailBehindShell,
