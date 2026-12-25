@@ -48,11 +48,12 @@ export function webLinkHost(url: URL): string {
   return url.host.toLowerCase().replace(/^www\./, "");
 }
 
-/** The address without its scheme, query and fragment, which rarely say where a link goes. */
-function shortAddress(host: string, pathname: string): string {
-  let path = pathname;
+/** The address without its scheme and tracking: a query counts only when the path says too little. */
+function shortAddress(host: string, url: URL): string {
+  const needsQuery = url.pathname.split("/").filter(Boolean).length <= 1;
+  let path = needsQuery ? `${url.pathname}${url.search}` : url.pathname;
   try {
-    path = decodeURI(pathname);
+    path = decodeURI(path);
   } catch {}
   const address = [...`${host}${path}`.replace(/\/+$/, "")];
   return address.length <= ADDRESS_MAX_LENGTH
@@ -64,7 +65,7 @@ function shortAddress(host: string, pathname: string): string {
 export function webLinkLabel(url: URL): string {
   const host = webLinkHost(url);
   if (host === "github.com") return githubLabel(url.pathname);
-  return googleLabel(host, url.pathname) ?? shortAddress(host, url.pathname);
+  return googleLabel(host, url.pathname) ?? shortAddress(host, url);
 }
 
 /**

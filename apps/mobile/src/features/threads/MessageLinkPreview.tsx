@@ -53,7 +53,7 @@ function LinkPreviewCard(
       accessibilityRole="link"
       accessibilityLabel={`${title}, ${source}`}
       onPress={() => props.onLinkPress?.(url)}
-      className="overflow-hidden rounded-[10px] active:opacity-70"
+      className="mt-0.5 overflow-hidden rounded-[10px] active:opacity-70"
       style={{
         height,
         minWidth: available > 0 ? Math.min(CARD_MIN_WIDTH, available) : CARD_MIN_WIDTH,
@@ -79,7 +79,7 @@ function LinkPreviewCard(
         <View className="min-w-0 flex-1 px-2.5">
           <Text
             numberOfLines={2}
-            className="font-t3-bold text-[14px] leading-[17px]"
+            className="font-t3-medium text-[14px] leading-[17px]"
             style={{ color: inkColor }}
           >
             {title}
