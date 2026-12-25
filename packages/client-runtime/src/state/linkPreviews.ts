@@ -22,9 +22,9 @@ export function createLinkPreviewEnvironmentAtoms<R, E>(
       persistence: persistQuery(LinkPreview),
       staleTimeMs: STALE_TIME_MS,
       idleTtlMs: IDLE_TTL_MS,
-      // A sent message keeps the preview it had; only a link that showed nothing is asked again.
+      // A message keeps the preview it had; only one that may still say more is asked for again.
       execute: (input, _emit, previous) =>
-        Option.isSome(previous) && previous.value.title !== null
+        Option.isSome(previous) && previous.value.complete
           ? Effect.succeed(previous.value)
           : request(WS_METHODS.linkPreviewsGet, input),
     }),

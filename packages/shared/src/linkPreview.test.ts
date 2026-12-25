@@ -7,7 +7,6 @@ const POST = "https://x.com/theo/status/2136193752117252340?s=46";
 describe("messagePreviewUrl", () => {
   it.each([
     ["a link under a line of text", `run these on relay:\n\n${POST}`, POST],
-    ["the first of several links", `${POST}\nhttps://example.com/b`, POST],
     ["a link inside a sentence", `look at ${POST}, wow`, POST],
     ["a link in brackets", "(see https://example.com/a)", "https://example.com/a"],
     [
@@ -16,34 +15,35 @@ describe("messagePreviewUrl", () => {
       "https://en.wikipedia.org/wiki/Budapest_(film)",
     ],
     ["an address without a scheme", "www.example.com/a", "http://www.example.com/a"],
-    ["the first public link", `http://localhost:3000 and ${POST}`, POST],
-    ["no labelled link", "[the post](https://example.com/a)", null],
-    ["no link in code", "run `curl https://example.com/a`", null],
-    ["no link in a code block", "```\ncurl https://example.com/a\n```", null],
-    ["no text without a link", "lunch at 12?", null],
-  ])("previews %s in the user's message", (_, text, expected) => {
-    expect(messagePreviewUrl(text, "user")).toBe(expected);
-  });
-
-  it.each([
-    ["its only link, pasted as an address", `found it: ${POST}`, POST],
+    ["the same link written twice", `${POST}\n\n${POST}`, POST],
     [
-      "its only link, labelled on a line of its own",
+      "a labelled link on a line of its own",
       "booked!\n\n[Kiosk Budapest](https://kiosk.hu/a)",
       "https://kiosk.hu/a",
     ],
-    ["the same link written twice", `${POST}\n\n${POST}`, POST],
-    ["no labelled link inside a sentence", "opened [the PR](https://example.com/a) for you", null],
-    ["no labelled link in a list", "- [Kiosk](https://kiosk.hu/a)", null],
-    ["no reply with two links", `${POST} or https://example.com/b`, null],
+    [
+      "an address with escapes",
+      "[Foo](https://example.com/Foo\\_bar?a=1&amp;b=2)",
+      "https://example.com/Foo_bar?a=1&b=2",
+    ],
+    ["no message with two links", `${POST}\nhttps://example.com/b`, null],
     [
       "no list of sources",
       "Sources:\n- [One](https://example.com/1)\n- [Two](https://example.com/2)",
       null,
     ],
+    ["no labelled link inside a sentence", "opened [the PR](https://example.com/a) for you", null],
+    ["no labelled link in a list", "- [Kiosk](https://kiosk.hu/a)", null],
+    ["no document that needs its owner", "https://docs.google.com/document/d/abc/edit", null],
+    ["no link on this machine", "is http://localhost:3000/a up?", null],
+    ["no link in code", "run `curl https://example.com/a`", null],
+    ["no link in double-quoted code", "run ``curl https://example.com/a``", null],
+    ["no link in a code block", "```\ncurl https://example.com/a\n```", null],
+    ["no link in a comment", "<!-- https://example.com/a --> hi", null],
     ["no image", "![a chart](https://example.com/chart.png)", null],
-  ])("previews %s in a reply", (_, text, expected) => {
-    expect(messagePreviewUrl(text, "bot")).toBe(expected);
+    ["no text without a link", "lunch at 12?", null],
+  ])("previews %s", (_, text, expected) => {
+    expect(messagePreviewUrl(text)).toBe(expected);
   });
 });
 
@@ -70,7 +70,7 @@ describe("previewableUrl", () => {
 
 describe("linkPreviewText", () => {
   it.each([
-    ["before the page answers", null, "x.com/theo/status/2136193752117252340", "x.com"],
+    ["before the page answers", null, "x.com", null],
     [
       "with a title and an author",
       { title: "USE IT!!!", byline: "Theo - t3.gg" },
@@ -95,11 +95,9 @@ describe("linkPreviewText", () => {
       "Erős szél jön az ünnepekre",
     ],
     ["https://github.com/acme/my-very-long-repo", "GitHub acme/my-very-long-repo"],
-    ["https://example.com/a-short-page", "example.com/a-short-page"],
-    ["https://example.com/order/8f14e45f-ceea-467f-a83c-0123456789ab", null],
+    ["https://example.com/a-short-page", "example.com"],
+    ["https://example.com/order/8f14e45f-ceea-467f-a83c-0123456789ab", "example.com"],
   ])("reads what %s spells out", (href, title) => {
-    expect(linkPreviewText(href, null).title).toBe(
-      title ?? href.replace("https://", "").slice(0, 43) + "…",
-    );
+    expect(linkPreviewText(href, null).title).toBe(title);
   });
 });

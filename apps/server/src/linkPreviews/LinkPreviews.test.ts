@@ -105,6 +105,7 @@ describe("LinkPreviews", () => {
             title: 'Dinner & a film — "tonight"',
             byline: null,
             image: SMALL_PHOTO,
+            complete: true,
           });
         }),
     ),
@@ -147,8 +148,51 @@ describe("LinkPreviews", () => {
           title: null,
           byline: null,
           image: SMALL_ICON,
+          complete: false,
         });
       }),
+    ),
+  );
+
+  it.effect("prefers the site's icon to a banner of words, and asks again for a lost picture", () =>
+    run(
+      {
+        "https://docs.example.com/a": () =>
+          html(
+            `<title>Install - Example</title><link rel="icon" href="/icon.png">
+             <meta property="og:image" content="https://og.example.com/?title=Install">`,
+          ),
+        "https://docs.example.com/icon.png": png,
+        "https://og.example.com/?title=Install": png,
+        "https://www.example.com/b": () =>
+          html(`<title>B</title><meta property="og:image" content="/gone.jpg">`),
+      },
+      () =>
+        Effect.gen(function* () {
+          assert.deepStrictEqual(yield* get("https://docs.example.com/a"), {
+            title: "Install",
+            byline: null,
+            image: SMALL_ICON,
+            complete: true,
+          });
+          assert.strictEqual((yield* get("https://www.example.com/b")).complete, false);
+        }),
+    ),
+  );
+
+  it.effect.each([
+    ["a tag that never closes", "<meta ".repeat(100_000)],
+    ["a tag of one endless word", `<meta ${"a".repeat(500_000)}>`],
+    ["a title that never closes", "<title ".repeat(100_000)],
+  ])("is not held up by %s", ([, hostile]) =>
+    run(
+      {
+        "https://www.example.com/a": () => html(`<meta name="og:title" content="Fine">${hostile}`),
+      },
+      () =>
+        Effect.gen(function* () {
+          assert.strictEqual((yield* get("https://www.example.com/a")).title, "Fine");
+        }),
     ),
   );
 
@@ -197,6 +241,7 @@ describe("LinkPreviews", () => {
             title: "USE IT!!! It's hard",
             byline: "Theo - t3.gg",
             image: SMALL_PHOTO,
+            complete: true,
           });
         }),
     ),
@@ -217,6 +262,7 @@ describe("LinkPreviews", () => {
             title: "Fix it",
             byline: "acme/app#12",
             image: SMALL_PHOTO,
+            complete: true,
           });
         }),
     ),

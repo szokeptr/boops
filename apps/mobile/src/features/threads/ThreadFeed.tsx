@@ -2302,7 +2302,6 @@ function renderFeedEntry(
           />
           <MessageLinkPreview
             markdown={entry.text}
-            author="bot"
             environmentId={props.environmentId}
             inkColor={markdownStyles.assistant.nativeTextStyle.color}
             onLinkPress={props.markdownLinkHandlers.onLinkPress}
@@ -2832,7 +2831,6 @@ function renderFeedEntry(
                   {foldRowId === null ? (
                     <MessageLinkPreview
                       markdown={withoutQuotes(presentation.text)}
-                      author="user"
                       environmentId={props.environmentId}
                       inkColor={styles.nativeTextStyle.color}
                       onLinkPress={props.markdownLinkHandlers.onLinkPress}
@@ -3182,7 +3180,6 @@ function renderFeedEntry(
                 {message.streaming ? null : (
                   <MessageLinkPreview
                     markdown={renderedText}
-                    author="bot"
                     environmentId={props.environmentId}
                     inkColor={styles.nativeTextStyle.color}
                     onLinkPress={props.markdownLinkHandlers.onLinkPress}
@@ -3241,7 +3238,6 @@ function renderFeedEntry(
             {message.streaming ? null : (
               <MessageLinkPreview
                 markdown={renderedText}
-                author="bot"
                 environmentId={props.environmentId}
                 inkColor={styles.nativeTextStyle.color}
                 onLinkPress={props.markdownLinkHandlers.onLinkPress}

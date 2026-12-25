@@ -2197,6 +2197,11 @@ code {
   color: var(--info-foreground);
 }
 
+/* The card under a link already shows whose it is. */
+[data-message-bubble]:has([data-link-preview]) [data-link-favicon] {
+  display: none;
+}
+
 /* Your bubble wears the bot's colour, where only its own ink is sure to read. */
 .chat-markdown.user-message-markdown
   a:not(.chat-markdown-file-link, :has([data-slot="context-chip-label"])) {

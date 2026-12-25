@@ -13,11 +13,10 @@ import { TimelineRowCtx } from "./timelineRowContext";
 /** The card under a message for the one link it previews, or nothing. */
 export const MessageLinkPreview = memo(function MessageLinkPreview(props: {
   readonly markdown: string;
-  readonly author: "user" | "bot";
 }) {
   // A guest reads through their own route, which has no way to ask about a link.
   const guest = use(TimelineRowCtx).turnItemSource !== undefined;
-  const url = guest ? null : messagePreviewUrl(props.markdown, props.author);
+  const url = guest ? null : messagePreviewUrl(props.markdown);
   return url === null ? null : <LinkPreviewCard key={url} url={url} />;
 });
 
@@ -41,6 +40,7 @@ function LinkPreviewCard({ url }: { readonly url: string }) {
       rel="noopener noreferrer"
       // The message's own text is what a selection copies and what find looks through.
       data-markdown-copy=""
+      data-link-preview=""
       data-thread-find-ignore
       className={cn(
         "relative my-1 flex h-14 min-w-[min(18rem,62cqw)] overflow-hidden rounded-lg bg-message-foreground/10 text-start text-message-foreground transition-colors hover:bg-message-foreground/16 focus-visible:outline-2 focus-visible:outline-ring",
@@ -70,7 +70,9 @@ function LinkPreviewCard({ url }: { readonly url: string }) {
           <span className="line-clamp-2 text-xs leading-4 font-medium" dir="auto">
             {title}
           </span>
-          <span className="block truncate text-2xs leading-4 opacity-70">{source}</span>
+          {source === null ? null : (
+            <span className="block truncate text-2xs leading-4 opacity-70">{source}</span>
+          )}
         </span>
       </span>
     </a>

@@ -19,7 +19,6 @@ const ICON_SIZE = 30;
 
 interface MessageLinkPreviewProps {
   readonly markdown: string;
-  readonly author: "user" | "bot";
   readonly environmentId: EnvironmentId;
   /** The bubble's ink; the card tints itself from it so it reads on any bubble color. */
   readonly inkColor: string;
@@ -29,13 +28,13 @@ interface MessageLinkPreviewProps {
 }
 
 /** The card under a message for the one link it previews, or nothing. */
-export function MessageLinkPreview({ markdown, author, ...card }: MessageLinkPreviewProps) {
-  const url = messagePreviewUrl(markdown, author);
+export function MessageLinkPreview({ markdown, ...card }: MessageLinkPreviewProps) {
+  const url = messagePreviewUrl(markdown);
   return url === null ? null : <LinkPreviewCard key={url} url={url} {...card} />;
 }
 
 function LinkPreviewCard(
-  props: Omit<MessageLinkPreviewProps, "markdown" | "author"> & { readonly url: string },
+  props: Omit<MessageLinkPreviewProps, "markdown"> & { readonly url: string },
 ) {
   const { url, inkColor, environmentId } = props;
   const { data, error } = useEnvironmentQuery(
@@ -52,9 +51,9 @@ function LinkPreviewCard(
   return (
     <Pressable
       accessibilityRole="link"
-      accessibilityLabel={`${title}, ${source}`}
+      accessibilityLabel={source === null ? title : `${title}, ${source}`}
       onPress={() => props.onLinkPress?.(url)}
-      className="mt-0.5 overflow-hidden rounded-[10px] active:opacity-70"
+      className="mt-0.5 mb-[3px] overflow-hidden rounded-[10px] active:opacity-70"
       style={{
         height,
         minWidth: available > 0 ? Math.min(CARD_MIN_WIDTH, available) : CARD_MIN_WIDTH,
@@ -85,13 +84,15 @@ function LinkPreviewCard(
           >
             {title}
           </Text>
-          <Text
-            numberOfLines={1}
-            className="text-[12px] leading-[16px]"
-            style={{ color: themeColorWithAlpha(inkColor, 0.7) }}
-          >
-            {source}
-          </Text>
+          {source === null ? null : (
+            <Text
+              numberOfLines={1}
+              className="text-[12px] leading-[16px]"
+              style={{ color: themeColorWithAlpha(inkColor, 0.7) }}
+            >
+              {source}
+            </Text>
+          )}
         </View>
       </Animated.View>
     </Pressable>
