@@ -7,6 +7,7 @@ import { DEFAULT_PROVIDER_INTERACTION_MODE, DEFAULT_RUNTIME_MODE } from "@t3tool
 import { Atom } from "effect/reactivity";
 import * as DateTime from "effect/DateTime";
 
+import { serializeComposerMessageForServer } from "../lib/composerContext";
 import { deriveThreadTitleFromPrompt } from "../lib/projectThreadStartTurn";
 import { scopedThreadKey } from "../lib/scopedEntities";
 import { appAtomRegistry } from "./atom-registry";
@@ -124,8 +125,7 @@ export function pendingThreadCreationMessage(message: QueuedThreadMessage): Loca
   return {
     id: message.messageId,
     role: "user",
-    text: message.text,
-    context: message.context,
+    ...serializeComposerMessageForServer(message.text, message.context),
     // Local draft ids cannot resolve server-side and would spin forever on rejected creation.
     streaming: false,
     createdAt: message.createdAt,

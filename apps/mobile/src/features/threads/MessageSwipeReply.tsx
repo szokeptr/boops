@@ -47,7 +47,8 @@ function armedHaptic() {
  * row settles back.
  */
 export function MessageSwipeReply(props: {
-  readonly onReply: () => void;
+  /** Null turns the gesture off and leaves the row mounted. */
+  readonly onReply: (() => void) | null;
   readonly iconColor: string | ColorValue;
   readonly children: ReactNode;
 }) {
@@ -65,6 +66,7 @@ export function MessageSwipeReply(props: {
   );
 
   const gesture = usePanGesture({
+    enabled: onReply !== null,
     activeOffsetX: -ACTIVATE_AT,
     failOffsetX: ACTIVATE_AT,
     failOffsetY: FAIL_OFFSET_Y,
@@ -84,7 +86,7 @@ export function MessageSwipeReply(props: {
       }
     },
     onDeactivate: (event) => {
-      if (!event.canceled && armed.value) runOnJS(onReply)();
+      if (onReply && !event.canceled && armed.value) runOnJS(onReply)();
     },
     onFinalize: () => {
       armed.set(false);
@@ -132,9 +134,9 @@ export function MessageSwipeReply(props: {
         <Animated.View
           collapsable={false}
           style={rowStyle}
-          accessibilityActions={REPLY_ACTIONS}
+          accessibilityActions={onReply ? REPLY_ACTIONS : undefined}
           onAccessibilityAction={({ nativeEvent }) => {
-            if (nativeEvent.actionName === "reply") onReply();
+            if (nativeEvent.actionName === "reply") onReply?.();
           }}
         >
           {props.children}

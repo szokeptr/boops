@@ -7,11 +7,16 @@ import {
   ProjectId,
   ThreadId,
 } from "@t3tools/contracts";
+import type { QueuedThreadRun } from "@t3tools/client-runtime/state/thread-workflows";
+import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
+import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
+import * as DateTime from "effect/DateTime";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
 import {
   appendAcceptedThreadMessages,
   appendPendingThreadMessages,
   createThreadFeedGrouping,
+  insertQueuedRunMessages,
   isCompactionCommandFeedEntry,
   selectPendingAcknowledgedMessages,
 } from "./pending-thread-feed";
@@ -216,18 +221,75 @@ describe("pending timeline messages", () => {
     expect(appendPendingThreadMessages([], [delivered], [queued])).toEqual([]);
   });
 
+  it("shows an image-only send the way the server echoes it", () => {
+    const imageReference = formatComposerContextReference({
+      kind: "image",
+      contextId: ComposerContextId.make("photo"),
+      label: "photo.jpeg",
+    });
+    const [row] = appendPendingThreadMessages(
+      [],
+      [],
+      [{ ...pending("photo"), text: imageReference }],
+    );
+    if (row?.type !== "message") throw new Error("Expected a message row");
+    expect(resolveUserMessagePresentation(row.message).text).toBe("");
+  });
+
+  it("keeps the user's queued messages where their turn will show them", () => {
+    const at = DateTime.makeUnsafe("2026-09-06T10:00:00.000Z");
+    const queuedRun = (id: string, message: object = {}) =>
+      ({
+        messageId: MessageId.make(id),
+        message: {
+          id: MessageId.make(id),
+          threadId: ThreadId.make("thread"),
+          role: "user",
+          text: id,
+          attachments: [],
+          runId: null,
+          createdBy: "user",
+          creationSource: "mobile",
+          createdAt: at,
+          updatedAt: at,
+          ...message,
+        },
+      }) as unknown as QueuedThreadRun;
+    const rows = appendPendingThreadMessages(
+      [],
+      [],
+      [pending("steer"), { ...pending("joins-queue"), dispatchMode: "queue" }, pending("landing")],
+    );
+    const runs = [
+      queuedRun("queued"),
+      queuedRun("landing"),
+      queuedRun("wake", { createdBy: "system" }),
+      queuedRun("compact", { text: "/compact" }),
+      queuedRun("call", { context: { version: 1, records: [], call: { kind: "request" } } }),
+    ];
+    const shown = insertQueuedRunMessages(rows, [], runs);
+    expect(shown.map((row) => row.id)).toEqual(["steer", "queued", "joins-queue", "landing"]);
+    expect(shown[1]?.queued).toBe(true);
+    // The same row object, so streaming above it does not redraw the bubble.
+    expect(insertQueuedRunMessages(rows, [], runs)[1]).toBe(shown[1]);
+    expect(insertQueuedRunMessages([], [shown[1]!], runs).map((row) => row.id)).toEqual([
+      "landing",
+    ]);
+  });
+
   it("stops showing an acknowledged message once the thread catches up, even when the feed hides it", () => {
     // A rolled-back or cancelled queued run keeps its message in projection.messages
     // while its user_message item leaves the visible feed.
     const echoed = pending("rolled-back");
     // A bounded projection pages an applied message out; it must not come back as pending.
     const pagedOut = { ...pending("paged-out"), sequence: 40 };
+    // The message event lands before the timeline row it belongs to.
     const waiting = { ...pending("waiting"), sequence: 50 };
     const shown = selectPendingAcknowledgedMessages([echoed, pagedOut, waiting], {
       threadKey: "env:thread",
       queuedMessages: [],
       sequence: 45,
-      projectedMessages: [{ id: echoed.messageId }],
+      projectedMessages: [{ id: echoed.messageId }, { id: waiting.messageId }],
     });
     expect(shown).toEqual([waiting]);
     expect(appendPendingThreadMessages([], [], shown).map((entry) => entry.id)).toEqual([
