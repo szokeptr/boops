@@ -68,7 +68,7 @@ function LinkPreviewCard(
       <Animated.View
         // Without an answer yet the card stays blank for a moment, then shows the address alone.
         key={settled ? "settled" : "waiting"}
-        entering={settledAtMount ? undefined : FadeIn.duration(220).delay(settled ? 0 : 1500)}
+        entering={settledAtMount ? undefined : FadeIn.duration(220).delay(settled ? 0 : 4000)}
         pointerEvents="none"
         className="flex-row items-center"
         style={StyleSheet.absoluteFill}

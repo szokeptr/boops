@@ -56,7 +56,7 @@ function LinkPreviewCard({ url }: { readonly url: string }) {
         className={cn(
           "absolute inset-0 flex items-center",
           !settledAtMount && "transition-opacity duration-200 starting:opacity-0",
-          !settled && "delay-1500",
+          !settled && "delay-4000",
         )}
       >
         <span className="flex size-14 shrink-0 items-center justify-center">
