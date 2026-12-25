@@ -42,6 +42,8 @@ const IMAGE_TIMEOUT = Duration.seconds(5);
 const RESIZE_TIMEOUT = Duration.seconds(10);
 /** Enough for heads that carry large inline scripts; only the head is read. */
 const PAGE_MAX_BYTES = 1024 * 1024;
+/** 202 is how some sites serve a "prove you are human" page, title and all. */
+const TURNED_AWAY = new Set([202, 401, 403, 406]);
 const IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 const IMAGE_MAX_PIXELS = 50_000_000;
 /** The card's square at three times the density. */
@@ -117,10 +119,16 @@ const postId = (url: URL): string | null =>
     ? (/^\/(?:i\/web|i|\w{1,15})\/status\/(\d{1,20})(?:\/|$)/.exec(url.pathname)?.[1] ?? null)
     : null;
 
-const isVideoPage = (url: URL) =>
-  url.hostname === "youtu.be" || /^(?:www\.|m\.|music\.)?youtube\.com$/.test(url.hostname)
-    ? url.hostname === "youtu.be" || /^\/(?:watch|shorts\/|live\/)/.test(url.pathname)
-    : false;
+/** Where a video site describes its own videos, whose pages are heavy or need a browser. */
+function videoEndpoint(url: URL): string | null {
+  const host = url.hostname.replace(/^(?:www|m|music)\./, "");
+  const isYouTube =
+    host === "youtu.be" ||
+    (host === "youtube.com" && /^\/(?:watch|shorts\/|live\/)/.test(url.pathname));
+  if (isYouTube) return "https://www.youtube.com/oembed?format=json&url=";
+  const isTikTok = host === "tiktok.com" && url.pathname.includes("/video/");
+  return isTikTok ? "https://www.tiktok.com/oembed?url=" : null;
+}
 
 const isRedditPost = (url: URL) =>
   /^(?:www\.|old\.|new\.)?reddit\.com$/.test(url.hostname) && url.pathname.includes("/comments/");
@@ -247,13 +255,13 @@ const make = Effect.gen(function* () {
     } satisfies Described;
   });
 
-  const describeVideo = Effect.fnUntraced(function* (url: string) {
-    const video = yield* oEmbed("https://www.youtube.com/oembed?format=json&url=", url);
+  const describeVideo = Effect.fnUntraced(function* (endpoint: string, url: string) {
+    const video = yield* oEmbed(endpoint, url);
     return {
       title: plainLine(video.title),
       byline: plainLine(video.author_name),
       image: video.thumbnail_url
-        ? // The larger one is letterboxed, which a square crop would show as black bars.
+        ? // YouTube's larger one is letterboxed, which a square crop would show as black bars.
           { kind: "photo", url: video.thumbnail_url.replace("/hqdefault.", "/mqdefault.") }
         : null,
     } satisfies Described;
@@ -273,7 +281,8 @@ const make = Effect.gen(function* () {
   const describeKnown = (url: URL) => {
     const id = postId(url);
     if (id !== null) return describePost(id);
-    if (isVideoPage(url)) return describeVideo(url.href);
+    const video = videoEndpoint(url);
+    if (video !== null) return describeVideo(video, url.href);
     return isRedditPost(url) ? describeRedditPost(url.href) : null;
   };
 
@@ -281,13 +290,17 @@ const make = Effect.gen(function* () {
     const owner = gitHubOwner(asked);
     // GitHub's own picture is a banner of text; its owner's face says more in a small square.
     const avatar = owner ? `https://github.com/${owner}.png?size=${PHOTO_PIXELS}` : null;
-    const response = yield* http.get({
-      url: asked.href,
-      accept: "text/html,application/xhtml+xml;q=0.9,image/*;q=0.8,*/*;q=0.5",
-      maxBytes: PAGE_MAX_BYTES,
-      timeout: PAGE_TIMEOUT,
-      enough: headEnded(),
-    });
+    const read = (introduction: "first" | "second") =>
+      http.get({
+        url: asked.href,
+        accept: "text/html,application/xhtml+xml;q=0.9,image/*;q=0.8,*/*;q=0.5",
+        maxBytes: PAGE_MAX_BYTES,
+        timeout: PAGE_TIMEOUT,
+        enough: headEnded(),
+        introduction,
+      });
+    const first = yield* read("first");
+    const response = TURNED_AWAY.has(first.status) ? yield* read("second") : first;
     // A short link, such as t.co, that ended at one of those sites.
     const known = describeKnown(response.url);
     if (known) return yield* known;
@@ -299,7 +312,7 @@ const make = Effect.gen(function* () {
       isPage ? decodePage(response.bytes, response.contentType) : "",
       response.url,
     );
-    const says = response.status < 300 && !endedAtSignIn(asked, response.url);
+    const says = response.status === 200 && !endedAtSignIn(asked, response.url);
     const image = avatar ?? (says ? page.imageUrl : null);
     const named = says && page.title ? page.title : null;
     return {

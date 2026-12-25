@@ -21,8 +21,11 @@ import type * as Undici from "undici";
 const requireUndici = NodeModule.createRequire(import.meta.url);
 
 const MAX_REDIRECTS = 5;
-/** Says what it is; some sites refuse a browser's name from something that is not one. */
-const USER_AGENT = "Mozilla/5.0 (compatible; BoopsLinkPreview/1.0)";
+/** Both say what this is; a site that turns one away often answers the other. */
+const USER_AGENTS = {
+  first: "Mozilla/5.0 (compatible; BoopsLinkPreview/1.0)",
+  second: "BoopsLinkPreview/1.0 (like TwitterBot)",
+};
 
 export class PublicHttpError extends Schema.TaggedError<PublicHttpError>()("PublicHttpError", {
   host: Schema.String,
@@ -49,6 +52,7 @@ export interface PublicRequest {
   readonly accept: string;
   readonly maxBytes: number;
   readonly timeout: Duration.Input;
+  readonly introduction?: keyof typeof USER_AGENTS;
   /** Called with everything read so far; true ends the read there, as if the body had ended. */
   readonly enough?: (bytes: Uint8Array) => boolean;
 }
@@ -150,7 +154,7 @@ async function get(
       credentials: "omit",
       referrerPolicy: "no-referrer",
       headers: {
-        "user-agent": USER_AGENT,
+        "user-agent": USER_AGENTS[request.introduction ?? "first"],
         accept: request.accept,
         "accept-language": "en,*;q=0.5",
       },

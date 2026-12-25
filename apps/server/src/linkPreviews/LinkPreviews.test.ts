@@ -129,6 +129,10 @@ describe("LinkPreviews", () => {
       { "https://www.example.com/a": () => html("<title>Page not found</title>", 404) },
     ],
     [
+      "a page asking for proof of a human",
+      { "https://www.example.com/a": () => html("<title>One moment…</title>", 202) },
+    ],
+    [
       "a sign-in page",
       {
         "https://www.example.com/a": () =>
