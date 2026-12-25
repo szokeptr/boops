@@ -2031,7 +2031,10 @@ interface MessageReactionController {
 // Context, not row props: LegendList keeps visible rows until their item or extraData changes.
 const MessageReactionContext = createContext<MessageReactionController | null>(null);
 
-const REACT_ACCESSIBILITY_ACTIONS = [{ name: "react", label: "React" }];
+const REACT_ACCESSIBILITY_ACTIONS = [
+  { name: "react", label: "React" },
+  { name: "copy", label: "Copy" },
+];
 
 /** A bot conversation's finished bubble: long-press to react, with its reactions pinned on top. */
 function ReactableBubble(props: {
@@ -2102,6 +2105,7 @@ function ReactableBubble(props: {
         accessibilityActions={open ? REACT_ACCESSIBILITY_ACTIONS : undefined}
         onAccessibilityAction={({ nativeEvent }) => {
           if (nativeEvent.actionName === "react") openReactions();
+          if (nativeEvent.actionName === "copy") props.onCopy();
         }}
       >
         {/* Native selection would claim the long-press that opens reactions, until "Select". */}
@@ -2807,9 +2811,27 @@ function renderFeedEntry(
           ) : null}
         </>
       );
+      const openSender =
+        foldRowId !== null && message.senderThreadId ? (
+          <OpenSenderThreadButton
+            environmentId={props.environmentId}
+            senderThreadId={message.senderThreadId}
+          />
+        ) : null;
+      // A bot chat copies from the long-press menu, so its row exists only for a status.
+      const showStatusRow = props.directMessage
+        ? bubbleBodyVisible &&
+          !props.messageGrouping.groupedWithNext &&
+          Boolean(openSender || intentBadge || showTimestamp)
+        : bubbleBodyVisible;
+      // Inside the gap to the next message, so "Pending" can come and go without moving the list.
+      const statusInGap = props.directMessage && foldRowId === null;
       const userRow = (
         <Animated.View
-          className={cn("items-end", props.messageGrouping.groupedWithNext ? "mb-1" : "mb-5")}
+          className={cn(
+            "items-end",
+            props.messageGrouping.groupedWithNext ? "mb-1" : statusInGap ? "pb-5" : "mb-5",
+          )}
           {...(enterAnimated ? { entering: FadeInDown.duration(220) } : {})}
         >
           {presentation.attribution === "t3code" ? (
@@ -2943,14 +2965,14 @@ function renderFeedEntry(
               </View>
             )
           ) : null}
-          {bubbleBodyVisible && !(props.directMessage && props.messageGrouping.groupedWithNext) ? (
-            <View className="mt-1 flex-row items-center justify-end gap-1 pr-0.5">
-              {foldRowId !== null && message.senderThreadId ? (
-                <OpenSenderThreadButton
-                  environmentId={props.environmentId}
-                  senderThreadId={message.senderThreadId}
-                />
-              ) : null}
+          {showStatusRow ? (
+            <View
+              className={cn(
+                "flex-row items-center justify-end gap-1",
+                statusInGap ? "absolute right-0 bottom-0 h-5 pr-2" : "mt-1 pr-0.5",
+              )}
+            >
+              {openSender}
               {intentBadge ? (
                 <View
                   accessible
@@ -2987,7 +3009,7 @@ function renderFeedEntry(
                   accessibilityRole="button"
                   accessibilityLabel="Edit pending message"
                   hitSlop={8}
-                  className="size-7 items-center justify-center"
+                  className={cn("w-7 items-center justify-center", statusInGap ? "h-5" : "h-7")}
                   onPress={() => {
                     if (entry.pendingMessage && props.onEditPendingMessage) {
                       props.onEditPendingMessage(entry.pendingMessage);
@@ -2997,7 +3019,7 @@ function renderFeedEntry(
                   <SymbolView name="pencil" size={14} tintColor={iconSubtleColor} />
                 </Pressable>
               ) : null}
-              {presentation.text.trim().length > 0 ? (
+              {!props.directMessage && presentation.text.trim().length > 0 ? (
                 <UserMessageCopyButton
                   text={presentation.text}
                   onEdit={sentMessageEdit}

@@ -181,7 +181,7 @@ into a normal draft.
 
 To change something you already sent, choose **Edit** beside the message: on web
 and desktop it sits with the message's actions, and on mobile it is in the menu
-you get by long-pressing the message's copy button. Sending the edited text
+you get by long-pressing the message. Sending the edited text
 replaces that message and drops everything after it, and the bot answers in a
 fresh session that starts from its notes. Files stay as they are, including the
 bot's memory notes, so anything it wrote down in the dropped turns is still there.
@@ -362,10 +362,10 @@ environment they came from; while that happens the chip shows a dashed outline, 
 complete Boops tells you and leaves the chip for you to remove or replace. A chip whose
 context is no longer available shows the same dashed outline; hover it for what to do.
 
-Copying a message with the copy button, or copying text out of it, gives other apps readable
-Markdown with a link in place of each chip. Older messages that were sent before chips still
-show their context. Stashing a prompt keeps its chips and what they point to; restoring brings
-them back.
+Copying a message with its copy button, or with **Copy** in the long-press menu on mobile, or
+copying text out of it, gives other apps readable Markdown with a link in place of each chip.
+Older messages that were sent before chips still show their context. Stashing a prompt keeps its
+chips and what they point to; restoring brings them back.
 
 On mobile, tap a chip to inspect its content. File references open the current file; attached
 files show the copy that was attached to the message.
