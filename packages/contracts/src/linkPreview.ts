@@ -21,5 +21,7 @@ export const LinkPreview = Schema.Struct({
   /** Who posted it, on sites where that matters more than the site. */
   byline: Schema.NullOr(Schema.String),
   image: Schema.NullOr(LinkPreviewImage),
+  /** False when asking again later may say more. */
+  complete: Schema.Boolean,
 });
 export type LinkPreview = typeof LinkPreview.Type;

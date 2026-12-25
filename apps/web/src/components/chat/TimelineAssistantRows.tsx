@@ -109,9 +109,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
       )}
     </AssistantCitationSource>
   );
-  const linkPreview = row.message.streaming ? null : (
-    <MessageLinkPreview markdown={text} author="bot" />
-  );
+  const linkPreview = row.message.streaming ? null : <MessageLinkPreview markdown={text} />;
 
   if (ctx.directMessage) {
     const attachments = (row.message.attachments?.length ?? 0) > 0;
@@ -245,7 +243,7 @@ export function SentMessageTimelineRow({
         onRunShellCommand={ctx.onRunShellCommand}
         onImageExpand={ctx.onImageExpand}
       />
-      <MessageLinkPreview markdown={row.text} author="bot" />
+      <MessageLinkPreview markdown={row.text} />
     </div>
   );
 }

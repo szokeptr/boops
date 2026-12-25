@@ -2,6 +2,7 @@
 import type * as NodeDns from "node:dns";
 import * as NodeHttp from "node:http";
 import type * as NodeNet from "node:net";
+import type * as NodeOS from "node:os";
 
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -30,6 +31,32 @@ const resolvesTo = (...addresses: ReadonlyArray<string>) =>
       null,
       addresses.map((address) => ({ address, family: address.includes(":") ? 6 : 4 })),
     )) as unknown as typeof NodeDns.lookup;
+
+/** A machine with a public IPv6 address, as most homes and rented servers have. */
+const publicNetwork = (): ReturnType<typeof NodeOS.networkInterfaces> => ({
+  lo0: [
+    {
+      address: "::1",
+      netmask: "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+      family: "IPv6",
+      mac: "00:00:00:00:00:00",
+      internal: true,
+      cidr: "::1/128",
+      scopeid: 0,
+    },
+  ],
+  en0: [
+    {
+      address: "2a02:ab88:1:2:3:4:5:6",
+      netmask: "ffff:ffff:ffff:ffff::",
+      family: "IPv6",
+      mac: "00:00:00:00:00:00",
+      internal: false,
+      cidr: "2a02:ab88:1:2:3:4:5:6/64",
+      scopeid: 0,
+    },
+  ],
+});
 
 describe("PublicHttp", () => {
   it.effect("follows redirects and says where they ended", () =>
@@ -86,6 +113,7 @@ describe("PublicHttp", () => {
     ["the local network", ["192.168.1.1"]],
     ["a public and a private address", ["93.184.215.14", "127.0.0.1"]],
     ["this machine over IPv6", ["::1"]],
+    ["a neighbour of this machine on its public network", ["2a02:ab88:1:2::1"]],
   ] as const)("never opens a socket to a name that resolves to %s", ([, addresses]) =>
     Effect.gen(function* () {
       let connections = 0;
@@ -98,7 +126,7 @@ describe("PublicHttp", () => {
         (started) => Effect.sync(() => started.close()),
       );
       // Asked without the port check, so only what the name resolves to can stop it.
-      const fetch = PublicHttp.makePublicFetch(resolvesTo(...addresses));
+      const fetch = PublicHttp.makePublicFetch(resolvesTo(...addresses), publicNetwork);
       const { port } = server.address() as NodeNet.AddressInfo;
       const failure = yield* Effect.flip(
         Effect.tryPromise(() => fetch(`http://rebind.example.com:${port}/`, {})),
@@ -106,5 +134,25 @@ describe("PublicHttp", () => {
       assert.include(String((failure.cause as Error).cause), "not-public");
       assert.strictEqual(connections, 0);
     }).pipe(Effect.scoped),
+  );
+
+  it.each(["93.184.215.14", "2606:2800:21f:cb07:6820:80da:af6b:8b2c"])(
+    "lets a name that resolves to %s through",
+    (address) => {
+      const answers: Array<unknown> = [];
+      const lookup = PublicHttp.publicLookup(resolvesTo(address), publicNetwork);
+      lookup("www.example.com", {}, (error, found) => answers.push(error, found));
+      assert.deepStrictEqual(answers, [null, address]);
+    },
+  );
+
+  it.live("does not connect to its own public network by address either", () =>
+    Effect.gen(function* () {
+      const fetch = PublicHttp.makePublicFetch(resolvesTo("93.184.215.14"), publicNetwork);
+      const failure = yield* Effect.flip(
+        Effect.tryPromise(() => fetch("http://[2a02:ab88:1:2::1]/", {})),
+      );
+      assert.include(String(failure.cause), "not-public");
+    }),
   );
 });

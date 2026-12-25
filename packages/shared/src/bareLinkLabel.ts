@@ -48,13 +48,23 @@ export function webLinkHost(url: URL): string {
   return url.host.toLowerCase().replace(/^www\./, "");
 }
 
+/** Google's apps open on a sign-in page for anyone but their owner. */
+export const isGoogleApp = (url: URL): boolean =>
+  googleLabel(webLinkHost(url), url.pathname) !== null;
+
+/** Part of an address with its escapes read, less the characters that turn the text around them. */
+export function readableAddress(part: string): string {
+  let text = part;
+  try {
+    text = decodeURI(part);
+  } catch {}
+  return text.replace(/[\p{Cc}\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/gu, "");
+}
+
 /** The address without its scheme and tracking: a query counts only when the path says too little. */
 function shortAddress(host: string, url: URL): string {
   const needsQuery = url.pathname.split("/").filter(Boolean).length <= 1;
-  let path = needsQuery ? `${url.pathname}${url.search}` : url.pathname;
-  try {
-    path = decodeURI(path);
-  } catch {}
+  const path = readableAddress(needsQuery ? `${url.pathname}${url.search}` : url.pathname);
   const address = [...`${host}${path}`.replace(/\/+$/, "")];
   return address.length <= ADDRESS_MAX_LENGTH
     ? address.join("")
@@ -73,6 +83,7 @@ export function webLinkLabel(url: URL): string {
  * written label worth keeping.
  */
 export function bareUrlLinkLabel(text: string, href: string): string | null {
+  if (href.length > 4096) return null;
   const url = parseUrl(href);
   if (!url || (url.protocol !== "http:" && url.protocol !== "https:")) return null;
   if (comparableUrlText(text) !== comparableUrlText(href)) return null;

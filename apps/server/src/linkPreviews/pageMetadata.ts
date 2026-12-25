@@ -1,5 +1,6 @@
 import { characterEntities } from "character-entities";
 
+/** Everything here reads text a stranger wrote, on the server's one thread: no pattern may backtrack. */
 export interface PageMetadata {
   readonly title: string | null;
   readonly imageUrl: string | null;
@@ -37,12 +38,40 @@ export function plainLine(text: string | null | undefined): string | null {
 function attributes(tag: string): ReadonlyMap<string, string> {
   const found = new Map<string, string>();
   for (const [, name, double, single, bare] of tag.matchAll(
-    /([^\s"'<>/=]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))/g,
+    /(?<![^\s"'<>/=])([^\s"'<>/=]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))/g,
   )) {
     const key = name!.toLowerCase();
     if (!found.has(key)) found.set(key, decodeEntities(double ?? single ?? bare ?? "").trim());
   }
   return found;
+}
+
+/** Each whole tag of these names. One that never closes ends the search, as it does the page. */
+function* tagsOf(html: string): Generator<{ readonly name: string; readonly tag: string }> {
+  const opener = /<(meta|link|base)(?=[\s/>])/gi;
+  const rest = /(?:[^>"']|"[^"]*"|'[^']*')*>/y;
+  for (let match = opener.exec(html); match; match = opener.exec(html)) {
+    rest.lastIndex = opener.lastIndex;
+    const body = rest.exec(html);
+    if (!body) return;
+    opener.lastIndex = rest.lastIndex;
+    yield { name: match[1]!.toLowerCase(), tag: body[0] };
+  }
+}
+
+const letters = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[^\p{L}\p{N}]/gu, "")
+    .toLowerCase();
+
+/** "Budapest - Wikipedia" from wikipedia.org is "Budapest": the card names the site itself. */
+function withoutSiteName(title: string, siteName: string | undefined, url: URL): string {
+  const cut = [...title.matchAll(/ [\p{Pd}|·•] /gu)].at(-1)?.index ?? 0;
+  const site = cut > 0 ? letters(title.slice(cut + 3)) : "";
+  if (site === "") return title;
+  const own = [siteName ?? "", ...url.hostname.split(".").slice(0, -1)].map(letters);
+  return own.includes(site) ? title.slice(0, cut).trim() : title;
 }
 
 function webUrl(href: string | undefined, base: URL): string | null {
@@ -68,13 +97,13 @@ export function readPageMetadata(html: string, pageUrl: URL): PageMetadata {
   const metas = new Map<string, string>();
   const icons: Array<{ readonly href: string | undefined; readonly score: number }> = [];
   let base = pageUrl;
-  for (const [tag, name] of head.matchAll(/<(meta|link|base)\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) {
+  for (const { name, tag } of tagsOf(head)) {
     const values = attributes(tag);
-    if (name!.toLowerCase() === "meta") {
+    if (name === "meta") {
       const key = (values.get("property") ?? values.get("name"))?.toLowerCase();
       const content = values.get("content");
       if (key && content && !metas.has(key)) metas.set(key, content);
-    } else if (name!.toLowerCase() === "base") {
+    } else if (name === "base") {
       base = URL.parse(values.get("href") ?? "", pageUrl.href) ?? base;
     } else if (
       /(?:^|\s)(?:icon|apple-touch-icon(?:-precomposed)?)(?:\s|$)/i.test(values.get("rel") ?? "")
@@ -83,11 +112,12 @@ export function readPageMetadata(html: string, pageUrl: URL): PageMetadata {
     }
   }
   const bestIcon = icons.sort((a, b) => b.score - a.score).find((icon) => icon.score > 0);
+  const title =
+    plainLine(metas.get("og:title")) ??
+    plainLine(metas.get("twitter:title")) ??
+    plainLine(/<title\b[^<>]*>([^<]*)/i.exec(head)?.[1]);
   return {
-    title:
-      plainLine(metas.get("og:title")) ??
-      plainLine(metas.get("twitter:title")) ??
-      plainLine(/<title\b[^>]*>([^<]*)/i.exec(head)?.[1]),
+    title: title && withoutSiteName(title, metas.get("og:site_name"), pageUrl),
     imageUrl: webUrl(
       metas.get("og:image:secure_url") ??
         metas.get("og:image") ??

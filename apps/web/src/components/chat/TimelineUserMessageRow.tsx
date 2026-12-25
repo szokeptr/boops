@@ -1370,9 +1370,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
                     markdownCwd={ctx.markdownCwd}
                     collapsible={!folded}
                   />
-                  {folded ? null : (
-                    <MessageLinkPreview markdown={resolvedContext.text} author="user" />
-                  )}
+                  {folded ? null : <MessageLinkPreview markdown={resolvedContext.text} />}
                 </div>
               )}
             </div>

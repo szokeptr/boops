@@ -6,7 +6,8 @@
 // @effect-diagnostics nodeBuiltinImport:off - the check has to sit in the socket's own lookup.
 import * as NodeDns from "node:dns";
 import * as NodeModule from "node:module";
-import type * as NodeNet from "node:net";
+import * as NodeNet from "node:net";
+import * as NodeOS from "node:os";
 
 import { isPublicWebHost } from "@t3tools/shared/hostClassification";
 import { previewableUrl } from "@t3tools/shared/linkPreview";
@@ -64,14 +65,39 @@ export class PublicHttp extends Context.Service<
 
 type Fetch = (url: string, init: Undici.RequestInit) => Promise<Undici.Response>;
 
+type Interfaces = typeof NodeOS.networkInterfaces;
+
+/**
+ * Whether an address leads back to this machine or its neighbours although it is a public one: over
+ * IPv6, and on a rented server, a site can answer with the very address that asked it.
+ */
+function isOwnNetwork(address: string, interfaces: Interfaces): boolean {
+  const own = new NodeNet.BlockList();
+  // Azure's host services answer every machine there on this one.
+  own.addAddress("168.63.129.16");
+  for (const { address: mine, cidr, family, internal } of Object.values(interfaces()).flatMap(
+    (all) => all ?? [],
+  )) {
+    // Loopback is refused by name already, and its /64 would hold every IPv4 address too.
+    if (internal) continue;
+    const type = family === "IPv6" ? "ipv6" : "ipv4";
+    const prefix = Number(cidr?.split("/")[1] ?? (type === "ipv6" ? 64 : 32));
+    own.addSubnet(mine.split("%")[0]!, type === "ipv6" ? Math.min(prefix, 64) : prefix, type);
+  }
+  return own.check(address, NodeNet.isIPv6(address) ? "ipv6" : "ipv4");
+}
+
+const isReachable = (address: string, interfaces: Interfaces) =>
+  isPublicWebHost(address) && !isOwnNetwork(address, interfaces);
+
 /** Resolves like Node does, and refuses a name when any of its addresses is not public. */
-const publicLookup =
-  (resolve: typeof NodeDns.lookup): NodeNet.LookupFunction =>
+export const publicLookup =
+  (resolve: typeof NodeDns.lookup, interfaces: Interfaces): NodeNet.LookupFunction =>
   (hostname, options, callback) => {
     resolve(hostname, { ...options, all: true }, (error, addresses) => {
       if (error) return callback(error, "", 0);
       const [first] = addresses;
-      if (!first || addresses.some(({ address }) => !isPublicWebHost(address))) {
+      if (!first || addresses.some(({ address }) => !isReachable(address, interfaces))) {
         return callback(
           new PublicHttpError({ host: hostname, reason: "not-public" }) as NodeJS.ErrnoException,
           "",
@@ -84,14 +110,24 @@ const publicLookup =
   };
 
 /** A fetch whose sockets only open to public addresses. */
-export const makePublicFetch = (resolve: typeof NodeDns.lookup): Fetch => {
+export const makePublicFetch = (
+  resolve: typeof NodeDns.lookup,
+  interfaces: Interfaces = NodeOS.networkInterfaces,
+): Fetch => {
   const undici = requireUndici("undici") as typeof Undici;
   const dispatcher = new undici.Agent({
     allowH2: false,
     keepAliveTimeout: 1_000,
-    connect: { lookup: publicLookup(resolve), timeout: 5_000 },
+    connect: { lookup: publicLookup(resolve, interfaces), timeout: 5_000 },
   });
-  return (url, init) => undici.fetch(url, { ...init, dispatcher });
+  return async (url, init) => {
+    // Node connects to an address written as such without looking it up.
+    const host = new URL(url).hostname.replace(/^\[|\]$/g, "");
+    if (NodeNet.isIP(host) !== 0 && !isReachable(host, interfaces)) {
+      throw new PublicHttpError({ host, reason: "not-public" });
+    }
+    return undici.fetch(url, { ...init, dispatcher });
+  };
 };
 
 const publicHttpError = (host: string) => (cause: unknown) => {

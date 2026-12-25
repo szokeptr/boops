@@ -23,6 +23,7 @@ describe("bareUrlLinkLabel", () => {
       "https://www.example.com/2026/12/a-very-long-headline-about-something",
       "example.com/2026/12/a-very-long-headline-ab…",
     ],
+    ["https://evil.example/%E2%80%AEmoc.knab", "evil.example/moc.knab"],
     ["http://localhost:5173/app", "localhost:5173/app"],
   ])("labels the bare URL %s as %s", (url, label) => {
     expect(bareUrlLinkLabel(url, url)).toBe(label);

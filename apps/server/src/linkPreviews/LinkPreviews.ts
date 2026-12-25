@@ -32,9 +32,9 @@ import * as ProcessRunner from "../processRunner.ts";
 import { decodePage, plainLine, readPageMetadata } from "./pageMetadata.ts";
 import * as PublicHttp from "./PublicHttp.ts";
 
-const STORE_ID = "link-v1";
+const STORE_ID = "link-v2";
 const KEEP_FOR = Duration.days(30);
-/** A page that said nothing is asked again later: it may have been down, or private then. */
+/** A page that said too little is asked again later: it may have been down, or private then. */
 const RETRY_AFTER = Duration.hours(1);
 const FETCHES_AT_ONCE = 4;
 const PAGE_TIMEOUT = Duration.seconds(6);
@@ -45,14 +45,17 @@ const PAGE_MAX_BYTES = 1024 * 1024;
 /** 202 is how some sites serve a "prove you are human" page, title and all. */
 const TURNED_AWAY = new Set([202, 401, 403, 406]);
 const IMAGE_MAX_BYTES = 8 * 1024 * 1024;
-const IMAGE_MAX_PIXELS = 50_000_000;
+const ICON_MAX_BYTES = 1024 * 1024;
+/** What decoding one may take: about 100 MB. */
+const IMAGE_MAX_PIXELS = 25_000_000;
+const RESIZES_AT_ONCE = 2;
+/** The contract's limit on a picture sent with its text. */
+const DATA_URL_MAX_LENGTH = 64 * 1024;
 /** The card's square at three times the density. */
 const PHOTO_PIXELS = 192;
 const ICON_PIXELS = 96;
-/** An image this small is sent as it is where nothing on the machine can shrink one. */
-const UNTOUCHED_IMAGE_BYTES = 40 * 1024;
 
-const NOTHING: LinkPreview = { title: null, byline: null, image: null };
+const NOTHING: LinkPreview = { title: null, byline: null, image: null, complete: false };
 
 export class LinkPreviews extends Context.Service<
   LinkPreviews,
@@ -71,10 +74,27 @@ class Lookup extends Persistable.Class<{ payload: { key: string; url: string } }
 interface Described {
   readonly title: string | null;
   readonly byline: string | null;
-  readonly image: { readonly kind: LinkPreviewImage["kind"]; readonly url: string } | null;
-  /** Used when `image` is missing or cannot be read. */
-  readonly iconUrl?: string | null;
+  /** The first one that can be read is shown. */
+  readonly pictures: ReadonlyArray<Picture>;
 }
+interface Picture {
+  readonly kind: LinkPreviewImage["kind"];
+  readonly url: string;
+}
+
+const photo = (url: string | null | undefined): ReadonlyArray<Picture> =>
+  url ? [{ kind: "photo", url }] : [];
+const icon = (url: string | null | undefined): ReadonlyArray<Picture> =>
+  url ? [{ kind: "icon", url }] : [];
+
+/**
+ * Whether a picture was made for wide link cards: a banner of words, which a small square would cut
+ * in the middle. Sites name these alike, and none name a photo so.
+ */
+const isBanner = (url: string) =>
+  /(?:^|[/._-])(?:og|open-?graph|social|share)(?:[/._?-]|$|image|card)/i.test(
+    url.replace(/^https?:\/\//i, ""),
+  );
 
 const OEmbed = Schema.Struct({
   title: Schema.optionalKey(Schema.NullOr(Schema.String)),
@@ -103,14 +123,18 @@ const PostPicture = Schema.Struct({
 });
 const decodePostPicture = Schema.decodeUnknownEffect(Schema.fromJsonString(PostPicture));
 
+/** A site's embed answer is short; more than this is not one. */
+const POST_HTML_MAX_LENGTH = 20_000;
+
 /** The words of a post, out of the blockquote X embeds: no markup, and no link to its own photo. */
 function postText(html: string): string | null {
-  const [, body = ""] = /<p\b[^>]*>([\s\S]*?)<\/p>/i.exec(html) ?? [];
+  const [, body = ""] =
+    /<p\b[^<>]*>([\s\S]*?)<\/p>/i.exec(html.slice(0, POST_HTML_MAX_LENGTH)) ?? [];
   return plainLine(
     body
-      .replace(/<a\b[^>]*>(?:pic\.twitter\.com|https:\/\/t\.co)\/[^<]*<\/a>/gi, "")
+      .replace(/<a\b[^<>]*>(?:pic\.twitter\.com|https:\/\/t\.co)\/[^<]*<\/a>/gi, "")
       .replace(/<br\s*\/?>/gi, " ")
-      .replace(/<[^>]*>/g, ""),
+      .replace(/<[^<>]*>/g, ""),
   );
 }
 
@@ -168,35 +192,62 @@ const headEnded = () => {
 const isIco = (bytes: Uint8Array) =>
   bytes.length > 6 && bytes[0] === 0 && bytes[1] === 0 && bytes[2] === 1 && bytes[3] === 0;
 
-const imageMimeType = (bytes: Uint8Array): string =>
-  bytes[0] === 0x89
-    ? "image/png"
-    : bytes[0] === 0x47
-      ? "image/gif"
-      : bytes[0] === 0x52
-        ? "image/webp"
-        : "image/jpeg";
+/** The largest picture inside an icon file, whose own directory does not have to be true. */
+function readIcoSize(bytes: Uint8Array) {
+  const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let width = 0;
+  let height = 0;
+  for (let entry = 6; entry < 6 + 16 * Math.min(data.getUint16(4, true), 32); entry += 16) {
+    if (entry + 16 > bytes.length) return null;
+    const start = data.getUint32(entry + 12, true);
+    if (start + 12 > bytes.length) return null;
+    const inner = readImageDimensions(bytes.subarray(start));
+    width = Math.max(width, inner?.width ?? Math.abs(data.getInt32(start + 4, true)));
+    height = Math.max(height, inner?.height ?? Math.abs(data.getInt32(start + 8, true)));
+  }
+  return width > 0 && height > 0 ? { width, height } : null;
+}
+
+/** ffmpeg's name for what the bytes are, so it never guesses at a file from outside. */
+const imageFormat = (bytes: Uint8Array) =>
+  isIco(bytes)
+    ? { demuxer: "ico", mimeType: "image/x-icon" }
+    : bytes[0] === 0x89
+      ? { demuxer: "png_pipe", mimeType: "image/png" }
+      : bytes[0] === 0x47
+        ? { demuxer: "gif", mimeType: "image/gif" }
+        : bytes[0] === 0x52
+          ? { demuxer: "webp_pipe", mimeType: "image/webp" }
+          : { demuxer: "jpeg_pipe", mimeType: "image/jpeg" };
 
 /** Crops a photo of this size to the card's square; with no size, shrinks an icon and keeps all of it. */
 function resizeCommand(
   platform: NodeJS.Platform,
-  photo: { readonly width: number; readonly height: number } | null,
+  size: { readonly width: number; readonly height: number } | null,
+  demuxer: string,
   from: string,
   to: string,
 ) {
-  const side = String(photo ? Math.min(PHOTO_PIXELS, photo.width, photo.height) : ICON_PIXELS);
+  const side = String(size ? Math.min(PHOTO_PIXELS, size.width, size.height) : ICON_PIXELS);
   if (platform === "darwin") {
-    const shortEdge = photo && photo.width < photo.height ? "--resampleWidth" : "--resampleHeight";
-    const args = photo
+    const shortEdge = size && size.width < size.height ? "--resampleWidth" : "--resampleHeight";
+    const args = size
       ? ["-s", "format", "jpeg", "-s", "formatOptions", "75", shortEdge, side, "-c", side, side]
       : ["-s", "format", "png", "-Z", side];
-    return { command: "/usr/bin/sips", args: [...args, from, "--out", to] };
+    // A photo keeps its colour profile otherwise, which can outweigh the photo.
+    const profile = ["--matchTo", "/System/Library/ColorSync/Profiles/sRGB Profile.icc"];
+    return { command: "/usr/bin/sips", args: [...args, ...profile, from, "--out", to] };
   }
-  const fit = photo
+  const fit = size
     ? `scale=${side}:${side}:force_original_aspect_ratio=increase,crop=${side}:${side}`
     : `scale=${side}:${side}:force_original_aspect_ratio=decrease`;
-  const input = ["-v", "error", "-protocol_whitelist", "file", "-i", from];
-  return { command: "ffmpeg", args: [...input, "-frames:v", "1", "-vf", fit, "-q:v", "4", to] };
+  const limits = ["-protocol_whitelist", "file", "-max_pixels", String(IMAGE_MAX_PIXELS)];
+  const filters = `${fit},sidedata=mode=delete:type=ICC_PROFILE`;
+  const output = ["-frames:v", "1", "-map_metadata", "-1", "-vf", filters, "-q:v", "4", to];
+  return {
+    command: "ffmpeg",
+    args: ["-v", "error", ...limits, "-f", demuxer, "-i", from, ...output],
+  };
 }
 
 const make = Effect.gen(function* () {
@@ -207,6 +258,7 @@ const make = Effect.gen(function* () {
   const platform = yield* HostProcess.Platform;
   const digest = yield* Digest.Digest;
   const slots = yield* Semaphore.make(FETCHES_AT_ONCE);
+  const resizes = yield* Semaphore.make(RESIZES_AT_ONCE);
 
   const readText = Effect.fnUntraced(function* (url: string) {
     const response = yield* http.get({
@@ -246,12 +298,10 @@ const make = Effect.gen(function* () {
     );
     const author = plainLine(post.author_name);
     const text = postText(post.html ?? "");
-    const url = picture?.media ?? picture?.avatar;
     return {
       title: text ?? (author && `Post by ${author}`),
       byline: text ? author : null,
-      image: url ? { kind: "photo", url } : null,
-      iconUrl: "https://x.com/favicon.ico",
+      pictures: [...photo(picture?.media ?? picture?.avatar), ...icon("https://x.com/favicon.ico")],
     } satisfies Described;
   });
 
@@ -260,11 +310,11 @@ const make = Effect.gen(function* () {
     return {
       title: plainLine(video.title),
       byline: plainLine(video.author_name),
-      image: video.thumbnail_url
-        ? // YouTube's larger one is letterboxed, which a square crop would show as black bars.
-          { kind: "photo", url: video.thumbnail_url.replace("/hqdefault.", "/mqdefault.") }
-        : null,
-      iconUrl: new URL("/favicon.ico", endpoint).href,
+      pictures: [
+        // YouTube's larger one is letterboxed, which a square crop would show as black bars.
+        ...photo(video.thumbnail_url?.replace("/hqdefault.", "/mqdefault.")),
+        ...icon(new URL("/favicon.ico", endpoint).href),
+      ],
     } satisfies Described;
   });
 
@@ -273,8 +323,7 @@ const make = Effect.gen(function* () {
     return {
       title: plainLine(post.title),
       byline: null,
-      image: null,
-      iconUrl: "https://www.reddit.com/favicon.ico",
+      pictures: icon("https://www.reddit.com/favicon.ico"),
     } satisfies Described;
   });
 
@@ -306,7 +355,7 @@ const make = Effect.gen(function* () {
     const known = describeKnown(response.url);
     if (known) return yield* known;
     if (response.contentType.startsWith("image/")) {
-      return { ...NOTHING, image: { kind: "photo", url: response.url.href } } satisfies Described;
+      return { title: null, byline: null, pictures: photo(response.url.href) } satisfies Described;
     }
     const isPage = /^(?:text\/html|application\/xhtml\+xml)/.test(response.contentType);
     const page = readPageMetadata(
@@ -314,63 +363,60 @@ const make = Effect.gen(function* () {
       response.url,
     );
     const says = response.status === 200 && !endedAtSignIn(asked, response.url);
-    const image = avatar ?? (says ? page.imageUrl : null);
+    const picture = avatar ?? (says ? page.imageUrl : null);
     const named = says && page.title ? page.title : null;
     return {
       ...(owner && named ? gitHubText(named, asked) : { title: named, byline: null }),
-      image: image ? { kind: "photo", url: image } : null,
-      iconUrl: page.iconUrl,
+      pictures:
+        picture && isBanner(picture)
+          ? [...icon(page.iconUrl), ...photo(picture)]
+          : [...photo(picture), ...icon(page.iconUrl)],
     } satisfies Described;
   });
 
-  const resize = Effect.fnUntraced(function* (
-    bytes: Uint8Array,
-    kind: LinkPreviewImage["kind"],
-    size: { readonly width: number; readonly height: number } | null,
-  ) {
-    const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "boops-link-preview-" });
-    const from = path.join(directory, "original");
-    const to = path.join(directory, kind === "photo" ? "small.jpg" : "small.png");
-    yield* fileSystem.writeFile(from, bytes);
-    yield* runner.run({
-      ...resizeCommand(platform, kind === "photo" ? size : null, from, to),
-      timeout: RESIZE_TIMEOUT,
-      outputMode: "truncate",
-    });
-    return {
-      bytes: yield* fileSystem.readFile(to),
-      mimeType: kind === "photo" ? "image/jpeg" : "image/png",
-    };
-  }, Effect.scoped);
+  const resize = Effect.fnUntraced(
+    function* (
+      bytes: Uint8Array,
+      size: { readonly width: number; readonly height: number } | null,
+    ) {
+      const directory = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "boops-link-preview-",
+      });
+      const from = path.join(directory, "original");
+      const to = path.join(directory, size ? "small.jpg" : "small.png");
+      yield* fileSystem.writeFile(from, bytes);
+      yield* runner.run({
+        ...resizeCommand(platform, size, imageFormat(bytes).demuxer, from, to),
+        timeout: RESIZE_TIMEOUT,
+        outputMode: "truncate",
+      });
+      return { bytes: yield* fileSystem.readFile(to), mimeType: size ? "image/jpeg" : "image/png" };
+    },
+    Effect.scoped,
+    resizes.withPermit,
+  );
 
-  const readImage = Effect.fnUntraced(function* (kind: LinkPreviewImage["kind"], url: string) {
+  const readImage = Effect.fnUntraced(function* ({ kind, url }: Picture) {
     const { status, bytes } = yield* http.get({
       url,
       accept: "image/png,image/jpeg,image/webp,image/gif;q=0.9,image/*;q=0.5",
-      maxBytes: IMAGE_MAX_BYTES,
+      maxBytes: kind === "photo" ? IMAGE_MAX_BYTES : ICON_MAX_BYTES,
       timeout: IMAGE_TIMEOUT,
     });
     // Read from the bytes, not the header: the image tools must never be handed anything else.
-    const size = readImageDimensions(bytes);
-    const readable = size !== null || (kind === "icon" && isIco(bytes));
-    if (status !== 200 || !readable) return null;
-    if (size && size.width * size.height > IMAGE_MAX_PIXELS) return null;
+    const size = readImageDimensions(bytes) ?? (isIco(bytes) ? readIcoSize(bytes) : null);
+    if (status !== 200 || !size || size.width * size.height > IMAGE_MAX_PIXELS) return null;
     // A photo smaller than its square is a tracking pixel or a stray icon.
-    if (kind === "photo" && size && Math.min(size.width, size.height) < 48) return null;
-    const small = yield* resize(bytes, kind, size).pipe(
+    if (kind === "photo" && Math.min(size.width, size.height) < 48) return null;
+    const small = yield* resize(bytes, kind === "photo" ? size : null).pipe(
       Effect.catch((cause) =>
         Effect.logDebug("Could not shrink a link's picture.", { cause }).pipe(
-          Effect.as(
-            size && bytes.length <= UNTOUCHED_IMAGE_BYTES
-              ? { bytes, mimeType: imageMimeType(bytes) }
-              : null,
-          ),
+          Effect.as({ bytes, mimeType: imageFormat(bytes).mimeType }),
         ),
       ),
     );
-    return small
-      ? { kind, dataUrl: `data:${small.mimeType};base64,${Base64.encode(small.bytes)}` }
-      : null;
+    const dataUrl = `data:${small.mimeType};base64,${Base64.encode(small.bytes)}`;
+    return dataUrl.length <= DATA_URL_MAX_LENGTH ? { kind, dataUrl } : null;
   });
 
   const fetchPreview = Effect.fn("LinkPreviews.fetch")(function* (href: string) {
@@ -384,21 +430,28 @@ const make = Effect.gen(function* () {
         ),
         Effect.orElseSucceed(() => null),
       );
-    const described: Described = (yield* quietly(describeKnown(url) ?? describePage(url))) ?? {
-      ...NOTHING,
-      image: null,
-      iconUrl: new URL("/favicon.ico", url).href,
+    const known = describeKnown(url);
+    const described = (yield* quietly(known ?? describePage(url))) ?? {
+      title: null,
+      byline: null,
+      // A site that did not answer has no icon to give either.
+      pictures: known ? icon(new URL("/favicon.ico", url).href) : [],
     };
-    const { title, byline, iconUrl } = described;
-    const photo = described.image
-      ? yield* quietly(readImage(described.image.kind, described.image.url))
-      : null;
-    const image = photo ?? (iconUrl ? yield* quietly(readImage("icon", iconUrl)) : null);
-    return { title, byline, image } satisfies LinkPreview;
+    const { title, byline, pictures } = described;
+    let image: LinkPreviewImage | null = null;
+    for (const picture of pictures) {
+      image = yield* quietly(readImage(picture));
+      if (image) break;
+    }
+    const namedPhoto = pictures.some(({ kind }) => kind === "photo");
+    const complete = image
+      ? title !== null || image.kind === "photo"
+      : title !== null && !namedPhoto;
+    return { title, byline, image, complete } satisfies LinkPreview;
   });
 
   const timeToLive: Persistable.TimeToLiveFn<Lookup> = Exit.match({
-    onSuccess: ({ title }) => (title === null ? RETRY_AFTER : KEEP_FOR),
+    onSuccess: ({ complete }) => (complete ? KEEP_FOR : RETRY_AFTER),
     onFailure: () => Duration.zero,
   });
   const cache = yield* PersistedCache.make(
