@@ -4,7 +4,6 @@
  * server once and not each time the conversation is opened.
  */
 import { LinkPreview, type LinkPreviewImage } from "@t3tools/contracts";
-import { webLinkLabel } from "@t3tools/shared/bareLinkLabel";
 import { readImageDimensions } from "@t3tools/shared/imageDimensions";
 import { previewableUrl } from "@t3tools/shared/linkPreview";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -49,6 +48,7 @@ const ICON_MAX_BYTES = 1024 * 1024;
 /** What decoding one may take: about 100 MB. */
 const IMAGE_MAX_PIXELS = 25_000_000;
 const RESIZES_AT_ONCE = 2;
+const ICO_MAX_ENTRIES = 32;
 /** The contract's limit on a picture sent with its text. */
 const DATA_URL_MAX_LENGTH = 64 * 1024;
 /** The card's square at three times the density. */
@@ -91,10 +91,15 @@ const icon = (url: string | null | undefined): ReadonlyArray<Picture> =>
  * Whether a picture was made for wide link cards: a banner of words, which a small square would cut
  * in the middle. Sites name these alike, and none name a photo so.
  */
-const isBanner = (url: string) =>
-  /(?:^|[/._-])(?:og|open-?graph|social|share)(?:[/._?-]|$|image|card)/i.test(
-    url.replace(/^https?:\/\//i, ""),
+function isBanner(href: string): boolean {
+  const url = URL.parse(href);
+  if (!url) return false;
+  return (
+    /^(?:og|opengraph)\./.test(url.hostname) ||
+    /(?:^|[/._-])(?:og|open-?graph)(?:[/._-]|$|image|card)/i.test(url.pathname) ||
+    /(?:social|share|sharing)[_-]?(?:image|card|preview)/i.test(url.pathname)
   );
+}
 
 const OEmbed = Schema.Struct({
   title: Schema.optionalKey(Schema.NullOr(Schema.String)),
@@ -162,14 +167,11 @@ const gitHubOwner = (url: URL): string | null =>
     ? (/^\/([a-z\d](?:[a-z\d-]{0,38}))(?:\/|$)/i.exec(url.pathname)?.[1] ?? null)
     : null;
 
-/** "Fix it by ana · Pull Request #12 · acme/app" says more as "Fix it", from acme/app#12. */
-function gitHubText(pageTitle: string, url: URL) {
-  const title = pageTitle
+/** "Fix it by ana · Pull Request #12 · acme/app" is "Fix it": the link already says acme/app#12. */
+const gitHubTitle = (pageTitle: string) =>
+  pageTitle
     .replace(/^GitHub - /, "")
     .replace(/(?: by \S+)? · (?:Pull Request|Issue|Discussion) #\d+ · \S+$/, "");
-  const label = webLinkLabel(url);
-  return { title, byline: label.includes("#") ? label : null };
-}
 
 /** Where a site sends someone who is not signed in. Its title is about signing in, not the link. */
 function endedAtSignIn(asked: URL, landed: URL): boolean {
@@ -197,7 +199,9 @@ function readIcoSize(bytes: Uint8Array) {
   const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let width = 0;
   let height = 0;
-  for (let entry = 6; entry < 6 + 16 * Math.min(data.getUint16(4, true), 32); entry += 16) {
+  const count = data.getUint16(4, true);
+  if (count > ICO_MAX_ENTRIES) return null;
+  for (let entry = 6; entry < 6 + 16 * count; entry += 16) {
     if (entry + 16 > bytes.length) return null;
     const start = data.getUint32(entry + 12, true);
     if (start + 12 > bytes.length) return null;
@@ -366,7 +370,8 @@ const make = Effect.gen(function* () {
     const picture = avatar ?? (says ? page.imageUrl : null);
     const named = says && page.title ? page.title : null;
     return {
-      ...(owner && named ? gitHubText(named, asked) : { title: named, byline: null }),
+      title: owner && named ? gitHubTitle(named) : named,
+      byline: null,
       pictures:
         picture && isBanner(picture)
           ? [...icon(page.iconUrl), ...photo(picture)]
@@ -439,14 +444,13 @@ const make = Effect.gen(function* () {
     };
     const { title, byline, pictures } = described;
     let image: LinkPreviewImage | null = null;
+    let lostPhoto = false;
     for (const picture of pictures) {
       image = yield* quietly(readImage(picture));
       if (image) break;
+      lostPhoto ||= picture.kind === "photo";
     }
-    const namedPhoto = pictures.some(({ kind }) => kind === "photo");
-    const complete = image
-      ? title !== null || image.kind === "photo"
-      : title !== null && !namedPhoto;
+    const complete = !lostPhoto && (title !== null || image?.kind === "photo");
     return { title, byline, image, complete } satisfies LinkPreview;
   });
 

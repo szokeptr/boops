@@ -7,7 +7,7 @@ function comparableUrlText(value: string): string {
   try {
     text = decodeURI(text);
   } catch {}
-  return text.replace(/\/+$/, "");
+  return text.replace(/(?<!\/)\/+$/, "");
 }
 
 function googleLabel(host: string, pathname: string): string | null {
@@ -65,7 +65,7 @@ export function readableAddress(part: string): string {
 function shortAddress(host: string, url: URL): string {
   const needsQuery = url.pathname.split("/").filter(Boolean).length <= 1;
   const path = readableAddress(needsQuery ? `${url.pathname}${url.search}` : url.pathname);
-  const address = [...`${host}${path}`.replace(/\/+$/, "")];
+  const address = [...`${host}${path}`.replace(/(?<!\/)\/+$/, "")];
   return address.length <= ADDRESS_MAX_LENGTH
     ? address.join("")
     : `${address.slice(0, ADDRESS_MAX_LENGTH - 1).join("")}…`;

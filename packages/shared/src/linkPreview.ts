@@ -7,7 +7,7 @@ const LINK_PREVIEW_URL_MAX_LENGTH = 2048;
 
 // These run on every message as it is drawn, so each part is bounded and none can backtrack far.
 const MAYBE_LINK = /https?:\/\/|www\./i;
-const UNREAD = /(`{3,}|~{3,})[\s\S]*?(?:\1|$)|``[^\n]{0,1000}?``|`[^`\n]+`|<!--[\s\S]*?(?:-->|$)/g;
+const UNREAD = /(`{3,}|~{3,})[\s\S]*?(?:\1|$)|``[^\n]{0,1000}?``|`[^`\n]+`|<!--[\s\S]{0,2000}?-->/g;
 const LABELLED_LINK =
   /(!?)\[((?:[^[\]\\]|\\.){0,500})\]\(\s{0,9}<?((?:[^\s()<>]|\([^\s()<>]{0,500}\)){1,2048})>?(?:\s{1,9}["'][^\n]{0,300}?["'])?\s{0,9}\)/g;
 const BARE_LINK = /(?<![\w/.@-])(?:https?:\/\/|www\.)[^\s<>[\]"`|]+/gi;
@@ -41,34 +41,37 @@ const readAddress = (written: string) =>
   written.replace(/\\([!-/:-@[-`{-~])/g, "$1").replace(/&amp;/g, "&");
 
 interface WrittenLink {
+  readonly start: number;
+  readonly end: number;
   readonly href: string;
   readonly bare: boolean;
-  /** Nothing else is written on its line. */
-  readonly ownLine: boolean;
 }
 
-function writtenLinks(markdown: string): ReadonlyArray<WrittenLink> {
-  // Blanked rather than removed, so offsets and lines stay the text's own.
-  const blank = (match: string) => match.replace(/[^\n]/g, " ");
-  const text = markdown.replace(UNREAD, (match) =>
-    match.replace(/[^\n]/g, (_, index) => (index === 0 ? "`" : " ")),
+/** Blanked rather than removed, so offsets and lines stay the text's own. */
+const blank = (text: string) => text.replace(/[^\n]/g, " ");
+
+function writtenLinks(text: string): ReadonlyArray<WrittenLink> {
+  const links: Array<WrittenLink> = [];
+  const rest = text.replace(
+    LABELLED_LINK,
+    (match, image: string, _label, href: string, start: number) => {
+      const end = start + match.length;
+      if (image === "") links.push({ start, end, href: readAddress(href), bare: false });
+      return blank(match);
+    },
   );
-  const links: Array<WrittenLink & { readonly start: number }> = [];
-  const add = (start: number, written: string, href: string, bare: boolean) => {
-    const before = text.slice(text.lastIndexOf("\n", start - 1) + 1, start);
-    const lineEnd = text.indexOf("\n", start);
-    const after = text.slice(start + written.length, lineEnd === -1 ? undefined : lineEnd);
-    links.push({ start, href, bare, ownLine: before.trim() === "" && after.trim() === "" });
-  };
-  const rest = text.replace(LABELLED_LINK, (match, image: string, _label, href: string, start) => {
-    if (image === "") add(start, match, readAddress(href), false);
-    return blank(match);
-  });
-  for (const match of rest.matchAll(BARE_LINK)) {
-    const link = trimBareLink(match[0]);
-    add(match.index, link, readAddress(/^www\./i.test(link) ? `http://${link}` : link), true);
+  for (const { 0: match, index: start } of rest.matchAll(BARE_LINK)) {
+    const link = trimBareLink(match);
+    const href = /^www\./i.test(link) ? `http://${link}` : link;
+    links.push({ start, end: start + link.length, href, bare: true });
   }
   return links.sort((a, b) => a.start - b.start);
+}
+
+function isOnOwnLine(text: string, { start, end }: WrittenLink): boolean {
+  const lineEnd = text.indexOf("\n", end);
+  const before = text.slice(text.lastIndexOf("\n", start - 1) + 1, start);
+  return `${before}${text.slice(end, lineEnd === -1 ? undefined : lineEnd)}`.trim() === "";
 }
 
 /**
@@ -77,12 +80,14 @@ function writtenLinks(markdown: string): ReadonlyArray<WrittenLink> {
  */
 export function messagePreviewUrl(markdown: string): string | null {
   if (!MAYBE_LINK.test(markdown)) return null;
-  const links = writtenLinks(markdown);
+  // A mark is left where something was, so a link beside code is not alone on its line.
+  const text = markdown.replace(UNREAD, (match) => `\`${blank(match.slice(1))}`);
+  const links = writtenLinks(text);
   const [link] = links;
   // One card under several links would look like it belongs to the last, and a card for each would
   // be a wall. A link inside a sentence has its words already.
   if (link === undefined || links.some((other) => other.href !== link.href)) return null;
-  if (!link.bare && !link.ownLine) return null;
+  if (!link.bare && !isOnOwnLine(text, link)) return null;
   const url = previewableUrl(link.href);
   // Mail and documents only ever show a stranger the sign-in page.
   return url && !isGoogleApp(url) ? link.href : null;

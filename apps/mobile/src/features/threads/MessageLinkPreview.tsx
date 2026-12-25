@@ -61,7 +61,7 @@ function LinkPreviewCard(
         height,
         minWidth: available > 0 ? Math.min(CARD_MIN_WIDTH, available) : CARD_MIN_WIDTH,
         maxWidth: props.maxWidth,
-        backgroundColor: themeColorWithAlpha(inkColor, 0.1),
+        backgroundColor: themeColorWithAlpha(inkColor, 0.07),
         borderCurve: "continuous",
       }}
     >
@@ -69,7 +69,7 @@ function LinkPreviewCard(
         style={{
           width: pictureWidth,
           height,
-          backgroundColor: themeColorWithAlpha(inkColor, 0.08),
+          backgroundColor: themeColorWithAlpha(inkColor, 0.06),
         }}
       />
       <Animated.View
@@ -117,16 +117,15 @@ function PreviewImage(props: { readonly image: LinkPreview["image"]; readonly in
       />
     );
   }
+  const source = { uri: props.image.dataUrl };
+  if (props.image.kind === "photo") {
+    return <Image source={source} contentFit="cover" style={{ width: "100%", height: "100%" }} />;
+  }
   return (
-    <Image
-      source={{ uri: props.image.dataUrl }}
-      contentFit={props.image.kind === "photo" ? "cover" : "contain"}
-      style={
-        props.image.kind === "photo"
-          ? { width: "100%", height: "100%" }
-          : // A site's icon is drawn for a light tab; many are black on nothing.
-            { width: ICON_SIZE, height: ICON_SIZE, borderRadius: 7, backgroundColor: "#fff" }
-      }
-    />
+    <View style={{ width: ICON_SIZE, height: ICON_SIZE }}>
+      {/* A site's icon is drawn for a light tab; many are black on nothing. */}
+      <View className="absolute inset-px rounded-md bg-white" />
+      <Image source={source} contentFit="contain" style={{ flex: 1, borderRadius: 7 }} />
+    </View>
   );
 }

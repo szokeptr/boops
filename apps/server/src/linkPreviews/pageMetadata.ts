@@ -46,14 +46,22 @@ function attributes(tag: string): ReadonlyMap<string, string> {
   return found;
 }
 
-/** Each whole tag of these names. One that never closes ends the search, as it does the page. */
+/** Reading past a tag that never closes costs a look through the whole rest of the page. */
+const BROKEN_TAGS_ALLOWED = 20;
+
+/** Each whole tag of these names. A stray quote can keep one from closing; the next may be fine. */
 function* tagsOf(html: string): Generator<{ readonly name: string; readonly tag: string }> {
   const opener = /<(meta|link|base)(?=[\s/>])/gi;
   const rest = /(?:[^>"']|"[^"]*"|'[^']*')*>/y;
+  let broken = 0;
   for (let match = opener.exec(html); match; match = opener.exec(html)) {
     rest.lastIndex = opener.lastIndex;
     const body = rest.exec(html);
-    if (!body) return;
+    if (!body) {
+      broken += 1;
+      if (broken > BROKEN_TAGS_ALLOWED) return;
+      continue;
+    }
     opener.lastIndex = rest.lastIndex;
     yield { name: match[1]!.toLowerCase(), tag: body[0] };
   }

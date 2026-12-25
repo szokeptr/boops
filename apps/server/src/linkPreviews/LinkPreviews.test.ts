@@ -111,6 +111,24 @@ describe("LinkPreviews", () => {
     ),
   );
 
+  it.effect("reads on past a tag with a stray quote, and takes a photo for a photo", () =>
+    run(
+      {
+        "https://mastodon.example.com/a": () =>
+          html(
+            `<meta name="description" content="The "world's best" pizza"><title>Pizza</title>
+             <meta property="og:image" content="https://files.mastodon.social/social-dinner.png">`,
+          ),
+        "https://files.mastodon.social/social-dinner.png": png,
+      },
+      () =>
+        Effect.gen(function* () {
+          const { title, image } = yield* get("https://mastodon.example.com/a");
+          assert.deepStrictEqual([title, image], ["Pizza", SMALL_PHOTO]);
+        }),
+    ),
+  );
+
   it.effect("asks a site once, and keeps the answer across a restart", () =>
     run({ "https://www.example.com/a": () => html("<title>Kept</title>") }, ({ asked, restart }) =>
       Effect.gen(function* () {
@@ -166,6 +184,7 @@ describe("LinkPreviews", () => {
         "https://og.example.com/?title=Install": png,
         "https://www.example.com/b": () =>
           html(`<title>B</title><meta property="og:image" content="/gone.jpg">`),
+        "https://www.example.com/favicon.ico": png,
       },
       () =>
         Effect.gen(function* () {
@@ -175,7 +194,8 @@ describe("LinkPreviews", () => {
             image: SMALL_ICON,
             complete: true,
           });
-          assert.strictEqual((yield* get("https://www.example.com/b")).complete, false);
+          const lost = yield* get("https://www.example.com/b");
+          assert.deepStrictEqual([lost.image, lost.complete], [SMALL_ICON, false]);
         }),
     ),
   );
@@ -195,6 +215,27 @@ describe("LinkPreviews", () => {
         }),
     ),
   );
+
+  it.effect("refuses an icon file with more pictures inside than it looks through", () => {
+    // 33 entries that all point at a picture small enough to pass.
+    const ico = new Uint8Array(6 + 16 * 33 + PNG.length);
+    const data = new DataView(ico.buffer);
+    data.setUint16(2, 1, true);
+    data.setUint16(4, 33, true);
+    for (let entry = 0; entry < 33; entry += 1)
+      data.setUint32(6 + 16 * entry + 12, 6 + 16 * 33, true);
+    ico.set(PNG, 6 + 16 * 33);
+    return run(
+      {
+        "https://www.example.com/a": () => html("<title>Trap</title>"),
+        "https://www.example.com/favicon.ico": () => new Response(ico),
+      },
+      () =>
+        Effect.gen(function* () {
+          assert.strictEqual((yield* get("https://www.example.com/a")).image, null);
+        }),
+    );
+  });
 
   it.effect("hands the image tools only files that are images", () =>
     run(
@@ -247,7 +288,7 @@ describe("LinkPreviews", () => {
     ),
   );
 
-  it.effect("shows a pull request's title, its repository and its owner's face", () =>
+  it.effect("shows a pull request's own title and its owner's face", () =>
     run(
       {
         "https://github.com/acme/app/pull/12": () =>
@@ -260,7 +301,7 @@ describe("LinkPreviews", () => {
         Effect.gen(function* () {
           assert.deepStrictEqual(yield* get("https://github.com/acme/app/pull/12"), {
             title: "Fix it",
-            byline: "acme/app#12",
+            byline: null,
             image: SMALL_PHOTO,
             complete: true,
           });
