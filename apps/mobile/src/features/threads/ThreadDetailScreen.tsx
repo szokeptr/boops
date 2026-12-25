@@ -266,7 +266,7 @@ export interface ThreadDetailScreenProps {
   readonly feedbackSubmissions: ReadonlyArray<CodexFeedbackSubmission>;
   readonly onDismissFeedback: (id: MessageId) => void;
   readonly selectedThreadFeed: ReadonlyArray<ThreadFeedEntry>;
-  readonly queuedRuns?: ThreadFeedProps["queuedRuns"];
+  readonly queue?: ThreadFeedProps["queue"];
   readonly pendingHandoff?: HandoffEndpoints | null;
   readonly activityRun: ThreadFeedLatestRun | null;
   readonly activeWorkStartedAt: string | null;
@@ -1689,7 +1689,7 @@ function ThreadDetailBody(
                 setupWorkingStartedAt={directMessage ? null : props.setupWorkingStartedAt}
                 directMessage={directMessageFeed}
                 queuedMessages={props.queuedMessages}
-                queuedRuns={props.queuedRuns}
+                queue={props.queue}
                 dispatchingMessageId={props.dispatchingMessageId}
                 // A native subagent has no composer to edit a pending message in;
                 // Cancel on the edit banner would discard it.

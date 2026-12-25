@@ -65,10 +65,7 @@ import {
   resolveUserMessagePresentation,
   routineLabelText,
 } from "@t3tools/client-runtime/user-message";
-import {
-  canForkProjectedAssistantItem,
-  type QueuedThreadRun,
-} from "@t3tools/client-runtime/state/thread-workflows";
+import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
 import type { WorkflowOpening } from "@t3tools/client-runtime/state/subagentRuntime";
 import {
   AuthFilesystemReadScope,
@@ -318,6 +315,7 @@ import {
   createThreadFeedGrouping,
   isCompactionCommandFeedEntry,
   type GroupedThreadFeedRow,
+  type ThreadFeedQueue,
   type ThreadFeedRow,
 } from "./pending-thread-feed";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
@@ -451,7 +449,7 @@ export interface ThreadFeedProps {
   readonly setupWorkingStartedAt?: string | null;
   readonly queuedMessages: ReadonlyArray<QueuedThreadMessage>;
   /** From the render that built `feed`: read apart, a starting run is in neither for a frame. */
-  readonly queuedRuns?: ReadonlyArray<QueuedThreadRun> | undefined;
+  readonly queue?: ThreadFeedQueue | undefined;
   readonly dispatchingMessageId: MessageId | null;
   readonly onEditPendingMessage: ((message: QueuedThreadMessage) => void) | null;
   /** Null hides Edit on sent messages. */
@@ -781,7 +779,13 @@ function MessageAttachmentImage(props: {
               : undefined
         }
       >
-        <AppActivityIndicator />
+        {props.attachmentId === null && localPreview.error ? (
+          <Text className="p-3 text-center text-xs text-foreground-muted">
+            {localPreview.error.message}
+          </Text>
+        ) : (
+          <AppActivityIndicator />
+        )}
       </View>
     );
   }
@@ -823,7 +827,8 @@ function MessageAttachmentImage(props: {
             props.onImageLoad?.({ uri: heldUri, aspectRatio: size.width / size.height });
         }}
         onError={() => {
-          if (retriedImage.current) return;
+          // A failed local copy must not use up the server URL's one retry.
+          if (uri === null || retriedImage.current) return;
           retriedImage.current = true;
           void refreshAssetUrl();
         }}
@@ -3485,7 +3490,7 @@ function useThreadFeedPresentation(
           props.queuedMessages,
         ),
         props.feed,
-        props.queuedRuns ?? [],
+        props.queue,
       ),
     );
   }

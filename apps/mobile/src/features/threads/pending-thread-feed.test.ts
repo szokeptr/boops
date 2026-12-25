@@ -267,12 +267,25 @@ describe("pending timeline messages", () => {
       queuedRun("compact", { text: "/compact" }),
       queuedRun("call", { context: { version: 1, records: [], call: { kind: "request" } } }),
     ];
-    const shown = insertQueuedRunMessages(rows, [], runs);
+    const queue = { queuedRuns: runs, queuesFollowUps: false };
+    const shown = insertQueuedRunMessages(rows, [], queue);
     expect(shown.map((row) => row.id)).toEqual(["steer", "queued", "joins-queue", "landing"]);
     expect(shown[1]?.queued).toBe(true);
+    // The steer keeps its status, so the queued bubbles start a group of their own.
+    const grouping = createThreadFeedGrouping()(shown, { directMessage: true });
+    expect(grouping.map((row) => row.messageGrouping.groupedWithNext)).toEqual([
+      false,
+      true,
+      true,
+      false,
+    ]);
+    // A provider that takes nothing mid-turn queues every send behind the ones already waiting.
+    expect(
+      insertQueuedRunMessages(rows, [], { ...queue, queuesFollowUps: true }).map((row) => row.id),
+    ).toEqual(["queued", "steer", "joins-queue", "landing"]);
     // The same row object, so streaming above it does not redraw the bubble.
-    expect(insertQueuedRunMessages(rows, [], runs)[1]).toBe(shown[1]);
-    expect(insertQueuedRunMessages([], [shown[1]!], runs).map((row) => row.id)).toEqual([
+    expect(insertQueuedRunMessages(rows, [], queue)[1]).toBe(shown[1]);
+    expect(insertQueuedRunMessages([], [shown[1]!], queue).map((row) => row.id)).toEqual([
       "landing",
     ]);
   });

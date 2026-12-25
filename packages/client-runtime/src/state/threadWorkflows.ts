@@ -37,6 +37,8 @@ export interface ThreadQueueWorkflowState {
   readonly queuedRuns: ReadonlyArray<QueuedThreadRun>;
   readonly isHeld: boolean;
   readonly canPromoteToSteer: boolean;
+  /** The active run takes no message mid-turn, so the server queues whatever is sent now. */
+  readonly queuesFollowUps: boolean;
   /** The active run is a compaction, so promoting a queued message stops it instead of steering. */
   readonly promoteSkipsCompaction: boolean;
   readonly canSendNow: boolean;
@@ -273,6 +275,7 @@ export function deriveThreadQueueWorkflowState(projection: Projection): ThreadQu
       (hasSteerableProviderTurn &&
         (capabilities?.supportsActiveSteering === true ||
           capabilities?.supportsSteeringByInterruptRestart === true)),
+    queuesFollowUps: activeRun !== null && capabilities?.supportsActiveSteering !== true,
     promoteSkipsCompaction,
   };
 }
