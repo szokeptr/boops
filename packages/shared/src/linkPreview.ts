@@ -83,15 +83,39 @@ export function messagePreviewUrl(markdown: string, author: "user" | "bot"): str
   return (link.bare || link.ownLine) && previewableUrl(link.href) ? link.href : null;
 }
 
+/**
+ * The headline many addresses spell out, for the sites that let nobody read the page: news and
+ * forums mostly, whose bare address would only repeat the link above the card.
+ */
+function headlineInAddress(url: URL): string | null {
+  for (const segment of url.pathname.split("/").reverse()) {
+    let text = segment;
+    try {
+      text = decodeURIComponent(segment);
+    } catch {}
+    const words = text
+      .replace(/\.\w{2,5}$/, "")
+      .split(/[-_+\s]+/)
+      .filter((word) => word !== "" && !/^(?=.*\d)[\da-f]{6,}$/i.test(word));
+    if (words.length < 4 || words.filter((word) => /^\p{L}+$/u.test(word)).length < 3) continue;
+    const headline = words.join(" ");
+    return headline.charAt(0).toUpperCase() + headline.slice(1);
+  }
+  return null;
+}
+
 /** A preview's two texts, complete even before or without an answer from the page. */
 export function linkPreviewText(
   href: string,
   preview: { readonly title: string | null; readonly byline: string | null } | null,
 ): { readonly title: string; readonly source: string } {
   const url = parseUrl(href);
-  const host = url ? webLinkHost(url) : href;
+  if (!url) return { title: preview?.title ?? href, source: href };
+  const host = webLinkHost(url);
+  const label = webLinkLabel(url);
+  const named = !label.startsWith(host);
   return {
-    title: preview?.title ?? (url ? webLinkLabel(url) : href),
+    title: preview?.title ?? (named ? null : headlineInAddress(url)) ?? label,
     // The address stays first and is always the link's own: a page chooses its title, not this.
     source: preview?.byline ? `${host} · ${preview.byline}` : host,
   };

@@ -80,4 +80,26 @@ describe("linkPreviewText", () => {
   ])("names the link %s", (_, preview, title, source) => {
     expect(linkPreviewText(POST, preview)).toEqual({ title, source });
   });
+
+  it.each([
+    [
+      "https://stackoverflow.com/questions/11227809/why-is-processing-a-sorted-array-faster",
+      "Why is processing a sorted array faster",
+    ],
+    [
+      "https://medium.com/@ana/how-we-moved-to-one-server-3f2a91bc04d1",
+      "How we moved to one server",
+    ],
+    [
+      "https://hvg.hu/itthon/20261225_erős_szél_jön_az_ünnepekre.html",
+      "Erős szél jön az ünnepekre",
+    ],
+    ["https://github.com/acme/my-very-long-repo", "GitHub acme/my-very-long-repo"],
+    ["https://example.com/a-short-page", "example.com/a-short-page"],
+    ["https://example.com/order/8f14e45f-ceea-467f-a83c-0123456789ab", null],
+  ])("reads what %s spells out", (href, title) => {
+    expect(linkPreviewText(href, null).title).toBe(
+      title ?? href.replace("https://", "").slice(0, 43) + "…",
+    );
+  });
 });

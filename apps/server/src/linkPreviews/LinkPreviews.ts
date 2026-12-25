@@ -264,6 +264,7 @@ const make = Effect.gen(function* () {
         ? // YouTube's larger one is letterboxed, which a square crop would show as black bars.
           { kind: "photo", url: video.thumbnail_url.replace("/hqdefault.", "/mqdefault.") }
         : null,
+      iconUrl: new URL("/favicon.ico", endpoint).href,
     } satisfies Described;
   });
 

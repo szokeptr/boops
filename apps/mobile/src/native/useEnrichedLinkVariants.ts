@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Image } from "react-native";
+import { Image, useWindowDimensions } from "react-native";
 import type { LinkPillContent, MarkdownStyle } from "react-native-enriched-markdown";
 import type { ComposerContextRecord } from "@t3tools/contracts";
 import { contextChipAccent, contextChipPresentation } from "../lib/composerChipPresentation";
@@ -92,6 +92,18 @@ function presentation(
   };
 }
 
+/** The system font's ascent and descent together, per point of size. */
+const LINE_BOX_RATIO = 1.1934;
+
+/**
+ * A label is drawn from the top of a box rounded up to whole points, which lifts it off the
+ * baseline of the words around it. Padding out the rounding puts it back.
+ */
+function baselinePadding(fontSize: number): number {
+  const box = fontSize * LINE_BOX_RATIO;
+  return Math.max(0, (Math.ceil(box) - box) / 2 - 0.01);
+}
+
 /** In a bubble with one ink, only an underline tells a link from the words around it. */
 export function linksNeedUnderline(style: SelectableMarkdownTextProps["textStyle"]): boolean {
   return style.linkColor === style.color;
@@ -105,6 +117,8 @@ export function useEnrichedLinkVariants(
 ) {
   const { linkCustomization, skills, textStyle, fileEmbedLabel } = props;
   const theme = useUniwindTheme();
+  const { fontScale } = useWindowDimensions();
+  const linkPadding = baselinePadding(textStyle.fontSize * fontScale);
   const links = useMemo(() => {
     const byUrl = new Map<string, MarkdownLinkCustomization>();
     for (const url of urls) {
@@ -147,7 +161,7 @@ export function useEnrichedLinkVariants(
                 borderRadius: 6,
                 // Only a chip is set apart; a link lines up with the text around it.
                 paddingHorizontal: link.chip ? 5 : 0,
-                paddingVertical: 2,
+                paddingVertical: link.chip ? 2 : linkPadding,
               },
               fontFamily: textStyle.fontFamily,
               color: chipForeground ?? link.color ?? textStyle.fileTextColor,
@@ -157,7 +171,7 @@ export function useEnrichedLinkVariants(
           ];
         }),
       ),
-    [chipForegrounds, links, textStyle],
+    [chipForegrounds, linkPadding, links, textStyle],
   );
   const linkPillContent = useMemo<Record<string, LinkPillContent>>(
     () =>

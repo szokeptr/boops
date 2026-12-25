@@ -42,7 +42,11 @@ function LinkPreviewCard({ url }: { readonly url: string }) {
       // The message's own text is what a selection copies and what find looks through.
       data-markdown-copy=""
       data-thread-find-ignore
-      className="relative my-1 flex h-14 min-w-[min(18rem,62cqw)] max-w-96 overflow-hidden rounded-lg bg-message-foreground/10 text-start text-message-foreground transition-colors hover:bg-message-foreground/16 focus-visible:outline-2 focus-visible:outline-ring"
+      className={cn(
+        "relative my-1 flex h-14 min-w-[min(18rem,62cqw)] overflow-hidden rounded-lg bg-message-foreground/10 text-start text-message-foreground transition-colors hover:bg-message-foreground/16 focus-visible:outline-2 focus-visible:outline-ring",
+        // A bubble holds the card's width; plain text on the page does not.
+        !ctx.directMessage && "max-w-96",
+      )}
       onClick={(event) => {
         if (event.button !== 0 || event.shiftKey || event.altKey) return;
         event.preventDefault();
