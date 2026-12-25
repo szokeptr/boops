@@ -256,7 +256,11 @@ import {
   type LayoutVariant,
 } from "../../lib/layout";
 import { uuidv4 } from "../../lib/uuid";
-import { resolveNativeMarkdownTypography } from "../../lib/appearancePreferences";
+import {
+  resolveNativeMarkdownTypography,
+  scaledTypographyLineHeight,
+} from "../../lib/appearancePreferences";
+import { MOBILE_TYPOGRAPHY } from "../../lib/typography";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { PierreEntryIcon } from "../../components/PierreEntryIcon";
 import {
@@ -506,6 +510,9 @@ async function waitForThreadShell(
     read: () => appAtomRegistry.get(atom) !== null,
   });
 }
+
+/** `mb-5`, the space after a message that ends its speaker's run. */
+const MESSAGE_GAP_HEIGHT = 20;
 
 const EDIT_MESSAGE_MENU_ACTION = { id: "edit", title: "Edit", image: "pencil" };
 const COPY_PROMPT_LINK_MENU_ACTION = {
@@ -2190,6 +2197,8 @@ function renderFeedEntry(
     readonly workflowOpening: WorkflowOpening | null;
     readonly messageGrouping: GroupedThreadFeedRow["messageGrouping"];
     readonly directMessage: boolean;
+    /** Larger text gives the label a line of its own, or the next bubble would cover it. */
+    readonly statusFitsMessageGap: boolean;
     readonly conversationBot: { readonly name: string; readonly avatar: ProjectAvatar | null };
   },
 ) {
@@ -2825,7 +2834,7 @@ function renderFeedEntry(
           Boolean(openSender || intentBadge || showTimestamp)
         : bubbleBodyVisible;
       // Inside the gap to the next message, so "Pending" can come and go without moving the list.
-      const statusInGap = props.directMessage && foldRowId === null;
+      const statusInGap = props.directMessage && foldRowId === null && props.statusFitsMessageGap;
       const userRow = (
         <Animated.View
           className={cn(
@@ -3624,6 +3633,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     baseFontSize: appearance.baseFontSize,
     fontScale,
   });
+  const statusFitsMessageGap =
+    scaledTypographyLineHeight(MOBILE_TYPOGRAPHY.label, appearance.baseFontSize) * fontScale <=
+    MESSAGE_GAP_HEIGHT;
   const settledPaneWidth = useWorkspaceSettledContentWidth();
   const splitLayout = (props.layoutVariant ?? "compact") !== "compact";
   // The next feed in the same pane opens at the size the last one measured, so its first
@@ -4715,6 +4727,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           {renderFeedEntry(info, {
             messageGrouping: info.item.messageGrouping,
             directMessage: Boolean(props.directMessage),
+            statusFitsMessageGap,
             conversationBot,
             environmentId: props.environmentId,
             dispatchingMessageId: props.dispatchingMessageId,
