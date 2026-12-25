@@ -102,6 +102,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.connectAddressSet]: "connect-address",
   [WS_METHODS.furAvatarsSubscribe]: "fur_avatars",
   [WS_METHODS.furAvatarsPreview]: "fur_avatars",
+  [WS_METHODS.linkPreviewsGet]: "link-previews",
   [WS_METHODS.homeFeedSubscribe]: "home-feed",
   [WS_METHODS.homeFeedUpdate]: "home-feed",
   [WS_METHODS.homeFeedRefresh]: "home-feed",

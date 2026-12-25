@@ -118,7 +118,7 @@ export const isPrivateNetworkHost = (host: string): boolean => {
 };
 
 // Includes private TLDs from RFC 6762 Appendix G.
-const PRIVATE_FAVICON_TLDS = [
+const PRIVATE_TLDS = [
   ".alt",
   ".corp",
   ".example",
@@ -134,15 +134,14 @@ const PRIVATE_FAVICON_TLDS = [
 ];
 const INTERNAL_HOST_LABELS: ReadonlySet<string> = new Set(["corp", "internal", "intranet"]);
 
-export const isPublicFaviconHost = (host: string): boolean => {
+/** Whether a host is on the public internet, so a request about it may leave the user's network. */
+export const isPublicWebHost = (host: string): boolean => {
   // One trailing DNS dot is valid; repeated dots can conceal legacy numeric addresses.
   if (host.endsWith("..")) return false;
   const normalized = normalizeHostname(host);
   if (isPrivateNetworkHost(normalized)) return false;
   if (
-    PRIVATE_FAVICON_TLDS.some(
-      (suffix) => normalized === suffix.slice(1) || normalized.endsWith(suffix),
-    )
+    PRIVATE_TLDS.some((suffix) => normalized === suffix.slice(1) || normalized.endsWith(suffix))
   ) {
     return false;
   }

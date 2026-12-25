@@ -60,6 +60,7 @@ export * from "./sidebarLayout.ts";
 export * from "./artifacts.ts";
 export * from "./furAvatar.ts";
 export * from "./homeFeed.ts";
+export * from "./linkPreview.ts";
 export * from "./progress.ts";
 export * from "./sharedContent.ts";
 export * from "./botWidgets.ts";

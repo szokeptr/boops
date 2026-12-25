@@ -40,15 +40,40 @@ function githubLabel(pathname: string): string {
   return `GitHub ${owner}/${repo}`;
 }
 
+/** Longer addresses are cut, so one never takes more than a line of a phone's bubble. */
+const ADDRESS_MAX_LENGTH = 44;
+
+/** The host as people say it, with its port. */
+export function webLinkHost(url: URL): string {
+  return url.host.toLowerCase().replace(/^www\./, "");
+}
+
+/** The address without its scheme, query and fragment, which rarely say where a link goes. */
+function shortAddress(host: string, pathname: string): string {
+  let path = pathname;
+  try {
+    path = decodeURI(pathname);
+  } catch {}
+  const address = [...`${host}${path}`.replace(/\/+$/, "")];
+  return address.length <= ADDRESS_MAX_LENGTH
+    ? address.join("")
+    : `${address.slice(0, ADDRESS_MAX_LENGTH - 1).join("")}…`;
+}
+
+/** What to call a link nobody wrote a label for: a known app's name, or its address. */
+export function webLinkLabel(url: URL): string {
+  const host = webLinkHost(url);
+  if (host === "github.com") return githubLabel(url.pathname);
+  return googleLabel(host, url.pathname) ?? shortAddress(host, url.pathname);
+}
+
 /**
- * A short name for a link whose visible text is its own http(s) URL, or null when the
- * link has a written label worth keeping.
+ * A label for a link whose visible text is its own http(s) URL, or null when the link has a
+ * written label worth keeping.
  */
 export function bareUrlLinkLabel(text: string, href: string): string | null {
   const url = parseUrl(href);
   if (!url || (url.protocol !== "http:" && url.protocol !== "https:")) return null;
   if (comparableUrlText(text) !== comparableUrlText(href)) return null;
-  const host = url.host.toLowerCase().replace(/^www\./, "");
-  if (host === "github.com") return githubLabel(url.pathname);
-  return googleLabel(host, url.pathname) ?? host;
+  return webLinkLabel(url);
 }

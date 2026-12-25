@@ -25,7 +25,7 @@ import type { SelectableMarkdownTextProps } from "./SelectableMarkdownText.types
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { Menu } from "../components/ui/Menu";
 import { MarkdownSelectableContext } from "./MarkdownSelectableContext";
-import { useEnrichedLinkVariants } from "./useEnrichedLinkVariants";
+import { linksNeedUnderline, useEnrichedLinkVariants } from "./useEnrichedLinkVariants";
 import { useRetryingImageSource } from "./useRetryingImageSource";
 import { copyTextWithHaptic } from "../lib/copyTextWithHaptic";
 import {
@@ -86,7 +86,7 @@ function enrichedStyle(
     h5: heading(5),
     h6: heading(6),
     strong: { color: style.strongColor, fontWeight: "bold" },
-    link: { color: style.linkColor, underline: false },
+    link: { color: style.linkColor, underline: linksNeedUnderline(style) },
     code: {
       fontFamily: monospace,
       color: style.inlineCodeColor,

@@ -232,6 +232,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.connectAddressSet]: AuthRelayWriteScope,
   [WS_METHODS.furAvatarsSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.furAvatarsPreview]: AuthOrchestrationOperateScope,
+  [WS_METHODS.linkPreviewsGet]: AuthOrchestrationReadScope,
   [WS_METHODS.homeFeedSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.homeFeedUpdate]: AuthOrchestrationOperateScope,
   [WS_METHODS.homeFeedRefresh]: AuthOrchestrationOperateScope,

@@ -15,20 +15,26 @@ describe("bareUrlLinkLabel", () => {
     ["https://github.com/pingdotgg/t3code/blob/main/README.md", "GitHub pingdotgg/t3code"],
     ["https://github.com/pingdotgg/t3code/pull/123", "pingdotgg/t3code#123"],
     ["https://github.com/pingdotgg/t3code/issues/45#issuecomment-1", "pingdotgg/t3code#45"],
-    ["https://www.example.com/a/very/long/path?with=query", "example.com"],
-    ["http://localhost:5173/app", "localhost:5173"],
+    ["https://x.com/theo/status/2136193752117252340?s=46", "x.com/theo/status/2136193752117252340"],
+    ["https://www.example.com", "example.com"],
+    ["https://www.example.com/a/path/#part", "example.com/a/path"],
+    [
+      "https://www.example.com/2026/12/a-very-long-headline-about-something",
+      "example.com/2026/12/a-very-long-headline-ab…",
+    ],
+    ["http://localhost:5173/app", "localhost:5173/app"],
   ])("labels the bare URL %s as %s", (url, label) => {
     expect(bareUrlLinkLabel(url, url)).toBe(label);
   });
 
   it.each([
-    ["GFM www autolink", "www.example.com/docs", "http://www.example.com/docs", "example.com"],
+    ["GFM www autolink", "www.example.com/docs", "http://www.example.com/docs", "example.com/docs"],
     ["trailing slash", "https://example.com", "https://example.com/", "example.com"],
     [
       "percent-encoded href",
       "https://example.com/café",
       "https://example.com/caf%C3%A9",
-      "example.com",
+      "example.com/café",
     ],
   ])("treats a %s as bare", (_, text, href, label) => {
     expect(bareUrlLinkLabel(text, href)).toBe(label);

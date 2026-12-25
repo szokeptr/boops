@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { isPublicFaviconHost } from "./hostClassification.ts";
+import { isPublicWebHost } from "./hostClassification.ts";
 
-describe("isPublicFaviconHost", () => {
+describe("isPublicWebHost", () => {
   it("treats public hosts as public", () => {
     for (const host of [
       "github.com",
@@ -16,7 +16,7 @@ describe("isPublicFaviconHost", () => {
       "192.167.1.1",
       "11.0.0.1",
     ]) {
-      expect(isPublicFaviconHost(host), host).toBe(true);
+      expect(isPublicWebHost(host), host).toBe(true);
     }
   });
 
@@ -31,16 +31,16 @@ describe("isPublicFaviconHost", () => {
       "172.31.255.255",
       "169.254.1.1",
     ]) {
-      expect(isPublicFaviconHost(host), host).toBe(false);
+      expect(isPublicWebHost(host), host).toBe(false);
     }
   });
 
   it("detects the Tailscale 100.64.0.0/10 range", () => {
     for (const host of ["100.64.0.1", "100.100.100.100", "100.126.17.15", "100.127.255.255"]) {
-      expect(isPublicFaviconHost(host), host).toBe(false);
+      expect(isPublicWebHost(host), host).toBe(false);
     }
-    expect(isPublicFaviconHost("100.63.255.255")).toBe(true);
-    expect(isPublicFaviconHost("100.128.0.1")).toBe(true);
+    expect(isPublicWebHost("100.63.255.255")).toBe(true);
+    expect(isPublicWebHost("100.128.0.1")).toBe(true);
   });
 
   it("detects private host names and suffixes", () => {
@@ -55,15 +55,15 @@ describe("isPublicFaviconHost", () => {
       "box.tailnet.ts.net",
       "AIR.TAILE8BEA7.TS.NET",
     ]) {
-      expect(isPublicFaviconHost(host), host).toBe(false);
+      expect(isPublicWebHost(host), host).toBe(false);
     }
   });
 
   it("detects private IPv6 addresses", () => {
     for (const host of ["::1", "[::1]", "fd00::1", "fc00::1", "fe80::1", "FD12:3456::1"]) {
-      expect(isPublicFaviconHost(host), host).toBe(false);
+      expect(isPublicWebHost(host), host).toBe(false);
     }
-    expect(isPublicFaviconHost("2606:4700:4700::1111")).toBe(true);
+    expect(isPublicWebHost("2606:4700:4700::1111")).toBe(true);
   });
 
   it("detects IPv4-mapped IPv6 addresses in both spellings", () => {
@@ -75,10 +75,10 @@ describe("isPublicFaviconHost", () => {
       "::ffff:c0a8:010a",
       "::ffff:a00:1",
     ]) {
-      expect(isPublicFaviconHost(host), host).toBe(false);
+      expect(isPublicWebHost(host), host).toBe(false);
     }
-    expect(isPublicFaviconHost("::ffff:8.8.8.8")).toBe(true);
-    expect(isPublicFaviconHost("::ffff:808:808")).toBe(true);
+    expect(isPublicWebHost("::ffff:8.8.8.8")).toBe(true);
+    expect(isPublicWebHost("::ffff:808:808")).toBe(true);
   });
 
   it("ignores a trailing DNS root label", () => {
@@ -89,24 +89,24 @@ describe("isPublicFaviconHost", () => {
       "box.tailnet.ts.net.",
       "air.",
     ]) {
-      expect(isPublicFaviconHost(host), host).toBe(false);
+      expect(isPublicWebHost(host), host).toBe(false);
     }
-    expect(isPublicFaviconHost("github.com.")).toBe(true);
+    expect(isPublicWebHost("github.com.")).toBe(true);
   });
 
   it("detects names under .localhost", () => {
     for (const host of ["app.localhost", "api.app.localhost", "APP.LOCALHOST"]) {
-      expect(isPublicFaviconHost(host), host).toBe(false);
+      expect(isPublicWebHost(host), host).toBe(false);
     }
   });
 
   it("treats an empty host as private", () => {
-    expect(isPublicFaviconHost("")).toBe(false);
-    expect(isPublicFaviconHost("   ")).toBe(false);
+    expect(isPublicWebHost("")).toBe(false);
+    expect(isPublicWebHost("   ")).toBe(false);
   });
 
   it("rejects malformed IPv4 text as a public host", () => {
-    expect(isPublicFaviconHost("10.0.0.999")).toBe(true);
-    expect(isPublicFaviconHost("10.0.0")).toBe(true);
+    expect(isPublicWebHost("10.0.0.999")).toBe(true);
+    expect(isPublicWebHost("10.0.0")).toBe(true);
   });
 });

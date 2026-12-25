@@ -92,6 +92,11 @@ function presentation(
   };
 }
 
+/** In a bubble with one ink, only an underline tells a link from the words around it. */
+export function linksNeedUnderline(style: SelectableMarkdownTextProps["textStyle"]): boolean {
+  return style.linkColor === style.color;
+}
+
 export function useEnrichedLinkVariants(
   urls: ReadonlyArray<string>,
   props: SelectableMarkdownTextProps,
@@ -140,12 +145,13 @@ export function useEnrichedLinkVariants(
                 borderColor: "transparent",
                 borderWidth: 0,
                 borderRadius: 6,
-                paddingHorizontal: 5,
+                // Nothing is drawn around a plain address, so it lines up with the text.
+                paddingHorizontal: link.icon ? 5 : 0,
                 paddingVertical: 2,
               },
               fontFamily: textStyle.fontFamily,
               color: chipForeground ?? link.color ?? textStyle.fileTextColor,
-              underline: false,
+              underline: !link.icon && linksNeedUnderline(textStyle),
               backgroundColor: "transparent",
             },
           ];

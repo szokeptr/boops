@@ -1,0 +1,123 @@
+import type { EnvironmentId, LinkPreview } from "@t3tools/contracts";
+import { linkPreviewText, messagePreviewUrl } from "@t3tools/shared/linkPreview";
+import { Image } from "expo-image";
+import { useContext, useState } from "react";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
+
+import { SymbolView } from "../../components/ui/AppSymbol";
+import { AppText as Text } from "../../components/ui/AppText";
+import { themeColorWithAlpha } from "../../lib/mobileTheme";
+import { linkPreviewEnvironment } from "../../state/linkPreviews";
+import { useEnvironmentQuery } from "../../state/query";
+import { MarkdownImageAvailableWidthContext } from "./ThreadMarkdownImage";
+
+/** Two lines of title and one of source; the same for every link, so nothing moves on arrival. */
+const CARD_HEIGHT = 60;
+const CARD_MIN_WIDTH = 268;
+const CARD_MAX_WIDTH = 340;
+const ICON_SIZE = 30;
+
+interface MessageLinkPreviewProps {
+  readonly markdown: string;
+  readonly author: "user" | "bot";
+  readonly environmentId: EnvironmentId;
+  /** The bubble's ink; the card tints itself from it so it reads on any bubble color. */
+  readonly inkColor: string;
+  readonly onLinkPress: ((href: string) => void) | undefined;
+}
+
+/** The card under a message for the one link it previews, or nothing. */
+export function MessageLinkPreview({ markdown, author, ...card }: MessageLinkPreviewProps) {
+  const url = messagePreviewUrl(markdown, author);
+  return url === null ? null : <LinkPreviewCard key={url} url={url} {...card} />;
+}
+
+function LinkPreviewCard(
+  props: Omit<MessageLinkPreviewProps, "markdown" | "author"> & { readonly url: string },
+) {
+  const { url, inkColor, environmentId } = props;
+  const { data, error } = useEnvironmentQuery(
+    linkPreviewEnvironment.preview({ environmentId, input: { url } }),
+  );
+  const settled = data !== null || error !== null;
+  // Only an answer that arrives while the card is on screen fades in.
+  const [settledAtMount] = useState(settled);
+  const { fontScale } = useWindowDimensions();
+  const available = useContext(MarkdownImageAvailableWidthContext);
+  const height = Math.round(CARD_HEIGHT * Math.max(1, fontScale));
+  const { title, source } = linkPreviewText(url, data);
+
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={`${title}, ${source}`}
+      onPress={() => props.onLinkPress?.(url)}
+      className="overflow-hidden rounded-[10px] active:opacity-70"
+      style={{
+        height,
+        minWidth: available > 0 ? Math.min(CARD_MIN_WIDTH, available) : CARD_MIN_WIDTH,
+        maxWidth: CARD_MAX_WIDTH,
+        backgroundColor: themeColorWithAlpha(inkColor, 0.1),
+        borderCurve: "continuous",
+      }}
+    >
+      <View
+        style={{ width: height, height, backgroundColor: themeColorWithAlpha(inkColor, 0.08) }}
+      />
+      <Animated.View
+        // Without an answer yet the card stays blank for a moment, then shows the address alone.
+        key={settled ? "settled" : "waiting"}
+        entering={settledAtMount ? undefined : FadeIn.duration(220).delay(settled ? 0 : 1500)}
+        pointerEvents="none"
+        className="flex-row items-center"
+        style={StyleSheet.absoluteFill}
+      >
+        <View className="items-center justify-center" style={{ width: height, height }}>
+          <PreviewImage image={data?.image ?? null} inkColor={inkColor} />
+        </View>
+        <View className="min-w-0 flex-1 px-2.5">
+          <Text
+            numberOfLines={2}
+            className="font-t3-bold text-[14px] leading-[17px]"
+            style={{ color: inkColor }}
+          >
+            {title}
+          </Text>
+          <Text
+            numberOfLines={1}
+            className="text-[12px] leading-[16px]"
+            style={{ color: themeColorWithAlpha(inkColor, 0.7) }}
+          >
+            {source}
+          </Text>
+        </View>
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+function PreviewImage(props: { readonly image: LinkPreview["image"]; readonly inkColor: string }) {
+  if (props.image === null) {
+    return (
+      <SymbolView
+        name="link"
+        size={18}
+        tintColor={themeColorWithAlpha(props.inkColor, 0.55)}
+        type="monochrome"
+      />
+    );
+  }
+  return (
+    <Image
+      source={{ uri: props.image.dataUrl }}
+      contentFit={props.image.kind === "photo" ? "cover" : "contain"}
+      style={
+        props.image.kind === "photo"
+          ? { width: "100%", height: "100%" }
+          : // A site's icon is drawn for a light tab; many are black on nothing.
+            { width: ICON_SIZE, height: ICON_SIZE, borderRadius: 7, backgroundColor: "#fff" }
+      }
+    />
+  );
+}

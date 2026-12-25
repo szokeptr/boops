@@ -1,5 +1,5 @@
 import { EnvironmentId } from "@t3tools/contracts";
-import { isPrivateNetworkHost, isPublicFaviconHost } from "@t3tools/shared/hostClassification";
+import { isPrivateNetworkHost, isPublicWebHost } from "@t3tools/shared/hostClassification";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const readPreparedConnection = vi.fn();
@@ -189,7 +189,7 @@ describe("browser target resolver", () => {
       "example.com",
       "example.com.",
     ];
-    expect(nonPublic.filter(isPublicFaviconHost)).toEqual([]);
-    expect(publicHosts.filter((host) => !isPublicFaviconHost(host))).toEqual([]);
+    expect(nonPublic.filter(isPublicWebHost)).toEqual([]);
+    expect(publicHosts.filter((host) => !isPublicWebHost(host))).toEqual([]);
   });
 });

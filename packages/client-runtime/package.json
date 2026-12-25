@@ -199,6 +199,10 @@
       "types": "./src/state/sharedContent.ts",
       "default": "./src/state/sharedContent.ts"
     },
+    "./state/linkPreviews": {
+      "types": "./src/state/linkPreviews.ts",
+      "default": "./src/state/linkPreviews.ts"
+    },
     "./state/homeFeed": {
       "types": "./src/state/homeFeed.ts",
       "default": "./src/state/homeFeed.ts"

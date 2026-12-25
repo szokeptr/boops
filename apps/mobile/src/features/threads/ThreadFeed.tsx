@@ -365,6 +365,7 @@ import {
   ThreadMarkdownImageUnavailable,
   ThreadMarkdownImageView,
 } from "./ThreadMarkdownImage";
+import { MessageLinkPreview } from "./MessageLinkPreview";
 import { ZoomableImagePressable } from "./ZoomableImagePressable";
 import { openSettings } from "../settings/settings-navigation";
 import { useSelectWorkspaceDetail } from "../workspace/useSelectWorkspaceDetail";
@@ -1963,6 +1964,13 @@ function RunFoldButton({
   );
 }
 
+/** A message without what it quotes, whose links are not this message's. */
+function withoutQuotes(text: string): string {
+  return splitMessageCitations(text)
+    .map((segment) => (segment.type === "text" ? segment.text : (segment.citation.comment ?? "")))
+    .join("\n");
+}
+
 function replyTo(
   onReply: (reply: ComposerReply) => void,
   input: Parameters<typeof messageReplyCitation>[0] & { readonly author: string },
@@ -2290,6 +2298,13 @@ function renderFeedEntry(
             onUseArtifactTemplate={props.onUseArtifactTemplate}
             renderImage={props.renderMarkdownImage}
             skills={props.skills}
+          />
+          <MessageLinkPreview
+            markdown={entry.text}
+            author="bot"
+            environmentId={props.environmentId}
+            inkColor={markdownStyles.assistant.nativeTextStyle.color}
+            onLinkPress={props.markdownLinkHandlers.onLinkPress}
           />
         </MarkdownImageAvailableWidthContext>
       </View>
@@ -2812,6 +2827,15 @@ function renderFeedEntry(
                       />
                     ),
                   )}
+                  {foldRowId === null ? (
+                    <MessageLinkPreview
+                      markdown={withoutQuotes(presentation.text)}
+                      author="user"
+                      environmentId={props.environmentId}
+                      inkColor={styles.nativeTextStyle.color}
+                      onLinkPress={props.markdownLinkHandlers.onLinkPress}
+                    />
+                  ) : null}
                 </MarkdownImageAvailableWidthContext>
               ) : null}
             </View>
@@ -3153,6 +3177,15 @@ function renderFeedEntry(
                   renderImage={props.renderMarkdownImage}
                   skills={props.skills}
                 />
+                {message.streaming ? null : (
+                  <MessageLinkPreview
+                    markdown={renderedText}
+                    author="bot"
+                    environmentId={props.environmentId}
+                    inkColor={styles.nativeTextStyle.color}
+                    onLinkPress={props.markdownLinkHandlers.onLinkPress}
+                  />
+                )}
               </MarkdownImageAvailableWidthContext>
             ) : null}
             <MessageAttachmentList
@@ -3203,6 +3236,15 @@ function renderFeedEntry(
               renderImage={props.renderMarkdownImage}
               skills={props.skills}
             />
+            {message.streaming ? null : (
+              <MessageLinkPreview
+                markdown={renderedText}
+                author="bot"
+                environmentId={props.environmentId}
+                inkColor={styles.nativeTextStyle.color}
+                onLinkPress={props.markdownLinkHandlers.onLinkPress}
+              />
+            )}
           </MarkdownImageAvailableWidthContext>
         ) : null}
         <MessageAttachmentList

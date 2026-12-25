@@ -28,6 +28,7 @@ import {
   useMessageBubbleMenu,
 } from "./MessageBubbleActions";
 import { MessageCopyButton } from "./MessageCopyButton";
+import { MessageLinkPreview } from "./MessageLinkPreview";
 import { canReplyToMessage } from "./messageReply";
 import {
   MESSAGE_REACTION_BUBBLE_CLEARANCE,
@@ -108,6 +109,9 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
       )}
     </AssistantCitationSource>
   );
+  const linkPreview = row.message.streaming ? null : (
+    <MessageLinkPreview markdown={text} author="bot" />
+  );
 
   if (ctx.directMessage) {
     const attachments = (row.message.attachments?.length ?? 0) > 0;
@@ -138,6 +142,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             <MessageReactionBadges controller={reaction} corner="end" />
             <MessageAuthorHeading>{ctx.assistantName}</MessageAuthorHeading>
             {markdown}
+            {linkPreview}
             {attachments ? <BotMessageAttachments message={row.message} /> : null}
           </div>
           {row.message.streaming ? null : (
@@ -183,6 +188,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
       <div className="relative min-w-0 px-1 py-0.5">
         <MessageAuthorHeading>{ctx.assistantName}</MessageAuthorHeading>
         <div data-thread-find-text="true">{markdown}</div>
+        {linkPreview}
         {ctx.onOpenTurnDiff ? (
           <AssistantChangedFilesSection
             turnSummary={row.assistantTurnDiffSummary}
@@ -239,6 +245,7 @@ export function SentMessageTimelineRow({
         onRunShellCommand={ctx.onRunShellCommand}
         onImageExpand={ctx.onImageExpand}
       />
+      <MessageLinkPreview markdown={row.text} author="bot" />
     </div>
   );
 }
