@@ -109,6 +109,15 @@ describe("planBotAvatarExport", () => {
       isLive: () => false,
     });
     expect(settled.write).toEqual([]);
+    const unreachable = planBotAvatarExport({
+      projects: [pip],
+      manifest: { [fileName]: { signature: plan.write[0]!.signature, environmentId: laptop } },
+      posters: new Map(),
+      bakes: new Map(),
+      exists: () => true,
+      isLive: () => true,
+    });
+    expect(unreachable.write).toEqual([]);
     const missing = planBotAvatarExport({
       projects: [pip],
       manifest: {},

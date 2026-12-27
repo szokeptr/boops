@@ -325,6 +325,7 @@ function FurAvatar(props: {
               ticker.setActive(false);
               frame.set(-1);
             }}
+            onLost={finish}
             onReady={() => {
               frames.set(FUR_CLIP_TIMING[play.clip].frames);
               loops.set(play.loop);
@@ -348,13 +349,23 @@ function FurClipSheet(props: {
   readonly style: ReturnType<typeof useAnimatedStyle>;
   readonly onReady: () => void;
   readonly onStop: () => void;
+  /** The connection dropped mid-clip; a one-shot must not wait to play when it returns. */
+  readonly onLost: () => void;
 }) {
-  const { size, columns, rows, onStop } = props;
+  const { size, columns, rows, onStop, onLost } = props;
   const sheet = useFurSource(props.environmentId, props.attachmentId);
   const reachable = sheet.source !== null;
+  const wasReachable = useRef(false);
   // Before paint, so the hidden poster comes back as the sheet goes, with its connection or at all.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- stops the UI-thread frame callback once this clip is gone
-  useLayoutEffect(() => (reachable ? onStop : undefined), [reachable, onStop]);
+  useLayoutEffect(() => {
+    if (reachable) {
+      wasReachable.current = true;
+      return onStop;
+    }
+    if (wasReachable.current) onLost();
+    return undefined;
+  }, [reachable, onStop, onLost]);
   if (sheet.source === null) return null;
   return (
     <Reanimated.View style={[{ width: columns * size, height: rows * size }, props.style]}>

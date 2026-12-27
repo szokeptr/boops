@@ -97,22 +97,24 @@ function botAvatarDrawing(
   name: string,
   posters: FurPosters,
   bakes: ReadonlyMap<string, FurBakeSource>,
-): { readonly drawing: BotAvatarDrawing; readonly signature: string } {
+): { readonly drawing: BotAvatarDrawing; readonly signature: string; readonly fur: string } {
   const key = furBakeKey(furLookFor(avatar, name));
   // Both show the same picture, so one landing after the other rewrites nothing.
   const signature = botAvatarSignature(`fur:${key}`);
   const saved = posters.get(key);
-  if (saved !== undefined) return { drawing: { _tag: "saved", uri: saved.large }, signature };
+  if (saved !== undefined)
+    return { drawing: { _tag: "saved", uri: saved.large }, signature, fur: signature };
   const fur = bakes.get(key);
   if (fur !== undefined) {
     const { environmentId, bake } = fur;
     return {
       drawing: { _tag: "poster", environmentId, attachmentId: bake.poster.large },
       signature,
+      fur: signature,
     };
   }
   const svg = botAvatarSvg(avatar, name);
-  return { drawing: { _tag: "svg", svg }, signature: botAvatarSignature(svg) };
+  return { drawing: { _tag: "svg", svg }, signature: botAvatarSignature(svg), fur: signature };
 }
 
 /**
@@ -143,13 +145,15 @@ export function planBotAvatarExport(input: {
       continue;
     }
     wanted.add(fileName);
-    const { drawing, signature } = botAvatarDrawing(
+    const { drawing, signature, fur } = botAvatarDrawing(
       project.avatar ?? null,
       project.title,
       input.posters,
       input.bakes,
     );
-    if (input.manifest[fileName]?.signature === signature && input.exists(fileName)) continue;
+    const written = input.exists(fileName) ? input.manifest[fileName]?.signature : undefined;
+    // A file already wearing this look's fur stays while its poster is out of reach.
+    if (written === signature || written === fur) continue;
     write.push({ fileName, environmentId: project.environmentId, signature, drawing });
   }
   const remove = Object.entries(input.manifest).flatMap(([fileName, entry]) =>

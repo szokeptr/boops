@@ -1,7 +1,10 @@
 import type { EnvironmentId, FurAvatarBake, FurSize } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
 
 /** Looks kept per device; one takes about 30 KB. */
 const FUR_POSTER_LIMIT = 256;
+/** A URL asked for as its environment drops never comes; the other looks go on without it. */
+const DOWNLOAD_TIMEOUT = "30 seconds";
 
 /** Where a look's poster can be drawn from without a connection, at each baked size. */
 export type FurPoster = Readonly<Record<FurSize, string>>;
@@ -20,7 +23,11 @@ export const isFurPosterKey = (key: string) => /^v\d+-[a-z0-9]+$/.test(key);
  * connection. A key names one drawing for good, so an entry is never refreshed, only evicted.
  */
 export function createFurPosterCache(input: {
-  readonly download: (key: string, source: FurBakeSource) => Promise<FurPoster>;
+  readonly download: (
+    key: string,
+    source: FurBakeSource,
+    signal: AbortSignal,
+  ) => Promise<FurPoster>;
   readonly remove: (key: string) => Promise<void>;
   readonly publish: (posters: FurPosters) => void;
   readonly limit?: number;
@@ -50,13 +57,21 @@ export function createFurPosterCache(input: {
     await Promise.all(evicted.map((key) => input.remove(key).catch(() => {})));
   };
 
+  const download = (key: string, source: FurBakeSource) =>
+    Effect.runPromise(
+      Effect.tryPromise((signal) => input.download(key, source, signal)).pipe(
+        Effect.timeout(DOWNLOAD_TIMEOUT),
+        Effect.orElseSucceed(() => null),
+      ),
+    );
+
   const pass = async () => {
     for (const key of wantedKeys()) {
       if (rerun) return;
       const source = bakes.get(key);
       if (source === undefined || posters.has(key)) continue;
       // A look that fails is asked for again when the bakes next change, as on a reconnect.
-      const poster = await input.download(key, source).catch(() => null);
+      const poster = await download(key, source);
       if (poster !== null && !posters.has(key)) publish(new Map(posters).set(key, poster));
     }
     await evict();

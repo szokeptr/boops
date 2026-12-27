@@ -16,7 +16,9 @@ const saved = (...keys: ReadonlyArray<string>) => new Map(keys.map((key) => [key
 
 function fixture(limit?: number) {
   let posters: FurPosters = new Map();
-  const download = vi.fn(async (key: string) => poster(key));
+  const download = vi.fn(async (key: string, _source: FurBakeSource, _signal: AbortSignal) =>
+    poster(key),
+  );
   const remove = vi.fn(async (_key: string) => {});
   const cache = createFurPosterCache({
     download,
@@ -44,6 +46,23 @@ it("asks again for a look that failed, and saves bakes that change during a down
   void cache.sync(bakes("v3-a"));
   await cache.sync(bakes("v3-a", "v3-b"));
   expect(keys()).toEqual(["v3-a", "v3-b"]);
+});
+
+it("gives up on a download that never settles, so other looks are still saved", async () => {
+  vi.useFakeTimers();
+  try {
+    const { cache, download, keys } = fixture();
+    download.mockImplementationOnce(
+      (_key, _source, signal) =>
+        new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal))),
+    );
+    const synced = cache.sync(bakes("v3-stuck", "v3-fine"));
+    await vi.runAllTimersAsync();
+    await synced;
+    expect(keys()).toEqual(["v3-fine"]);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("evicts the oldest looks no bake uses, and settles when more are live than fit", async () => {

@@ -56,7 +56,11 @@ const objectUrls = (images: FurPosterImages): FurPoster => ({
   large: URL.createObjectURL(images.large),
 });
 
-type PosterUrl = (source: FurBakeSource, size: FurSize) => Promise<string | null>;
+type PosterUrl = (
+  source: FurBakeSource,
+  size: FurSize,
+  signal: AbortSignal,
+) => Promise<string | null>;
 let posterUrl: PosterUrl = () => Promise.resolve(null);
 
 /** Minting a URL needs the connection runtime, whose storage hydrates this cache. */
@@ -64,10 +68,14 @@ export function attachFurPosterUrl(mint: PosterUrl) {
   posterUrl = mint;
 }
 
-async function fetchImage(source: FurBakeSource, size: FurSize): Promise<Blob> {
-  const url = await posterUrl(source, size);
+async function fetchImage(
+  source: FurBakeSource,
+  size: FurSize,
+  signal: AbortSignal,
+): Promise<Blob> {
+  const url = await posterUrl(source, size, signal);
   if (url === null) throw new Error("The poster is unavailable while its environment is away.");
-  const response = await fetch(url);
+  const response = await fetch(url, { signal });
   const image = await response.blob();
   if (!response.ok || !image.type.startsWith("image/")) {
     throw new Error(`Poster request failed with ${response.status}.`);
@@ -76,11 +84,14 @@ async function fetchImage(source: FurBakeSource, size: FurSize): Promise<Blob> {
 }
 
 export const furPosterCache = createFurPosterCache({
-  download: async (key, source) => {
-    const [small, large] = await Promise.all(FUR_SIZES.map((size) => fetchImage(source, size)));
+  download: async (key, source, signal) => {
+    const [small, large] = await Promise.all(
+      FUR_SIZES.map((size) => fetchImage(source, size, signal)),
+    );
     const images = { small: small!, large: large! };
     const record: StoredPoster = { key, savedAt: Date.now(), images };
-    await withStore("readwrite", (store) => store.put(record));
+    // Without room to save it, the poster still serves until the page closes.
+    await withStore("readwrite", (store) => store.put(record)).catch(() => {});
     return objectUrls(images);
   },
   remove: async (key) => {

@@ -78,16 +78,17 @@ export function useFurPoster(key: string | null): FurPoster | null {
 
 /** Saves each look's poster in this browser as the server bakes it. */
 export function startFurPosterCaching(): void {
-  attachFurPosterUrl(async ({ environmentId, bake }, size) => {
+  attachFurPosterUrl(async ({ environmentId, bake }, size, signal) => {
+    const connectionAtom = environmentSession.preparedConnectionValueAtom(environmentId);
+    if (Option.isNone(appAtomRegistry.get(connectionAtom))) return null;
     const resource = { _tag: "attachment", attachmentId: bake.poster[size] } as const;
     const atom = assetEnvironment.createUrl({ environmentId, input: { resource } });
     const result = await executeAtomQuery(appAtomRegistry, atom, {
       label: "fur poster url",
       reportFailure: false,
+      signal,
     });
-    const connection = appAtomRegistry.get(
-      environmentSession.preparedConnectionValueAtom(environmentId),
-    );
+    const connection = appAtomRegistry.get(connectionAtom);
     return AsyncResult.isSuccess(result) && Option.isSome(connection)
       ? resolveAssetUrl(connection.value.httpBaseUrl, result.value.relativeUrl)
       : null;
