@@ -4,13 +4,12 @@ import {
   type AvatarShape,
   avatarShapes,
 } from "@t3tools/client-runtime/bot-avatar";
+import type { FurBakeSource, FurPosters } from "@t3tools/client-runtime/fur-poster-cache";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import { EnvironmentId, type ProjectAvatar } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { lookFor } from "@t3tools/shared/botAvatar";
 import { furBakeKey, furLookFor } from "@t3tools/shared/furAvatar";
-
-import type { EnvironmentFurBake } from "../../state/furAvatars";
 
 /** Pixels square; iOS shows a Communication Notification's sender at up to 60pt @3x. */
 export const BOT_AVATAR_IMAGE_SIZE = 180;
@@ -76,8 +75,9 @@ export const BotAvatarManifest = Schema.Record(
 );
 export type BotAvatarManifest = typeof BotAvatarManifest.Type;
 
-/** The baked fur poster once the bot's look has one, else its drawn blob. */
+/** The fur poster saved on this phone, else the server's, else the drawn blob. */
 export type BotAvatarDrawing =
+  | { readonly _tag: "saved"; readonly uri: string }
   | {
       readonly _tag: "poster";
       readonly environmentId: EnvironmentId;
@@ -95,14 +95,20 @@ interface BotAvatarWrite {
 function botAvatarDrawing(
   avatar: ProjectAvatar | null,
   name: string,
-  bakes: ReadonlyMap<string, EnvironmentFurBake>,
+  posters: FurPosters,
+  bakes: ReadonlyMap<string, FurBakeSource>,
 ): { readonly drawing: BotAvatarDrawing; readonly signature: string } {
-  const fur = bakes.get(furBakeKey(furLookFor(avatar, name)));
+  const key = furBakeKey(furLookFor(avatar, name));
+  // Both show the same picture, so one landing after the other rewrites nothing.
+  const signature = botAvatarSignature(`fur:${key}`);
+  const saved = posters.get(key);
+  if (saved !== undefined) return { drawing: { _tag: "saved", uri: saved.large }, signature };
+  const fur = bakes.get(key);
   if (fur !== undefined) {
     const { environmentId, bake } = fur;
     return {
       drawing: { _tag: "poster", environmentId, attachmentId: bake.poster.large },
-      signature: botAvatarSignature(`fur:${bake.key}:${bake.poster.large}`),
+      signature,
     };
   }
   const svg = botAvatarSvg(avatar, name);
@@ -121,8 +127,9 @@ export function planBotAvatarExport(input: {
     >
   >;
   readonly manifest: BotAvatarManifest;
-  /** Every known bake by look key; a bot whose look has one is exported as its poster. */
-  readonly bakes: ReadonlyMap<string, EnvironmentFurBake>;
+  /** By look key, as `bakes`; a bot whose look is in either is exported in fur. */
+  readonly posters: FurPosters;
+  readonly bakes: ReadonlyMap<string, FurBakeSource>;
   readonly exists: (fileName: string) => boolean;
   readonly isLive: (environmentId: EnvironmentId) => boolean;
 }): { readonly write: ReadonlyArray<BotAvatarWrite>; readonly remove: ReadonlyArray<string> } {
@@ -139,6 +146,7 @@ export function planBotAvatarExport(input: {
     const { drawing, signature } = botAvatarDrawing(
       project.avatar ?? null,
       project.title,
+      input.posters,
       input.bakes,
     );
     if (input.manifest[fileName]?.signature === signature && input.exists(fileName)) continue;

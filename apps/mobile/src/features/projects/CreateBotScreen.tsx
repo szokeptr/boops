@@ -25,7 +25,7 @@ import {
 import { cn } from "../../lib/cn";
 import { useEnvironmentServerConfig, useProjects, waitForProject } from "../../state/entities";
 import { projectEnvironment } from "../../state/projects";
-import { rememberFurStill } from "../../state/furAvatars";
+import { rememberFurStill } from "../../state/furPosters";
 import { useEnvironmentsWithScope } from "../../state/session";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import {

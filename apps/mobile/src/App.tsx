@@ -2,6 +2,7 @@ import { installPermissionUpdateNotice } from "./features/connection/permissionU
 import { installNotificationPreviewKeySync } from "./features/agent-awareness/notificationPreviewKeySync";
 import { installBotAvatarExport } from "./features/bots/botAvatarExport";
 import { installComposerAttachmentUploads } from "./state/composer-attachment-uploads";
+import { installFurPosters } from "./state/furPosters";
 import { installThreadOutboxDelivery } from "./state/threadOutboxDelivery";
 import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
@@ -203,6 +204,7 @@ const appServiceDisposers = [
   startIncomingShareInbox(),
   installAgentNotificationNavigation(linkToAppPath),
   installNotificationPreviewKeySync(),
+  installFurPosters(),
   installBotAvatarExport(),
   installWatchSync(),
   installAppShortcuts(linkToAppPath),

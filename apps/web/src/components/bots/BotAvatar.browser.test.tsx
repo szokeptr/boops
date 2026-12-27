@@ -1,6 +1,10 @@
+import { RegistryProvider } from "@effect/atom-react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import "~/index.css";
+import { furBakeKey, furLookFor } from "@t3tools/shared/furAvatar";
+import { furPostersAtom } from "~/assets/furPosterCache";
+
 import { render } from "../../../test/render";
 import { BotAvatar } from "./BotAvatar";
 
@@ -36,6 +40,28 @@ describe("BotAvatar", () => {
       }).toEqual({ left: 12.75, top: 17.25, width: 22.5, height: 11.25 });
       expect(dots!.src).toMatch(/^data:image\/png;base64,/);
     }
+  });
+
+  it("wears the fur saved in this browser while no environment is connected", async () => {
+    const uri = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+    const key = furBakeKey(furLookFor(avatar, "Juniper"));
+    const posters = new Map([[key, { small: uri, large: uri }]]);
+    await using screen = await render(
+      <RegistryProvider initialValues={[[furPostersAtom, posters]]}>
+        <BotAvatar avatar={avatar} name="Juniper" status="idle" size={48} />
+        <BotAvatar avatar={null} name="Never seen" status="idle" size={48} />
+      </RegistryProvider>,
+      {
+        // Nothing here links or navigates.
+        router: false,
+      },
+    );
+    const drawing = (name: string) => {
+      const sprite = screen.getByRole("img", { name }).element();
+      return { fur: sprite.querySelector("img")?.src, blob: sprite.querySelector("svg") !== null };
+    };
+    expect(drawing("Juniper, idle")).toEqual({ fur: uri, blob: false });
+    expect(drawing("Never seen, idle")).toEqual({ fur: undefined, blob: true });
   });
 
   it("shows a status dot only below 24px", async () => {

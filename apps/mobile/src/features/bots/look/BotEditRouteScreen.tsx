@@ -17,7 +17,7 @@ import { EmptyState } from "../../../components/ui/EmptyState";
 import { ScreenContent } from "../../../components/ui/ScreenContent";
 import { ScreenScrollView } from "../../../components/ui/ScreenScrollView";
 import { useProject } from "../../../state/entities";
-import { rememberFurStill } from "../../../state/furAvatars";
+import { rememberFurStill } from "../../../state/furPosters";
 import { projectEnvironment } from "../../../state/projects";
 import { useAtomCommand } from "../../../state/use-atom-command";
 import { withNativeGlassHeaderItem } from "../../layout/native-glass-header-items";

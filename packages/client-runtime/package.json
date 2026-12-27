@@ -171,6 +171,10 @@
       "types": "./src/state/furAvatars.ts",
       "default": "./src/state/furAvatars.ts"
     },
+    "./fur-poster-cache": {
+      "types": "./src/furPosterCache.ts",
+      "default": "./src/furPosterCache.ts"
+    },
     "./fur-avatar-playback": {
       "types": "./src/furAvatarPlayback.ts",
       "default": "./src/furAvatarPlayback.ts"
