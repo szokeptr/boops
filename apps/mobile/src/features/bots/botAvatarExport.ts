@@ -9,7 +9,7 @@ import { Platform } from "react-native";
 import { assetImageSource } from "../../lib/assetImageSource";
 import { refreshAssetUrl } from "../../state/assets";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { furBakesAtom } from "../../state/furAvatars";
+import { furBakesAtom, furPostersAtom } from "../../state/furAvatars";
 import { environmentProjects } from "../../state/projects";
 import { environmentShell } from "../../state/shell";
 import {
@@ -42,6 +42,7 @@ async function loadDrawing(drawing: BotAvatarDrawing) {
       bound,
     );
   }
+  if (drawing._tag === "saved") return Image.loadAsync({ uri: drawing.uri }, bound);
   // Native manipulation cannot composite, so the poster keeps its transparent surround.
   const resource: AssetResource = {
     _tag: "attachment",
@@ -98,6 +99,7 @@ export function installBotAvatarExport(): () => void {
     const plan = planBotAvatarExport({
       projects,
       manifest,
+      posters: appAtomRegistry.get(furPostersAtom),
       bakes: appAtomRegistry.get(furBakesAtom),
       exists: (fileName) => new File(directory, fileName).exists,
       isLive: (environmentId) =>
@@ -160,6 +162,7 @@ export function installBotAvatarExport(): () => void {
     appAtomRegistry.subscribe(environmentProjects.projectsAtom, schedule, { immediate: true }),
     // A poster landing rewrites the bot's file.
     appAtomRegistry.subscribe(furBakesAtom, schedule),
+    appAtomRegistry.subscribe(furPostersAtom, schedule),
   ];
   return () => {
     disposed = true;

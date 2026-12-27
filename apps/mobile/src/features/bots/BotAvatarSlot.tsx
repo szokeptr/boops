@@ -8,18 +8,14 @@ import {
   workingDotsBox,
   workingDotsDataUrl,
 } from "@t3tools/client-runtime/bot-avatar";
+import type { FurBakeSource, FurPoster } from "@t3tools/client-runtime/fur-poster-cache";
 import {
   type FurPlay,
   furIdleGap,
   furPlayForStatus,
 } from "@t3tools/client-runtime/fur-avatar-playback";
 import type { BotStatus } from "@t3tools/client-runtime/state/bot-list";
-import type {
-  AssetResource,
-  EnvironmentId,
-  FurAvatarBake,
-  ProjectAvatar,
-} from "@t3tools/contracts";
+import type { AssetResource, EnvironmentId, ProjectAvatar } from "@t3tools/contracts";
 import { lookFor } from "@t3tools/shared/botAvatar";
 import {
   FUR_CLIP_TIMING,
@@ -45,7 +41,7 @@ import { useAppActive, useReduceMotionEnabled } from "../../lib/appState";
 import { assetImageSource } from "../../lib/assetImageSource";
 import { cn } from "../../lib/cn";
 import { useAssetUrl, useRefreshAssetUrl } from "../../state/assets";
-import { useFurBake, useFurStill } from "../../state/furAvatars";
+import { useFurBake, useFurPoster } from "../../state/furAvatars";
 
 const STATUS_DOT_CLASS: Partial<Record<BotStatus, string>> = {
   "needs-you": "bg-warning-foreground",
@@ -85,8 +81,9 @@ function Shape({ shape }: { readonly shape: AvatarShape }) {
 }
 
 /**
- * The bot's fur look once the server has baked it. Until then the still this phone drew while
- * editing stands in, or else, and while hatching, the blob.
+ * The bot's fur look: the poster saved on this phone, with or without a connection, and the
+ * server's clips once connected. The blob shows only for a look this phone has never had, and
+ * while hatching.
  */
 export function BotAvatarSlot(props: {
   readonly avatar: ProjectAvatar | null;
@@ -102,13 +99,10 @@ export function BotAvatarSlot(props: {
   const animate = props.animate ?? !reduceMotion;
   const furKey = useMemo(() => furBakeKey(furLookFor(avatar, name)), [avatar, name]);
   const fur = useFurBake(furKey);
-  const still = useFurStill(furKey);
-  const stand =
-    still !== null && status !== "hatching" ? (
-      <Image source={{ uri: still }} style={{ width: size, height: size }} />
-    ) : (
-      <BlobAvatar avatar={avatar} name={name} status={status} size={size} animate={animate} />
-    );
+  const saved = useFurPoster(furKey);
+  const blob = (
+    <BlobAvatar avatar={avatar} name={name} status={status} size={size} animate={animate} />
+  );
   const dotClass = size < AVATAR_ACCESSORY_MIN_SIZE ? STATUS_DOT_CLASS[status] : undefined;
   return (
     <View
@@ -116,19 +110,18 @@ export function BotAvatarSlot(props: {
       importantForAccessibility="no-hide-descendants"
       style={{ width: size, height: size }}
     >
-      {fur !== null && status !== "hatching" ? (
+      {status !== "hatching" && (fur !== null || saved !== null) ? (
         <FurAvatar
-          key={fur.bake.key}
-          environmentId={fur.environmentId}
-          bake={fur.bake}
+          key={furKey}
+          fur={fur}
+          saved={saved}
           status={status}
           size={size}
           animate={animate}
-          still={still}
-          fallback={stand}
+          fallback={blob}
         />
       ) : (
-        stand
+        blob
       )}
       {dotClass ? (
         <View
@@ -198,13 +191,17 @@ function BlobAvatar(props: {
 }
 
 /** A baked attachment's image source, re-minting its signed URL once if it fails to load. */
-function useFurSource(environmentId: EnvironmentId, attachmentId: string) {
-  const resource: AssetResource = { _tag: "attachment", attachmentId, mimeType: "image/webp" };
+function useFurSource(environmentId: EnvironmentId | null, attachmentId: string | null) {
+  const resource: AssetResource | null =
+    attachmentId === null ? null : { _tag: "attachment", attachmentId, mimeType: "image/webp" };
   const uri = useAssetUrl(environmentId, resource);
   const refreshUrl = useRefreshAssetUrl(environmentId, resource);
   const retried = useRef(false);
   return {
-    source: uri === null ? null : assetImageSource(environmentId, resource, uri),
+    source:
+      environmentId === null || resource === null || uri === null
+        ? null
+        : assetImageSource(environmentId, resource, uri),
     onLoad: () => {
       retried.current = false;
     },
@@ -223,21 +220,28 @@ const FILL = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 } as c
  * advance on the UI thread only while a clip plays, so a resting avatar costs nothing per frame.
  */
 function FurAvatar(props: {
-  readonly environmentId: EnvironmentId;
-  readonly bake: FurAvatarBake;
+  /** Null until connected; the poster then rests without clips. */
+  readonly fur: FurBakeSource | null;
+  readonly saved: FurPoster | null;
   readonly status: BotStatus;
   readonly size: number;
   readonly animate: boolean;
-  /** Holds the poster's place while it loads. */
-  readonly still: string | null;
   readonly fallback: ReactNode;
 }) {
-  const { environmentId, bake, status, size, animate } = props;
+  const { fur, status, size, animate } = props;
+  const environmentId = fur?.environmentId ?? null;
+  const clips = fur?.bake.clips ?? {};
   const tier = furSizeFor(size, PixelRatio.get());
-  const poster = useFurSource(environmentId, bake.poster[tier]);
+  const [brokenUri, setBrokenUri] = useState<string | null>(null);
+  const savedUri = props.saved?.[tier] ?? null;
+  const local = savedUri === brokenUri ? null : savedUri;
+  const poster = useFurSource(
+    environmentId,
+    local === null ? (fur?.bake.poster[tier] ?? null) : null,
+  );
   const appActive = useAppActive();
   const baked = (play: FurPlay | null) =>
-    play !== null && (play.loop || bake.clips[play.clip] !== undefined) ? play : null;
+    play !== null && (play.loop || clips[play.clip] !== undefined) ? play : null;
   // On mount only a loop resumes; a wave or hop belongs to the change that caused it.
   const [seenStatus, setSeenStatus] = useState(status);
   const [play, setPlay] = useState(() => baked(furPlayForStatus(status, status)));
@@ -245,14 +249,14 @@ function FurAvatar(props: {
     setSeenStatus(status);
     setPlay(baked(furPlayForStatus(seenStatus, status)));
   }
-  const clipId = animate && play !== null ? (bake.clips[play.clip]?.[tier] ?? null) : null;
+  const clipId = animate && play !== null ? (clips[play.clip]?.[tier] ?? null) : null;
   const breathes =
     animate &&
     appActive &&
     play === null &&
     status === "idle" &&
     size >= AVATAR_ACCESSORY_MIN_SIZE &&
-    bake.clips.idle !== undefined;
+    clips.idle !== undefined;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- schedules the next idle breath on a timer
   useEffect(() => {
@@ -294,17 +298,18 @@ function FurAvatar(props: {
     };
   });
 
-  if (poster.source === null) return props.fallback;
+  const source = local === null ? poster.source : { uri: local };
+  if (source === null) return props.fallback;
   return (
     <>
       <Reanimated.View style={[FILL, posterStyle]}>
         <Image
-          source={poster.source}
-          placeholder={props.still === null ? null : { uri: props.still }}
-          cachePolicy="memory-disk"
+          source={source}
+          // A saved poster is on disk already.
+          cachePolicy={local === null ? "memory-disk" : "memory"}
           style={{ width: size, height: size }}
           onLoad={poster.onLoad}
-          onError={poster.onError}
+          onError={local === null ? poster.onError : () => setBrokenUri(local)}
         />
       </Reanimated.View>
       {play !== null && clipId !== null ? (
@@ -320,6 +325,7 @@ function FurAvatar(props: {
               ticker.setActive(false);
               frame.set(-1);
             }}
+            onLost={finish}
             onReady={() => {
               frames.set(FUR_CLIP_TIMING[play.clip].frames);
               loops.set(play.loop);
@@ -335,7 +341,7 @@ function FurAvatar(props: {
 
 /** One clip's sprite sheet, hidden until it has loaded so the poster never gives way to a blank. */
 function FurClipSheet(props: {
-  readonly environmentId: EnvironmentId;
+  readonly environmentId: EnvironmentId | null;
   readonly attachmentId: string;
   readonly size: number;
   readonly columns: number;
@@ -343,12 +349,23 @@ function FurClipSheet(props: {
   readonly style: ReturnType<typeof useAnimatedStyle>;
   readonly onReady: () => void;
   readonly onStop: () => void;
+  /** The connection dropped mid-clip; a one-shot must not wait to play when it returns. */
+  readonly onLost: () => void;
 }) {
-  const { size, columns, rows, onStop } = props;
+  const { size, columns, rows, onStop, onLost } = props;
   const sheet = useFurSource(props.environmentId, props.attachmentId);
-  // Before paint, so the hidden poster comes back as the sheet goes.
+  const reachable = sheet.source !== null;
+  const wasReachable = useRef(false);
+  // Before paint, so the hidden poster comes back as the sheet goes, with its connection or at all.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- stops the UI-thread frame callback once this clip is gone
-  useLayoutEffect(() => onStop, [onStop]);
+  useLayoutEffect(() => {
+    if (reachable) {
+      wasReachable.current = true;
+      return onStop;
+    }
+    if (wasReachable.current) onLost();
+    return undefined;
+  }, [reachable, onStop, onLost]);
   if (sheet.source === null) return null;
   return (
     <Reanimated.View style={[{ width: columns * size, height: rows * size }, props.style]}>

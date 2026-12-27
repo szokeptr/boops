@@ -12,6 +12,7 @@ import {
   workingDotsBox,
   workingDotsDataUrl,
 } from "@t3tools/client-runtime/bot-avatar";
+import type { FurBakeSource, FurPoster } from "@t3tools/client-runtime/fur-poster-cache";
 import { furIdleGap, furPlayForStatus } from "@t3tools/client-runtime/fur-avatar-playback";
 import {
   type AssetResource,
@@ -25,7 +26,7 @@ import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState }
 
 import { useAssetUrls } from "~/assets/assetUrls";
 import { cn } from "~/lib/utils";
-import { type FurBakeSource, useFurBake } from "~/state/furAvatars";
+import { useFurBake, useFurPoster } from "~/state/furAvatars";
 
 import { watchPointer } from "./avatarGaze";
 import { FurSpritePlayer, reducedMotion } from "./furSprite";
@@ -181,10 +182,15 @@ function Figure({
 }
 
 export function BotAvatar(props: BotAvatarProps) {
-  const fur = useFurBake(
-    props.hatchStage === undefined ? furBakeKey(furLookFor(props.avatar, props.name)) : null,
+  const key =
+    props.hatchStage === undefined ? furBakeKey(furLookFor(props.avatar, props.name)) : null;
+  const fur = useFurBake(key);
+  const saved = useFurPoster(key);
+  return fur || saved ? (
+    <FurBotAvatar {...props} fur={fur} saved={saved} />
+  ) : (
+    <FigureBotAvatar {...props} />
   );
-  return fur ? <FurBotAvatar {...props} {...fur} /> : <FigureBotAvatar {...props} />;
 }
 
 function AvatarFrame({
@@ -251,20 +257,25 @@ function FurBotAvatar({
   status,
   size,
   className,
-  environmentId,
-  bake,
-}: BotAvatarProps & FurBakeSource) {
+  fur,
+  saved,
+}: BotAvatarProps & {
+  /** Null until connected; the poster then rests without clips. */
+  readonly fur: FurBakeSource | null;
+  readonly saved: FurPoster | null;
+}) {
   const tier = furSizeFor(size, window.devicePixelRatio);
   const clips = FUR_CLIPS.flatMap((clip) => {
-    const attachmentId = bake.clips[clip]?.[tier];
+    const attachmentId = fur?.bake.clips[clip]?.[tier];
     return attachmentId === undefined ? [] : [{ clip, attachmentId }];
   });
-  const [posterUrl = null, ...clipUrls] = useAssetUrls(
-    environmentId,
-    [bake.poster[tier], ...clips.map((entry) => entry.attachmentId)].map(attachment),
+  const remotePosters = fur && !saved ? [fur.bake.poster[tier]] : [];
+  const urls = useAssetUrls(
+    fur?.environmentId ?? null,
+    [...clips.map((entry) => entry.attachmentId), ...remotePosters].map(attachment),
   );
-  const urlOf = (clip: FurClip) =>
-    clipUrls[clips.findIndex((entry) => entry.clip === clip)] ?? null;
+  const posterUrl = saved?.[tier] ?? urls[clips.length] ?? null;
+  const urlOf = (clip: FurClip) => urls[clips.findIndex((entry) => entry.clip === clip)] ?? null;
   const idleUrl = urlOf("idle");
   const workingUrl = urlOf("working");
   const helloUrl = urlOf("hello");

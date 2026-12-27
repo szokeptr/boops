@@ -45,7 +45,7 @@ vi.mock("../../../components/ui/ScreenScrollView", () => ({ ScreenScrollView: Ch
 vi.mock("../../../state/entities", () => ({
   useProject: () => ({ environmentId: "env", id: "pip", title: "Pip", avatar: AVATAR }),
 }));
-vi.mock("../../../state/furAvatars", () => ({ rememberFurStill: vi.fn() }));
+vi.mock("../../../state/furPosters", () => ({ rememberFurStill: vi.fn() }));
 vi.mock("../../../state/projects", () => ({ projectEnvironment: {} }));
 vi.mock("../../../state/use-atom-command", () => ({ useAtomCommand: () => screen.update }));
 vi.mock("./BotLookEditor", () => ({

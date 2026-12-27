@@ -8,8 +8,8 @@ import {
   resolveAssetUrl,
 } from "@t3tools/client-runtime/state/assets";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { AssetResource, EnvironmentId } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import { type AssetCreateUrlResult, AssetResource, EnvironmentId } from "@t3tools/contracts";
+import { AsyncResult, Atom } from "effect/reactivity";
 
 import { assetEnvironment } from "~/state/assets";
 import { useFilesystemReadAccess } from "~/state/filesystem";
@@ -68,8 +68,12 @@ export function useAssetUrlRefresh(
   };
 }
 
+const NO_ASSET_URLS = Atom.make(
+  (): ReadonlyArray<AsyncResult.AsyncResult<AssetCreateUrlResult, unknown>> => [],
+);
+
 export function useAssetUrls(
-  environmentId: EnvironmentId,
+  environmentId: EnvironmentId | null,
   resources: ReadonlyArray<AssetResource>,
 ): ReadonlyArray<string | null> {
   const preparedConnection = usePreparedConnection(environmentId);
@@ -78,10 +82,9 @@ export function useAssetUrls(
     ? resources
     : resources.filter((resource) => !isFileResource(resource));
   const results = useAtomValue(
-    assetEnvironment.createUrls({
-      environmentId,
-      resources: allowedResources,
-    }),
+    environmentId === null
+      ? NO_ASSET_URLS
+      : assetEnvironment.createUrls({ environmentId, resources: allowedResources }),
   );
   if (preparedConnection._tag === "None") return resources.map(() => null);
   const urls: Array<string | null> = [];

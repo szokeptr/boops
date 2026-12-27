@@ -5,6 +5,7 @@ import { Atom } from "effect/reactivity";
 import * as MobileDatabase from "../persistence/mobile-database";
 import { projectFaviconDatabaseCache } from "../lib/projectFaviconDatabaseCache";
 import * as Runtime from "../lib/runtime";
+import { clearFurPosters } from "./furPosters";
 
 export interface EnvironmentClientCacheSummary {
   readonly environmentId: EnvironmentId;
@@ -74,7 +75,7 @@ export const clearClientCacheAtom = clientCacheRuntime
   .fn((scope: ClientCacheClearScope, get) =>
     Effect.promise(() =>
       scope.type === "all"
-        ? projectFaviconDatabaseCache.clearAll()
+        ? clearFurPosters().then(() => projectFaviconDatabaseCache.clearAll())
         : projectFaviconDatabaseCache.clearEnvironment(scope.environmentId),
     ).pipe(
       Effect.andThen(MobileDatabase.MobileDatabase),

@@ -21,6 +21,7 @@ function written(projects: ReadonlyArray<ReturnType<typeof bot>>) {
   const plan = planBotAvatarExport({
     projects,
     manifest: {},
+    posters: new Map(),
     bakes: new Map(),
     exists: () => false,
     isLive: () => false,
@@ -41,6 +42,7 @@ describe("planBotAvatarExport", () => {
     const plan = planBotAvatarExport({
       projects: [pip, renamed],
       manifest,
+      posters: new Map(),
       bakes: new Map(),
       exists: (fileName) => fileName !== botAvatarFileName(laptop, "pip"),
       isLive: () => true,
@@ -56,6 +58,7 @@ describe("planBotAvatarExport", () => {
     const plan = planBotAvatarExport({
       projects: [bot(laptop, "shelved", { archivedAt: "2026-11-01T00:00:00.000Z" })],
       manifest,
+      posters: new Map(),
       bakes: new Map(),
       exists: () => true,
       isLive: (environmentId) => environmentId === laptop,
@@ -82,6 +85,7 @@ describe("planBotAvatarExport", () => {
     const plan = planBotAvatarExport({
       projects: [pip],
       manifest: written([pip]),
+      posters: new Map(),
       bakes,
       exists: () => true,
       isLive: () => true,
@@ -94,14 +98,37 @@ describe("planBotAvatarExport", () => {
         drawing: { _tag: "poster", environmentId: vps, attachmentId: "poster-pip-large" },
       },
     ]);
+    // The poster saved on the phone is the same picture, with or without the bake.
+    const posters = new Map([[key, { small: "file:///small", large: "file:///large" }]]);
     const settled = planBotAvatarExport({
       projects: [pip],
       manifest: { [fileName]: { signature: plan.write[0]!.signature, environmentId: laptop } },
-      bakes,
+      posters,
+      bakes: new Map(),
+      exists: () => true,
+      isLive: () => false,
+    });
+    expect(settled.write).toEqual([]);
+    const unreachable = planBotAvatarExport({
+      projects: [pip],
+      manifest: { [fileName]: { signature: plan.write[0]!.signature, environmentId: laptop } },
+      posters: new Map(),
+      bakes: new Map(),
       exists: () => true,
       isLive: () => true,
     });
-    expect(settled.write).toEqual([]);
+    expect(unreachable.write).toEqual([]);
+    const missing = planBotAvatarExport({
+      projects: [pip],
+      manifest: {},
+      posters,
+      bakes,
+      exists: () => false,
+      isLive: () => false,
+    });
+    expect(missing.write.map((avatar) => avatar.drawing)).toEqual([
+      { _tag: "saved", uri: "file:///large" },
+    ]);
   });
 });
 
