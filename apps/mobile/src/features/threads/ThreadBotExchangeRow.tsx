@@ -19,7 +19,7 @@ function usePeerProject(environmentId: EnvironmentId, peer: Peer) {
   );
 }
 
-function PeerAvatar(props: { readonly environmentId: EnvironmentId; readonly peer: Peer }) {
+export function PeerAvatar(props: { readonly environmentId: EnvironmentId; readonly peer: Peer }) {
   const project = usePeerProject(props.environmentId, props.peer);
   return (
     <BotAvatarSlot
@@ -31,7 +31,7 @@ function PeerAvatar(props: { readonly environmentId: EnvironmentId; readonly pee
   );
 }
 
-function PeerName(props: { readonly environmentId: EnvironmentId; readonly peer: Peer }) {
+export function PeerName(props: { readonly environmentId: EnvironmentId; readonly peer: Peer }) {
   const project = usePeerProject(props.environmentId, props.peer);
   return <>{project?.title ?? props.peer.name ?? "a bot"}</>;
 }
