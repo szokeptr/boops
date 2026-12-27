@@ -38,8 +38,7 @@ import {
 import { BotCallRecapRow } from "../bot-call/BotCallRecapRow";
 import { botBubbleColors } from "@t3tools/client-runtime/bot-avatar";
 import { specFor } from "@t3tools/shared/botAvatar";
-import { BotAvatarSlot } from "../bots/BotAvatarSlot";
-import { ThreadBotExchangeRow } from "./ThreadBotExchangeRow";
+import { PeerAvatar, PeerName, ThreadBotExchangeRow } from "./ThreadBotExchangeRow";
 import { BotAnsweredQuestionCard } from "./BotAnsweredQuestionCard";
 import { ThreadRoutineRunsRow } from "./ThreadRoutineRunsRow";
 import { GuestBubbleTint, GuestMessageName } from "./guestMessageStyle";
@@ -2966,9 +2965,9 @@ function renderFeedEntry(
           ) : null}
           {presentation.bot !== undefined ? (
             <View className="mb-1 flex-row items-center gap-1.5 pr-1">
-              <BotAvatarSlot avatar={null} name={presentation.bot.name} status="idle" size={16} />
+              <PeerAvatar environmentId={props.environmentId} peer={presentation.bot} />
               <Text className="font-t3-medium text-2xs text-foreground-muted">
-                {presentation.bot.name}
+                <PeerName environmentId={props.environmentId} peer={presentation.bot} />
               </Text>
             </View>
           ) : null}
