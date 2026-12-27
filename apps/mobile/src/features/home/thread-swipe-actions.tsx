@@ -252,6 +252,7 @@ export function ThreadSwipeable(props: ThreadSwipeableProps) {
   const pendingDismissRef = useRef<{ id: number; resolve: () => void } | null>(null);
   const dismissalIdRef = useRef(0);
   const activeTranslationRef = useRef<SharedValue<number> | null>(null);
+  const rightActions = useRef<{ deps: readonly unknown[]; element: ReactNode } | null>(null);
   const content = useMemo(
     () => ({ resetKey: props.resetKey, threadKey: props.threadKey }),
     [props.resetKey, props.threadKey],
@@ -301,6 +302,8 @@ export function ThreadSwipeable(props: ThreadSwipeableProps) {
       cancelAnimation(actionOpacity);
       cancelAnimation(fallbackTranslation);
       if (activeTranslationRef.current) cancelAnimation(activeTranslationRef.current);
+      // Native code pins this row's callbacks for as long as the methods held in here live.
+      rightActions.current = null;
       finishDismiss();
     };
   }, [actionOpacity, collapse, fallbackTranslation, finishDismiss]);
@@ -425,7 +428,6 @@ export function ThreadSwipeable(props: ThreadSwipeableProps) {
   const { secondaryAction, threadTitle } = props;
   // Swipeable calls this on every render; returning the previous element while nothing it shows
   // changed keeps a selection change from re-rendering the hidden actions.
-  const rightActions = useRef<{ deps: readonly unknown[]; element: ReactNode } | null>(null);
   const renderRightActions = (
     _progress: SharedValue<number>,
     translation: SharedValue<number>,
