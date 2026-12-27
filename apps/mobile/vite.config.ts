@@ -4,6 +4,8 @@ import { defineConfig, normalizePath } from "vite-plus";
 import "vite-plus/test/config";
 
 const reactTests = [
+  "src/features/bots/BotAvatarSlot.test.tsx",
+  "src/features/home/thread-swipe-actions.test.tsx",
   "src/features/bots/look/BotEditRouteScreen.test.tsx",
   "src/widgets/BotWidget.test.ts",
   "src/features/threads/git/GitBranchesSheet.test.tsx",

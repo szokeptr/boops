@@ -27,7 +27,16 @@ import {
   furSizeFor,
 } from "@t3tools/shared/furAvatar";
 import { Image } from "expo-image";
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { PixelRatio, View } from "react-native";
 import Reanimated, {
   useAnimatedStyle,
@@ -216,6 +225,15 @@ function useFurSource(environmentId: EnvironmentId | null, attachmentId: string 
 const FILL = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 } as const;
 
 /**
+ * Ends a one-shot; a loop that took over as it ended keeps playing. Built outside the component:
+ * native code pins any function a worklet calls, and one from the component's scope reaches that
+ * worklet back, so the avatar would never be freed.
+ */
+function clipEnder(setPlay: Dispatch<SetStateAction<FurPlay | null>>) {
+  return () => setPlay((current) => (current?.loop ? current : null));
+}
+
+/**
  * The poster at rest; status changes and the odd idle breath play sprite clips over it. Frames
  * advance on the UI thread only while a clip plays, so a resting avatar costs nothing per frame.
  */
@@ -270,8 +288,7 @@ function FurAvatar(props: {
   const loops = useSharedValue(false);
   // Timed here rather than from the callback's first frame, which restarts if it re-registers.
   const startedAt = useSharedValue(-1);
-  // A loop that took over as the one-shot ended keeps playing.
-  const finish = () => setPlay((current) => (current?.loop ? current : null));
+  const finish = clipEnder(setPlay);
   const ticker = useFrameCallback((info) => {
     "worklet";
     if (startedAt.get() < 0) startedAt.set(info.timestamp);
