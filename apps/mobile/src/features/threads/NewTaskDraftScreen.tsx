@@ -473,6 +473,7 @@ export function NewTaskDraftScreen(props: {
     onPickDraftFiles: handlePickFiles,
     onNativePasteImages: handleNativePasteImages,
     onNativePasteText: handleNativePasteText,
+    onDropContent: handleDropContent,
   } = useComposerAttachmentActions({
     draftKey: flow.draftKey,
     serverConfig: selectedEnvironmentServerConfig,
@@ -894,6 +895,7 @@ export function NewTaskDraftScreen(props: {
         onPickDraftFiles={handlePickFiles}
         onNativePasteImages={handleNativePasteImages}
         onNativePasteText={handleNativePasteText}
+        onDropContent={handleDropContent}
         onRemoveDraftImage={flow.removeAttachment}
         onStopThread={() => {}}
         onResumeQueue={null}

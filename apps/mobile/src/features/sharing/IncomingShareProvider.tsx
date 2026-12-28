@@ -9,17 +9,21 @@ import {
   type ResolvedSharePayload,
   type SharePayload,
 } from "expo-sharing";
+import * as Option from "effect/Option";
 import { useSyncExternalStore } from "react";
 import { Platform } from "react-native";
 import { CommonActions } from "@react-navigation/native";
 
 import {
   buildIncomingShareDraft,
+  decodeIncomingShareRecipient,
   isShareFileUriUnderOwnedRoots,
   selectIncomingShareAttachmentsForServer,
   type IncomingShareDestination,
   type IncomingShareDraft,
+  type IncomingShareRecipient,
 } from "./incoming-share-model";
+import { planIncomingShareDelivery } from "./incomingShareDelivery";
 import { createIncomingSharePayloadReader } from "./incoming-share-native";
 import { IncomingShareInbox } from "./incoming-share-inbox";
 import { persistComposerAttachmentFile } from "../../lib/composerImages";
@@ -32,6 +36,10 @@ import { makeIncomingShareImports } from "../threads/incomingShareImport";
 import { liveNewTaskFlowKeys } from "../threads/new-task-flow-state";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { serverEnvironment } from "../../state/server";
+import { shellCachesReadAtom } from "../../state/shell";
+import { enqueueThreadOutboxMessage } from "../../state/thread-outbox";
+import { clearSharedRecipient, sharedRecipient } from "../../native/shareSuggestions";
+import { botDeliveryState } from "../shortcuts/botMessageIntentsRuntime";
 import {
   getComposerDraftSnapshot,
   mergeComposerDraftContent,
@@ -73,14 +81,16 @@ async function resolvedPayloadsForFiles(): Promise<ReadonlyArray<ResolvedSharePa
   }
 }
 
-async function incomingShareIdForPayloads(payloads: ReadonlyArray<SharePayload>): Promise<string> {
-  const fingerprint = JSON.stringify(
-    payloads.map((payload) => ({
-      shareType: payload.shareType,
-      mimeType: payload.mimeType ?? null,
-      value: payload.value,
-    })),
-  );
+async function incomingShareIdForPayloads(
+  payloads: ReadonlyArray<SharePayload>,
+  recipient: IncomingShareRecipient | null,
+): Promise<string> {
+  const items = payloads.map((payload) => ({
+    shareType: payload.shareType,
+    mimeType: payload.mimeType ?? null,
+    value: payload.value,
+  }));
+  const fingerprint = JSON.stringify(recipient === null ? items : [recipient.id, items]);
   const digest = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, fingerprint);
   return `share-${digest}`;
 }
@@ -148,8 +158,15 @@ const incomingShareInbox = new IncomingShareInbox({
   writeDraft: writeIncomingShareDraft,
   removeDraft: removeIncomingShareDraft,
   getPayloads: getIncomingSharePayloads,
-  clearPayloads: clearSharedPayloads,
-  buildDraft: async ({ payloads, id, createdAt }) => {
+  getRecipient: () => {
+    const raw = sharedRecipient();
+    return raw === null ? null : Option.getOrNull(decodeIncomingShareRecipient(raw));
+  },
+  clearPayloads: () => {
+    clearSharedPayloads();
+    clearSharedRecipient();
+  },
+  buildDraft: async ({ payloads, recipient, id, createdAt }) => {
     const cleanupUris = new Set<string>();
     const persistedUris = new Set<string>();
     const hasGenericFilePayload = payloads.some((payload) =>
@@ -161,6 +178,7 @@ const incomingShareInbox = new IncomingShareInbox({
         : [];
     const draft = await buildIncomingShareDraft({
       payloads,
+      recipient,
       resolvedPayloads,
       fileReader: {
         readBase64,
@@ -215,6 +233,12 @@ function publish(drafts: ReadonlyArray<IncomingShareDraft>) {
   snapshot = { drafts, isLoading: false };
   for (const listener of snapshotListeners) listener();
   presentPendingIncomingShare();
+  void deliverAddressedShares();
+}
+
+/** The oldest share nobody was picked for, which the app asks about. */
+function pendingIncomingShare(): IncomingShareDraft | null {
+  return snapshot.drafts.find((draft) => draft.recipient === undefined) ?? null;
 }
 
 function subscribeIncomingShares(onChange: () => void) {
@@ -264,7 +288,7 @@ export function presentPendingIncomingShare(): void {
   if (!state) return;
   const transition = transitionIncomingSharePresentation(presentation, {
     isShareSheetPresented: isDraftThreadRoute(state.routes[state.index]),
-    pendingShareId: snapshot.drafts[0]?.id ?? null,
+    pendingShareId: pendingIncomingShare()?.id ?? null,
   });
   presentation = transition.state;
   if (!transition.shareIdToPresent) return;
@@ -276,12 +300,64 @@ export function presentPendingIncomingShare(): void {
   );
 }
 
+let navigateToPath: (href: string) => void = () => {};
+
+/**
+ * Sends the shares a bot was picked for in the share sheet and opens its conversation. Waits for
+ * the cached shells, so a cold start knows the bots.
+ */
+const deliverAddressedShares = coalescedRun(async () => {
+  if (!appAtomRegistry.get(shellCachesReadAtom)) return;
+  for (const share of snapshot.drafts) {
+    const { recipient } = share;
+    if (recipient === undefined) continue;
+    const delivery = planIncomingShareDelivery(
+      { ...share, recipient },
+      {
+        ...botDeliveryState(),
+        maxFileBytes: (environmentId) => {
+          const config = appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId));
+          return config === null
+            ? undefined
+            : (config.environment.capabilities.fileAttachments?.maxUploadBytes ?? null);
+        },
+      },
+    );
+    try {
+      if (delivery._tag === "ask") {
+        publish(await incomingShareInbox.dropRecipient(share.id));
+        continue;
+      }
+      await enqueueThreadOutboxMessage(delivery.message);
+      publish(await incomingShareInbox.consume(share.id));
+    } catch (error) {
+      Dialog.alert(
+        "Message not sent",
+        error instanceof Error ? error.message : "Boops could not save the message.",
+      );
+      return;
+    }
+    const { environmentId, threadId } = delivery.message;
+    navigateToPath(`/threads/${encodeURIComponent(environmentId)}/${encodeURIComponent(threadId)}`);
+    if (delivery.notice !== null) Dialog.alert("Waiting to send", delivery.notice);
+    if (delivery.warnings.length > 0) {
+      Dialog.alert("Some shared content was skipped", delivery.warnings.join("\n"));
+    }
+  }
+});
+
 /** App-lifetime: loads the inbox and re-ingests native handoffs on every resume. */
-export function startIncomingShareInbox(): () => void {
+export function startIncomingShareInbox(navigate: (href: string) => void): () => void {
+  navigateToPath = navigate;
   void refreshIncomingShares();
-  return receiveSharingEnabled()
-    ? subscribeAppActive(() => void refreshIncomingShares())
-    : () => {};
+  if (!receiveSharingEnabled()) return () => {};
+  const unsubscribes = [
+    subscribeAppActive(() => void refreshIncomingShares()),
+    appAtomRegistry.subscribe(shellCachesReadAtom, () => void deliverAddressedShares()),
+  ];
+  return () => {
+    for (const unsubscribe of unsubscribes) unsubscribe();
+  };
 }
 
 async function consumeShare(shareId: string) {
@@ -366,7 +442,7 @@ export function useIncomingShare() {
     getIncomingShareSnapshot,
   );
   return {
-    pendingShare: drafts[0] ?? null,
+    pendingShare: pendingIncomingShare(),
     isLoading,
     getShare: (shareId: string) => drafts.find((draft) => draft.id === shareId) ?? null,
     releaseShareReservation,

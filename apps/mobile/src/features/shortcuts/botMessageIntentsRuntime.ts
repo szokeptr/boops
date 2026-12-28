@@ -16,6 +16,7 @@ import { shellCachesReadAtom } from "../../state/shell";
 import { enqueueThreadOutboxMessage } from "../../state/thread-outbox";
 import { botRowsAtom } from "./appShortcutsRuntime";
 import {
+  type BotDeliveryState,
   buildIntentBots,
   decodeIntentMessage,
   encodeIntentBots,
@@ -39,11 +40,13 @@ function environmentStates() {
   );
 }
 
+/** What decides where a message handed over by iOS goes. */
+export function botDeliveryState(): BotDeliveryState {
+  return { bots: appAtomRegistry.get(botRowsAtom), environments: environmentStates() };
+}
+
 async function deliver(message: IntentMessage, navigate: (href: string) => void): Promise<void> {
-  const plan = planIntentMessage(message, {
-    bots: appAtomRegistry.get(botRowsAtom),
-    environments: environmentStates(),
-  });
+  const plan = planIntentMessage(message, botDeliveryState());
   if (plan._tag === "fail") {
     Dialog.alert(plan.title, plan.message);
     return;

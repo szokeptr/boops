@@ -11,7 +11,7 @@ import {
   type PastedTextAttachmentSource,
   type UploadChatImageAttachment,
 } from "@t3tools/contracts";
-import type { DocumentPickerResult } from "expo-document-picker";
+import type { DocumentPickerAsset, DocumentPickerResult } from "expo-document-picker";
 import type { ImagePickerAsset } from "expo-image-picker";
 import { estimateBase64ByteSize } from "./base64";
 import {
@@ -285,14 +285,27 @@ export async function pickComposerFiles(input: {
   if (result.canceled) {
     return { files: [], error: null };
   }
+  return attachComposerFiles({ assets: result.assets, remainingSlots, maxBytes: input.maxBytes });
+}
 
+type ComposerFileAsset = Pick<DocumentPickerAsset, "uri" | "name" | "mimeType" | "size">;
+
+async function attachComposerFiles(input: {
+  readonly assets: ReadonlyArray<ComposerFileAsset>;
+  readonly remainingSlots: number;
+  readonly maxBytes?: number | undefined;
+}): Promise<{
+  readonly files: ReadonlyArray<DraftComposerAttachment>;
+  readonly error: string | null;
+}> {
+  const { remainingSlots } = input;
   const maxBytes = clampFileAttachmentUploadBytes(
     input.maxBytes ?? PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   );
   const attachments: DraftComposerAttachment[] = [];
   let error: string | null = null;
   let exceededAttachmentLimit = false;
-  for (const file of result.assets) {
+  for (const file of input.assets) {
     if (attachments.length >= remainingSlots) {
       exceededAttachmentLimit = true;
       break;
@@ -482,11 +495,26 @@ export async function pickComposerMedia(input: {
   if (picked.error !== null) {
     return { attachments: [], error: picked.error };
   }
+  return attachComposerMedia({
+    assets: picked.assets,
+    remainingSlots,
+    maxVideoBytes: input.maxVideoBytes,
+  });
+}
 
+async function attachComposerMedia(input: {
+  readonly assets: ReadonlyArray<PickedMediaAsset>;
+  readonly remainingSlots: number;
+  readonly maxVideoBytes?: number | undefined;
+}): Promise<{
+  readonly attachments: ReadonlyArray<DraftComposerAttachment>;
+  readonly error: string | null;
+}> {
+  const { remainingSlots } = input;
   const attachments: DraftComposerAttachment[] = [];
   let error: string | null = null;
 
-  for (const asset of picked.assets) {
+  for (const asset of input.assets) {
     if (attachments.length >= remainingSlots) {
       error = `You can attach up to ${PROVIDER_SEND_TURN_MAX_ATTACHMENTS} attachments per message.`;
       break;
@@ -590,6 +618,93 @@ export async function pickComposerMedia(input: {
     attachments,
     error,
   };
+}
+
+/** What a drag dropped on the chat, copied by the native drop target into files of its own. */
+export interface ComposerDrop {
+  readonly files: ReadonlyArray<{
+    readonly uri: string;
+    readonly name: string;
+    readonly mimeType: string;
+    readonly sizeBytes: number;
+  }>;
+  readonly text: string;
+  readonly folders: number;
+  readonly unreadable: number;
+}
+
+/** Attaches dropped files as the photo and file pickers would, then deletes the copies. */
+export async function attachComposerDrop(input: {
+  readonly drop: Pick<ComposerDrop, "files" | "folders" | "unreadable">;
+  readonly existingCount: number;
+  /** Null when the server takes images only. */
+  readonly maxFileBytes: number | null;
+}): Promise<{
+  readonly attachments: ReadonlyArray<DraftComposerAttachment>;
+  readonly errors: ReadonlyArray<string>;
+}> {
+  const { drop, maxFileBytes } = input;
+  const attachments: DraftComposerAttachment[] = [];
+  const errors = new Set<string>();
+  // One at a time, so a mixed drop keeps the order it was dragged in.
+  for (const file of drop.files) {
+    const remainingSlots =
+      PROVIDER_SEND_TURN_MAX_ATTACHMENTS - input.existingCount - attachments.length;
+    if (remainingSlots <= 0) {
+      errors.add(`You can attach up to ${PROVIDER_SEND_TURN_MAX_ATTACHMENTS} files per message.`);
+      break;
+    }
+    if (/^(image|video)\//.test(file.mimeType)) {
+      const { uri, mimeType, name: fileName, sizeBytes: fileSize } = file;
+      const result = await attachComposerMedia({
+        assets: [{ uri, mimeType, fileName, fileSize }],
+        remainingSlots,
+        maxVideoBytes: maxFileBytes ?? undefined,
+      });
+      attachments.push(
+        // The copy goes away below, so a preview pointing at it uses the bytes instead.
+        ...result.attachments.map((attachment) =>
+          attachment.type === "image" && attachment.previewUri === uri && attachment.dataUrl
+            ? { ...attachment, previewUri: attachment.dataUrl }
+            : attachment,
+        ),
+      );
+      if (result.error) errors.add(result.error);
+    } else if (maxFileBytes === null) {
+      errors.add("This server does not support file attachments.");
+    } else {
+      const { uri, name, mimeType, sizeBytes: size } = file;
+      const result = await attachComposerFiles({
+        assets: [{ uri, name, mimeType, size }],
+        remainingSlots,
+        maxBytes: maxFileBytes,
+      });
+      attachments.push(...result.files);
+      if (result.error) errors.add(result.error);
+    }
+  }
+  await removeDroppedFiles(drop.files.map((file) => file.uri));
+  if (drop.folders > 0) errors.add("Folders can’t be attached. Compress one to send it.");
+  if (drop.unreadable > 0) {
+    errors.add(
+      drop.unreadable === 1
+        ? "One item could not be read."
+        : `${drop.unreadable} items could not be read.`,
+    );
+  }
+  return { attachments, errors: [...errors] };
+}
+
+async function removeDroppedFiles(uris: ReadonlyArray<string>): Promise<void> {
+  const { File } = await import("expo-file-system");
+  for (const uri of uris) {
+    try {
+      const file = new File(uri);
+      if (file.exists) file.delete();
+    } catch (error) {
+      console.warn("[composer-attachments] could not remove a dropped copy", error);
+    }
+  }
 }
 
 function mimeTypeFromUri(uri: string): string {

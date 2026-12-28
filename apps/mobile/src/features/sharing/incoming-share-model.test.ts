@@ -7,11 +7,42 @@ import type { ResolvedSharePayload, SharePayload } from "expo-sharing";
 
 import {
   buildIncomingShareDraft,
+  decodeIncomingShareDraft,
   hasIncomingShareContent,
   isShareFileUriUnderOwnedRoots,
   selectIncomingShareAttachments,
   selectIncomingShareAttachmentsForServer,
 } from "./incoming-share-model";
+
+describe("shares addressed to a bot", () => {
+  const recipient = {
+    id: "handoff-1",
+    environmentId: "env-1",
+    projectId: "project-1",
+    threadId: "thread-1",
+    botName: "Scout",
+    note: " Read this ",
+  };
+
+  it.each([
+    ["puts the note above what was shared", recipient, "Read this\n\nhttps://example.com"],
+    ["sends without a note", { ...recipient, note: "" }, "https://example.com"],
+  ])("%s", async (_case, addressed, text) => {
+    const draft = await buildIncomingShareDraft({
+      payloads: [{ shareType: "url", mimeType: "text/html", value: "https://example.com" }],
+      recipient: addressed,
+      resolvedPayloads: [],
+      fileReader: { readBase64: async () => "", removeOwnedFile: () => undefined },
+      id: "share-1",
+      createdAt: "2026-12-28T10:00:00.000Z",
+    });
+    expect(draft.text).toBe(text);
+    // A share saved before a crash is still addressed when it is read back.
+    expect(decodeIncomingShareDraft(JSON.parse(JSON.stringify(draft))).recipient).toEqual(
+      addressed,
+    );
+  });
+});
 
 describe("incoming native shares", () => {
   it("converts shared text, URLs, and images into a durable composer draft", async () => {

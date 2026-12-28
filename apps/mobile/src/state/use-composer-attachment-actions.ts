@@ -1,10 +1,16 @@
 import * as Dialog from "../components/ui/Dialog";
 import { useRef } from "react";
-import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS, type ServerConfig } from "@t3tools/contracts";
+import {
+  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+  PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
+  type ServerConfig,
+} from "@t3tools/contracts";
 import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/attachments";
-import { nextPastedTextFileName } from "@t3tools/client-runtime/text-paste";
+import { nextPastedTextFileName, pastedTextDisposition } from "@t3tools/client-runtime/text-paste";
 import type { ComposerTextPaste } from "../components/ComposerEditor";
 import {
+  attachComposerDrop,
+  type ComposerDrop,
   convertPastedImagesToAttachments,
   createPastedTextComposerAttachment,
   pickComposerFiles,
@@ -18,9 +24,21 @@ import {
   captureComposerDraftInsertion,
   countComposerDraftAttachmentsAfterSelection,
   getComposerDraftSnapshot,
+  insertComposerDraftText,
   type ComposerDraftInsertion,
 } from "./use-composer-drafts";
 import { startComposerDraftOperation } from "./composerDraftOperations";
+
+/** Keeps dropped text apart from the words around the caret. */
+export function spacedInsertion(
+  draft: string,
+  range: { readonly start: number; readonly end: number },
+  text: string,
+): string {
+  const before = /\S$/.test(draft.slice(0, range.start)) ? " " : "";
+  const after = /^\S/.test(draft.slice(range.end)) ? " " : "";
+  return `${before}${text}${after}`;
+}
 
 export function useComposerAttachmentActions(props: {
   readonly draftKey: string | null;
@@ -148,5 +166,50 @@ export function useComposerAttachmentActions(props: {
       }
     });
   };
-  return { onPickDraftMedia, onPickDraftFiles, onNativePasteImages, onNativePasteText };
+  const dropText = async (key: string, dropped: string) => {
+    const insertion = captureComposerDraftInsertion(key);
+    const { text: draft, start, end } = insertion;
+    const text = spacedInsertion(draft, { start, end }, dropped);
+    const wouldExceedInputLimit =
+      draft.length - (end - start) + text.length > PROVIDER_SEND_TURN_MAX_INPUT_CHARS;
+    const canAttach = capabilities?.fileAttachments !== undefined;
+    if (pastedTextDisposition({ text, wouldExceedInputLimit, canAttach }) === "attachment") {
+      await onNativePasteText({
+        value: draft,
+        selection: { start, end },
+        text: dropped,
+        eventCount: 0,
+      });
+    } else if (wouldExceedInputLimit) {
+      Dialog.alert("Could not add the text", "It is too long for this message.");
+    } else {
+      insertComposerDraftText(key, text, insertion);
+    }
+  };
+  const onDropContent = async (drop: ComposerDrop) => {
+    const key = props.draftKey;
+    if (!key || props.locked) return;
+    if (drop.text.length > 0) await dropText(key, drop.text);
+    if (drop.files.length + drop.folders + drop.unreadable === 0) return;
+    const insertion = captureComposerDraftInsertion(key);
+    await withDraftOperation(key, async (signal) => {
+      const { attachments, errors } = await attachComposerDrop({
+        drop,
+        existingCount: countComposerDraftAttachmentsAfterSelection(key, insertion),
+        maxFileBytes: capabilities?.fileAttachments?.maxUploadBytes ?? null,
+      });
+      report(
+        attachments.length > 0 ? "Some items were not attached" : "Nothing was attached",
+        errors.length > 0 ? errors.join("\n\n") : null,
+        await append(key, signal, attachments, insertion),
+      );
+    });
+  };
+  return {
+    onPickDraftMedia,
+    onPickDraftFiles,
+    onNativePasteImages,
+    onNativePasteText,
+    onDropContent,
+  };
 }

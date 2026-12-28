@@ -1,0 +1,16 @@
+import type { ProjectAvatar } from "@t3tools/contracts";
+import type { ReactNode } from "react";
+import type { ViewProps } from "react-native";
+
+import type { ComposerDrop } from "../lib/composerImages";
+
+export interface ComposerDropTargetProps {
+  /** False while the composer is locked or replaced, when a drop has nowhere to land. */
+  readonly enabled: boolean;
+  /** Names and colours the drop label in a bot's chat. */
+  readonly botName: string | null;
+  readonly botAvatar: ProjectAvatar | null;
+  readonly onDrop: (drop: ComposerDrop) => void;
+  readonly onLayout?: ViewProps["onLayout"];
+  readonly children: ReactNode;
+}

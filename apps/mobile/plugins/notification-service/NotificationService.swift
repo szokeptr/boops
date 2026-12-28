@@ -44,6 +44,8 @@ final class NotificationService: UNNotificationServiceExtension {
     else {
       return deliver(content)
     }
+    // The bot's key, as the app donates it: one conversation per bot, so iOS suggests each once.
+    let bot = "\(environmentId):\(senderId)"
     let avatar = avatarImage(environmentId: environmentId, senderId: senderId)
     let sender = INPerson(
       personHandle: INPersonHandle(value: senderId, type: .unknown),
@@ -58,7 +60,7 @@ final class NotificationService: UNNotificationServiceExtension {
       outgoingMessageType: .outgoingMessageText,
       content: content.body,
       speakableGroupName: nil,
-      conversationIdentifier: conversation,
+      conversationIdentifier: bot,
       serviceName: nil,
       sender: sender,
       attachments: nil
@@ -68,6 +70,7 @@ final class NotificationService: UNNotificationServiceExtension {
     }
     let interaction = INInteraction(intent: intent, response: nil)
     interaction.direction = .incoming
+    interaction.groupIdentifier = bot
     interaction.donate { _ in
       // A failed donation still lets the system style the notification from the intent.
       self.deliver((try? content.updating(from: intent)) ?? content)

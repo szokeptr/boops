@@ -36,6 +36,7 @@ import {
   pruneIncomingShareImports,
   startIncomingShareInbox,
 } from "./features/sharing/IncomingShareProvider";
+import { installShareSuggestions } from "./features/sharing/shareSuggestionsRuntime";
 import {
   installAgentNotificationNavigation,
   setAgentNotificationPathname,
@@ -201,11 +202,12 @@ const appServiceDisposers = [
   installPermissionUpdateNotice(),
   installThreadOutboxDelivery(),
   installComposerAttachmentUploads(),
-  startIncomingShareInbox(),
+  startIncomingShareInbox(linkToAppPath),
   installAgentNotificationNavigation(linkToAppPath),
   installNotificationPreviewKeySync(),
   installFurPosters(),
   installBotAvatarExport(),
+  installShareSuggestions(),
   installWatchSync(),
   installAppShortcuts(linkToAppPath),
   installBotMessageIntents(linkToAppPath),

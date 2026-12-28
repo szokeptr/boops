@@ -5,6 +5,7 @@ import {
   hasIncomingShareContent,
   type IncomingShareDestination,
   type IncomingShareDraft,
+  type IncomingShareRecipient,
 } from "./incoming-share-model";
 
 export interface IncomingShareInboxDependencies {
@@ -12,9 +13,13 @@ export interface IncomingShareInboxDependencies {
   readonly writeDraft: (draft: IncomingShareDraft) => Promise<void>;
   readonly removeDraft: (shareId: string) => Promise<void>;
   readonly getPayloads: () => ReadonlyArray<SharePayload>;
+  /** The bot picked for the pending payloads, if one was. */
+  readonly getRecipient?: () => IncomingShareRecipient | null;
+  /** Clears the payloads and their recipient. */
   readonly clearPayloads: () => void;
   readonly buildDraft: (input: {
     readonly payloads: ReadonlyArray<SharePayload>;
+    readonly recipient: IncomingShareRecipient | null;
     readonly id: string;
     readonly createdAt: string;
   }) => Promise<{
@@ -23,7 +28,10 @@ export interface IncomingShareInboxDependencies {
     readonly rollback?: () => Promise<void>;
   }>;
   readonly cleanupReplayedPayloads?: (payloads: ReadonlyArray<SharePayload>) => Promise<void>;
-  readonly idForPayloads: (payloads: ReadonlyArray<SharePayload>) => Promise<string>;
+  readonly idForPayloads: (
+    payloads: ReadonlyArray<SharePayload>,
+    recipient: IncomingShareRecipient | null,
+  ) => Promise<string>;
   readonly now: () => string;
   readonly onClearError?: (error: unknown) => void;
   readonly onCleanupError?: (error: unknown) => void;
@@ -84,7 +92,8 @@ export class IncomingShareInbox {
       }
 
       // Payload-derived ids reuse the inbox item after a crash between durable write and native acknowledgement.
-      const shareId = await this.dependencies.idForPayloads(payloads);
+      const recipient = this.dependencies.getRecipient?.() ?? null;
+      const shareId = await this.dependencies.idForPayloads(payloads, recipient);
       if (loaded.some((draft) => draft.id === shareId)) {
         if (this.dependencies.cleanupReplayedPayloads) {
           await this.cleanup(() => this.dependencies.cleanupReplayedPayloads!(payloads));
@@ -95,6 +104,7 @@ export class IncomingShareInbox {
 
       const built = await this.dependencies.buildDraft({
         payloads,
+        recipient,
         id: shareId,
         createdAt: this.dependencies.now(),
       });
@@ -127,6 +137,20 @@ export class IncomingShareInbox {
       // Identical content can be shared intentionally; only stable payload-derived ids identify retries.
       await this.dependencies.removeDraft(shareId);
       return sortAndDedupeIncomingShares(await this.dependencies.loadDrafts());
+    });
+  }
+
+  /** Leaves a share that cannot reach its bot for the app to ask about. */
+  dropRecipient(shareId: string): Promise<ReadonlyArray<IncomingShareDraft>> {
+    return this.runExclusive(async () => {
+      const persisted = await this.dependencies.loadDrafts();
+      const target = persisted.find((draft) => draft.id === shareId);
+      if (target?.recipient === undefined) return sortAndDedupeIncomingShares(persisted);
+      const { recipient: _recipient, ...unaddressed } = target;
+      await this.dependencies.writeDraft(unaddressed);
+      return sortAndDedupeIncomingShares(
+        persisted.map((draft) => (draft.id === shareId ? unaddressed : draft)),
+      );
     });
   }
 

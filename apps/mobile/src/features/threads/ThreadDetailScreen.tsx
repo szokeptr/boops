@@ -233,7 +233,8 @@ import type { ThreadContentPresentation } from "./threadContentPresentation";
 import { resolveThreadFeedSubmissionAnchor } from "./thread-feed-scroll-position";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
 import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
-import type { ComposerMediaSource } from "../../lib/composerImages";
+import type { ComposerDrop, ComposerMediaSource } from "../../lib/composerImages";
+import { ComposerDropTarget } from "../../native/ComposerDropTarget";
 
 export interface ThreadDetailScreenProps {
   readonly header?: React.ReactNode;
@@ -316,6 +317,7 @@ export interface ThreadDetailScreenProps {
   readonly onPickDraftFiles: () => Promise<void>;
   readonly onNativePasteImages: (uris: ReadonlyArray<string>) => Promise<void>;
   readonly onNativePasteText: (paste: ComposerTextPaste) => Promise<void>;
+  readonly onDropContent: (drop: ComposerDrop) => Promise<void>;
   readonly onRemoveDraftImage: (imageId: string) => void;
   readonly onStopThread: () => void;
   /** Present while the thread's queue is held. */
@@ -1638,7 +1640,15 @@ function ThreadDetailBody(
   };
 
   return (
-    <View className="flex-1" onLayout={handleScreenLayout}>
+    <ComposerDropTarget
+      enabled={
+        !composerSlotHidden && !isProviderSubagent && props.draftMode?.interactionLocked !== true
+      }
+      botName={props.botName ?? null}
+      botAvatar={props.botAvatar ?? null}
+      onDrop={props.onDropContent}
+      onLayout={handleScreenLayout}
+    >
       {!usesNativeWorkspaceColumns ? <NativeLayoutObserver onChange={setScreenMetrics} /> : null}
       {props.draftMode ? (
         props.draftMode.content(
@@ -2179,6 +2189,6 @@ function ThreadDetailBody(
           </ComposerPopoverHost>
         </KeyboardStickyView>
       ) : null}
-    </View>
+    </ComposerDropTarget>
   );
 }

@@ -1,0 +1,126 @@
+import UIKit
+
+/// Takes drops for a chat: watches the whole chat and, through the composer's text field, the
+/// field too. The field keeps plain text, which UIKit drops at the caret under the finger.
+final class T3DropReceiver: NSObject, UIDropInteractionDelegate {
+  var isEnabled = true
+  var title = ""
+  var style = T3DropHighlightView.Style()
+  /// Where dropped items fly to: the composer.
+  weak var landing: UIView?
+  var onDrop: ((T3DroppedContent) -> Void)?
+
+  private unowned let view: UIView
+  private let highlight = T3DropHighlightView()
+  private var chatSession: UIDropSession?
+  private var fieldSession: UIDropSession?
+
+  init(view: UIView) {
+    self.view = view
+    super.init()
+    view.addInteraction(UIDropInteraction(delegate: self))
+  }
+
+  // MARK: The chat
+
+  func dropInteraction(_ interaction: UIDropInteraction, canHandle session: UIDropSession) -> Bool {
+    // The app's own drags, such as text moved inside the composer, are not for attaching.
+    isEnabled && session.localDragSession == nil
+  }
+
+  func dropInteraction(_ interaction: UIDropInteraction, sessionDidEnter session: UIDropSession) {
+    chatSession = session
+    updateHighlight()
+  }
+
+  func dropInteraction(
+    _ interaction: UIDropInteraction, sessionDidUpdate session: UIDropSession
+  ) -> UIDropProposal {
+    UIDropProposal(operation: isEnabled && Self.accepts(session) ? .copy : .forbidden)
+  }
+
+  func dropInteraction(_ interaction: UIDropInteraction, sessionDidExit session: UIDropSession) {
+    chatSession = nil
+    updateHighlight()
+  }
+
+  func dropInteraction(_ interaction: UIDropInteraction, sessionDidEnd session: UIDropSession) {
+    chatSession = nil
+    updateHighlight()
+  }
+
+  func dropInteraction(_ interaction: UIDropInteraction, performDrop session: UIDropSession) {
+    receive(session)
+  }
+
+  func dropInteraction(
+    _ interaction: UIDropInteraction, previewForDropping item: UIDragItem,
+    withDefault defaultPreview: UITargetedDragPreview
+  ) -> UITargetedDragPreview? {
+    guard let landing, landing.window != nil else { return defaultPreview }
+    let center = landing.convert(
+      CGPoint(x: landing.bounds.midX, y: landing.bounds.midY), to: view)
+    return defaultPreview.retargetedPreview(
+      with: UIDragPreviewTarget(
+        container: view, center: center, transform: CGAffineTransform(scaleX: 0.2, y: 0.2)))
+  }
+
+  // MARK: The text field
+
+  /// Whether a drop on the text field is for the chat, not text for the field itself.
+  func takesFromField(_ session: UIDropSession) -> Bool {
+    isEnabled && session.items.contains { T3DroppedItem($0.itemProvider).isFile }
+  }
+
+  func fieldHover(_ session: UIDropSession?) {
+    fieldSession = session
+    updateHighlight()
+  }
+
+  func receive(_ session: UIDropSession) {
+    T3DroppedContent.load(session.items.map(\.itemProvider)) { [weak self] content in
+      self?.onDrop?(content)
+    }
+  }
+
+  // MARK: Highlight
+
+  private static func accepts(_ session: UIDropSession) -> Bool {
+    session.items.contains { T3DroppedItem($0.itemProvider).isAccepted }
+  }
+
+  private var highlightedSession: UIDropSession? {
+    if let fieldSession { return takesFromField(fieldSession) ? fieldSession : nil }
+    return chatSession
+  }
+
+  /// Runs a turn later: crossing between chat and field leaves one before it enters the other.
+  private func updateHighlight() {
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      guard isEnabled, let session = highlightedSession else { return highlight.hide() }
+      if highlight.superview !== view {
+        highlight.frame = view.bounds
+        highlight.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(highlight)
+        highlight.layoutIfNeeded()
+      }
+      let accepts = Self.accepts(session)
+      highlight.show(
+        title: accepts ? title : Self.refusal(for: session), accepts: accepts, style: style)
+    }
+  }
+
+  /// React adds and removes its views by position, so the highlight has to stay last.
+  func keepHighlightOnTop() {
+    guard highlight.superview === view, view.subviews.last !== highlight else { return }
+    view.bringSubviewToFront(highlight)
+  }
+
+  private static func refusal(for session: UIDropSession) -> String {
+    let isFolder = session.items.contains {
+      if case .folder = T3DroppedItem($0.itemProvider) { true } else { false }
+    }
+    return isFolder ? "Folders can’t be attached" : "This can’t be attached"
+  }
+}

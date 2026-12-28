@@ -3,10 +3,12 @@ import type { AssetResource } from "@t3tools/contracts";
 import * as Base64 from "effect/encoding/Base64";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { Atom } from "effect/reactivity";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
 
 import { assetImageSource } from "../../lib/assetImageSource";
+import { fillPictureBackground } from "../../native/shareSuggestions";
 import { refreshAssetUrl } from "../../state/assets";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { furBakesAtom, furPostersAtom } from "../../state/furAvatars";
@@ -43,7 +45,6 @@ async function loadDrawing(drawing: BotAvatarDrawing) {
     );
   }
   if (drawing._tag === "saved") return Image.loadAsync({ uri: drawing.uri }, bound);
-  // Native manipulation cannot composite, so the poster keeps its transparent surround.
   const resource: AssetResource = {
     _tag: "attachment",
     attachmentId: drawing.attachmentId,
@@ -69,9 +70,15 @@ async function renderPng(drawing: BotAvatarDrawing): Promise<string> {
   }
 }
 
+/** The PNGs in the App Group, by file name; null until this launch has checked them. */
+export const exportedBotAvatarsAtom = Atom.make<{
+  readonly directoryUri: string;
+  readonly manifest: BotAvatarManifest;
+} | null>(null).pipe(Atom.keepAlive, Atom.withLabel("mobile:exported-bot-avatars"));
+
 /**
- * Keeps each bot's face as a PNG in the App Group, where the Notification Service Extension
- * reads it to show the bot as the sender. Writes only drawings that changed, and deletes the
+ * Keeps each bot's face as a PNG in the App Group, where the Notification Service and share
+ * extensions read it to show the bot as a person. Writes only drawings that changed, and deletes the
  * files of archived or deleted bots. App-lifetime; iOS builds with the extension only.
  */
 export function installBotAvatarExport(): () => void {
@@ -105,14 +112,21 @@ export function installBotAvatarExport(): () => void {
       isLive: (environmentId) =>
         appAtomRegistry.get(environmentShell.stateValueAtom(environmentId)).status === "live",
     });
-    if (plan.write.length === 0 && plan.remove.length === 0) return;
+    const publish = (manifest: BotAvatarManifest) =>
+      appAtomRegistry.set(exportedBotAvatarsAtom, { directoryUri: directory.uri, manifest });
+    if (plan.write.length === 0 && plan.remove.length === 0) {
+      if (appAtomRegistry.get(exportedBotAvatarsAtom) === null) publish(manifest);
+      return;
+    }
     const next: Record<string, BotAvatarManifest[string]> = { ...manifest };
 
     for (const avatar of plan.write) {
       if (disposed) return;
       const file = new File(directory, avatar.fileName);
       try {
-        new File(await renderPng(avatar.drawing)).moveSync(file, { overwrite: true });
+        const png = await renderPng(avatar.drawing);
+        if (avatar.drawing._tag !== "svg") await fillPictureBackground(png, avatar.background);
+        new File(png).moveSync(file, { overwrite: true });
         next[avatar.fileName] = {
           signature: avatar.signature,
           environmentId: avatar.environmentId,
@@ -128,6 +142,7 @@ export function installBotAvatarExport(): () => void {
     }
 
     manifest = next;
+    publish(next);
     await manifestFile.write(JSON.stringify(next));
   };
 

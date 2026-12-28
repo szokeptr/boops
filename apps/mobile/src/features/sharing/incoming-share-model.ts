@@ -16,10 +16,30 @@ import { fitComposerImage } from "../../lib/composerImageFit";
 import type { DraftComposerAttachment } from "../../lib/composerImages";
 import { estimateBase64ByteSize } from "../../lib/base64";
 
+/**
+ * The bot picked in the iOS share sheet, with the note typed there. Written by
+ * plugins/share-extension/ShareIntoViewController.swift.
+ */
+const IncomingShareRecipientSchema = Schema.Struct({
+  id: Schema.NonEmptyString,
+  environmentId: Schema.NonEmptyString,
+  projectId: Schema.NonEmptyString,
+  threadId: Schema.NonEmptyString,
+  botName: Schema.String,
+  note: Schema.String,
+});
+export type IncomingShareRecipient = typeof IncomingShareRecipientSchema.Type;
+
+export const decodeIncomingShareRecipient = Schema.decodeUnknownOption(
+  Schema.fromJsonString(IncomingShareRecipientSchema),
+);
+
 export interface IncomingShareDraft {
   readonly schemaVersion: 1;
   readonly id: string;
   readonly createdAt: string;
+  /** Set until the share is sent; without it, the app asks which bot. */
+  readonly recipient?: IncomingShareRecipient;
   readonly destination?: IncomingShareDestination;
   readonly text: string;
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
@@ -40,6 +60,7 @@ export const IncomingShareDraftSchema = Schema.Struct({
   schemaVersion: Schema.Literal(1),
   id: Schema.String,
   createdAt: Schema.String,
+  recipient: Schema.optional(IncomingShareRecipientSchema),
   destination: Schema.optional(IncomingShareDestinationSchema),
   text: Schema.String,
   attachments: Schema.Array(DraftComposerAttachmentSchema),
@@ -229,6 +250,7 @@ function fallbackName(uri: string, index: number, mimeType: string): string {
 
 export async function buildIncomingShareDraft(input: {
   readonly payloads: ReadonlyArray<SharePayload>;
+  readonly recipient?: IncomingShareRecipient | null;
   readonly resolvedPayloads: ReadonlyArray<ResolvedSharePayload>;
   readonly fileReader: IncomingShareFileReader;
   readonly id: string;
@@ -413,11 +435,15 @@ export async function buildIncomingShareDraft(input: {
     }
   }
 
+  const { recipient } = input;
+  const note = recipient?.note.trim() ?? "";
+  const text = sharedText(input.payloads);
   return {
     schemaVersion: 1,
     id: input.id,
     createdAt: input.createdAt,
-    text: sharedText(input.payloads),
+    ...(recipient ? { recipient } : {}),
+    text: note && text ? `${note}\n\n${text}` : note || text,
     attachments,
     warnings,
   };

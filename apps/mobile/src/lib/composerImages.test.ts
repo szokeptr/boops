@@ -119,7 +119,11 @@ vi.mock("./uuid", () => ({
   uuidv4: () => "attachment-id",
 }));
 
-import { convertPastedImagesToAttachments, persistComposerAttachmentFile } from "./composerImages";
+import {
+  attachComposerDrop,
+  convertPastedImagesToAttachments,
+  persistComposerAttachmentFile,
+} from "./composerImages";
 
 function oversizedPng(): string {
   const png = Buffer.alloc(PROVIDER_SEND_TURN_MAX_IMAGE_BYTES + 1);
@@ -285,6 +289,70 @@ describe("native pasted image cleanup", () => {
       error: "A pasted image exceeds the 10 MB attachment limit.",
     });
     expect(files.get(uri)?.deleted).toBe(true);
+  });
+});
+
+describe("attachComposerDrop", () => {
+  const PNG = "iVBORw0KGgo=";
+  const drop = (name: string, mimeType: string, base64 = PNG) => {
+    const uri = `file:///tmp/t3-composer-drop/${name}`;
+    files.set(uri, { base64, deleted: false, mimeType });
+    return { uri, name, mimeType, sizeBytes: 8 };
+  };
+
+  beforeEach(() => files.clear());
+
+  it("attaches a mixed drop in order, then deletes the dropped copies", async () => {
+    const dropped = [drop("photo.png", "image/png"), drop("report.pdf", "application/pdf")];
+    const result = await attachComposerDrop({
+      drop: { files: dropped, folders: 0, unreadable: 0 },
+      existingCount: 0,
+      maxFileBytes: 1_000,
+    });
+    expect(result.errors).toEqual([]);
+    expect(result.attachments.map(({ type, name }) => [type, name])).toEqual([
+      ["image", "photo.png"],
+      ["file", "report.pdf"],
+    ]);
+    // The preview must not point at the copy that is gone.
+    expect(result.attachments[0]).toMatchObject({ previewUri: `data:image/png;base64,${PNG}` });
+    expect(dropped.map(({ uri }) => files.get(uri)?.deleted)).toEqual([true, true]);
+  });
+
+  it("keeps what fits and says once why the rest was left out", async () => {
+    const result = await attachComposerDrop({
+      drop: {
+        files: [
+          drop("photo.png", "image/png"),
+          drop("a.pdf", "application/pdf"),
+          drop("b.pdf", "application/pdf"),
+        ],
+        folders: 1,
+        unreadable: 2,
+      },
+      existingCount: 0,
+      maxFileBytes: null,
+    });
+    expect(result.attachments.map(({ name }) => name)).toEqual(["photo.png"]);
+    expect(result.errors).toEqual([
+      "This server does not support file attachments.",
+      "Folders can’t be attached. Compress one to send it.",
+      "2 items could not be read.",
+    ]);
+  });
+
+  it("stops at the message's attachment limit", async () => {
+    const result = await attachComposerDrop({
+      drop: {
+        files: [drop("a.png", "image/png"), drop("b.png", "image/png")],
+        folders: 0,
+        unreadable: 0,
+      },
+      existingCount: PROVIDER_SEND_TURN_MAX_ATTACHMENTS - 1,
+      maxFileBytes: 1_000,
+    });
+    expect(result.attachments).toHaveLength(1);
+    expect(result.errors).toHaveLength(1);
   });
 });
 

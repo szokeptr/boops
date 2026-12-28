@@ -11,8 +11,8 @@ import * as Schema from "effect/Schema";
 import { lookFor } from "@t3tools/shared/botAvatar";
 import { furBakeKey, furLookFor } from "@t3tools/shared/furAvatar";
 
-/** Pixels square; iOS shows a Communication Notification's sender at up to 60pt @3x. */
-export const BOT_AVATAR_IMAGE_SIZE = 180;
+/** Pixels square: the size of a fur poster, and past the 360 Apple asks for in the share sheet. */
+export const BOT_AVATAR_IMAGE_SIZE = 384;
 
 function shapeElement(shape: AvatarShape): string {
   switch (shape.kind) {
@@ -31,6 +31,10 @@ function shapeElement(shape: AvatarShape): string {
         "/>",
       ].join("");
   }
+}
+
+function avatarBackground(avatar: ProjectAvatar | null, name: string): string {
+  return avatarColors(lookFor(avatar, name)).light;
 }
 
 /**
@@ -75,7 +79,7 @@ export const BotAvatarManifest = Schema.Record(
 );
 export type BotAvatarManifest = typeof BotAvatarManifest.Type;
 
-/** The fur poster saved on this phone, else the server's, else the drawn blob. */
+/** The fur poster saved on this phone, else the server's, else the drawn blob on its own disc. */
 export type BotAvatarDrawing =
   | { readonly _tag: "saved"; readonly uri: string }
   | {
@@ -90,6 +94,8 @@ interface BotAvatarWrite {
   readonly environmentId: EnvironmentId;
   readonly signature: string;
   readonly drawing: BotAvatarDrawing;
+  /** The pale disc behind a poster, whose surround is transparent. */
+  readonly background: string;
 }
 
 function botAvatarDrawing(
@@ -100,7 +106,7 @@ function botAvatarDrawing(
 ): { readonly drawing: BotAvatarDrawing; readonly signature: string; readonly fur: string } {
   const key = furBakeKey(furLookFor(avatar, name));
   // Both show the same picture, so one landing after the other rewrites nothing.
-  const signature = botAvatarSignature(`fur:${key}`);
+  const signature = botAvatarSignature(`fur-disc:${key}:${avatarBackground(avatar, name)}`);
   const saved = posters.get(key);
   if (saved !== undefined)
     return { drawing: { _tag: "saved", uri: saved.large }, signature, fur: signature };
@@ -154,7 +160,13 @@ export function planBotAvatarExport(input: {
     const written = input.exists(fileName) ? input.manifest[fileName]?.signature : undefined;
     // A file already wearing this look's fur stays while its poster is out of reach.
     if (written === signature || written === fur) continue;
-    write.push({ fileName, environmentId: project.environmentId, signature, drawing });
+    write.push({
+      fileName,
+      environmentId: project.environmentId,
+      signature,
+      drawing,
+      background: avatarBackground(project.avatar ?? null, project.title),
+    });
   }
   const remove = Object.entries(input.manifest).flatMap(([fileName, entry]) =>
     !wanted.has(fileName) && (archived.has(fileName) || input.isLive(entry.environmentId))
