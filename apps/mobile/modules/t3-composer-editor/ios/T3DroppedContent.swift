@@ -11,25 +11,26 @@ enum T3DroppedItem {
 
   init(_ provider: NSItemProvider) {
     let types = provider.registeredTypeIdentifiers.compactMap { UTType($0) }
-    // The Files app offers documents in place. A text file is one of those, not text to insert.
-    let document = provider.registeredTypeIdentifiers(fileOptions: .openInPlace)
-      .first { UTType($0)?.conforms(to: .data) == true }
     // Types come most faithful first, so the first match is the sender's best copy.
-    let media = types.first { type in
-      Self.fileTypes.contains { type.conforms(to: $0) }
-    }
-    if let identifier = document ?? media?.identifier {
-      self = .file(typeIdentifier: identifier)
-    } else if types.contains(where: { $0.conforms(to: .directory) }) {
+    let contents = types.filter { $0.conforms(to: .data) && !$0.conforms(to: .url) }
+    let media = contents.first { type in Self.fileTypes.contains { type.conforms(to: $0) } }
+    // Something with a place on disk. A text file is one of those, not text to insert.
+    let isDocument =
+      types.contains { $0.conforms(to: .fileURL) }
+      || !provider.registeredTypeIdentifiers(fileOptions: .openInPlace).isEmpty
+
+    if types.contains(where: { $0.conforms(to: .directory) }) {
       self = .folder
-    } else if provider.canLoadObject(ofClass: URL.self),
-      !types.contains(where: { $0.conforms(to: .fileURL) })
-    {
+    } else if let media {
+      self = .file(typeIdentifier: media.identifier)
+    } else if isDocument {
+      self = contents.first.map { .file(typeIdentifier: $0.identifier) } ?? .folder
+    } else if provider.canLoadObject(ofClass: URL.self) {
       self = .link
     } else if provider.canLoadObject(ofClass: String.self) {
       self = .text
-    } else if let data = types.first(where: { $0.conforms(to: .data) }) {
-      self = .file(typeIdentifier: data.identifier)
+    } else if let content = contents.first {
+      self = .file(typeIdentifier: content.identifier)
     } else {
       self = .unsupported
     }

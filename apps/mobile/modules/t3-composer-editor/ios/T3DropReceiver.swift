@@ -24,8 +24,8 @@ final class T3DropReceiver: NSObject, UIDropInteractionDelegate {
   // MARK: The chat
 
   func dropInteraction(_ interaction: UIDropInteraction, canHandle session: UIDropSession) -> Bool {
-    // The app's own drags, such as text moved inside the composer, are not for attaching.
-    isEnabled && session.localDragSession == nil
+    // The app’s own text drags, such as words moved inside the composer, stay in the field.
+    isEnabled && (session.localDragSession == nil || takesFromField(session))
   }
 
   func dropInteraction(_ interaction: UIDropInteraction, sessionDidEnter session: UIDropSession) {
@@ -50,7 +50,7 @@ final class T3DropReceiver: NSObject, UIDropInteractionDelegate {
   }
 
   func dropInteraction(_ interaction: UIDropInteraction, performDrop session: UIDropSession) {
-    receive(session)
+    receive(session.items.map(\.itemProvider))
   }
 
   func dropInteraction(
@@ -77,8 +77,8 @@ final class T3DropReceiver: NSObject, UIDropInteractionDelegate {
     updateHighlight()
   }
 
-  func receive(_ session: UIDropSession) {
-    T3DroppedContent.load(session.items.map(\.itemProvider)) { [weak self] content in
+  func receive(_ providers: [NSItemProvider]) {
+    T3DroppedContent.load(providers) { [weak self] content in
       self?.onDrop?(content)
     }
   }

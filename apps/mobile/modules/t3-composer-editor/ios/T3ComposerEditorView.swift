@@ -851,7 +851,7 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
       return
     }
     if let receiver = dropTarget?.receiver, receiver.takesFromField(drop.dropSession) {
-      receiver.receive(drop.dropSession)
+      receiver.receive(drop.dropSession.items.map(\.itemProvider))
       return
     }
     guard let imageProviders = droppedImageProviders(in: drop) else {
