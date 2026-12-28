@@ -14,6 +14,7 @@ class ShareIntoViewController: UIViewController {
       .load(extensionContext?.inputItems as? [NSExtensionItem] ?? [])
   }
   private var message: ShareMessage?
+  private let handOffProgress = ShareHandOffProgress()
 
   // The plugin writes both keys, so a missing one is a broken build.
   private var appGroup: String { Self.infoValue("AppGroupId") }
@@ -28,10 +29,22 @@ class ShareIntoViewController: UIViewController {
 
   override func viewDidLoad() {
     super.viewDidLoad()
-    guard let bot = suggestedBot() else { return }
+    guard let bot = suggestedBot() else {
+      return show(ShareHandOffView(progress: handOffProgress, onCancel: { [weak self] in self?.cancel() }))
+    }
     let message = ShareMessage(bot: bot)
     self.message = message
-    show(message)
+    show(
+      ShareMessageView(
+        message: message,
+        onSend: { [weak self] in
+          message.isSending = true
+          Task {
+            message.isSending = await self?.handOff(to: message.bot, note: message.note) == true
+          }
+        },
+        onCancel: { [weak self] in self?.cancel() }
+      ))
     Task {
       message.items = await loadedItems.value
       let scale = traitCollection.displayScale
@@ -45,7 +58,7 @@ class ShareIntoViewController: UIViewController {
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
     guard message == nil else { return }
-    Task { await handOff(to: nil, note: "") }
+    Task { handOffProgress.isUnreadable = await !handOff(to: nil, note: "") }
   }
 
   private func suggestedBot() -> ShareBot? {
@@ -55,18 +68,12 @@ class ShareIntoViewController: UIViewController {
     return ShareBot.load(id: id, appGroup: appGroup)
   }
 
-  private func show(_ message: ShareMessage) {
-    let sheet = UIHostingController(
-      rootView: ShareMessageView(
-        message: message,
-        onSend: { [weak self] in
-          message.isSending = true
-          Task { await self?.handOff(to: message.bot, note: message.note) }
-        },
-        onCancel: { [weak self] in
-          self?.extensionContext?.cancelRequest(withError: CocoaError(.userCancelled))
-        }
-      ))
+  private func cancel() {
+    extensionContext?.cancelRequest(withError: CocoaError(.userCancelled))
+  }
+
+  private func show(_ content: some View) {
+    let sheet = UIHostingController(rootView: content)
     addChild(sheet)
     sheet.view.frame = view.bounds
     sheet.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -74,18 +81,19 @@ class ShareIntoViewController: UIViewController {
     sheet.didMove(toParent: self)
   }
 
-  /// Leaves the items in the App Group and opens Boops, which sends or asks.
-  private func handOff(to bot: ShareBot?, note: String) async {
+  /// Leaves the items in the App Group and opens Boops, which sends or asks. False when nothing
+  /// could be read, which leaves the sheet open to say so.
+  private func handOff(to bot: ShareBot?, note: String) async -> Bool {
     let payloads = await loadedItems.value.map(\.payload)
-    if !payloads.isEmpty, let defaults = UserDefaults(suiteName: appGroup),
+    guard !payloads.isEmpty, let defaults = UserDefaults(suiteName: appGroup),
       let encoded = try? JSONEncoder().encode(payloads)
-    {
-      let recipient = bot.flatMap { ShareRecipient(bot: $0, note: note).json }
-      defaults.set(recipient, forKey: Self.recipientKey)
-      defaults.set(encoded, forKey: SHARE_INTO_DEFAULTS_KEY)
-      openApp()
-    }
+    else { return false }
+    let recipient = bot.flatMap { ShareRecipient(bot: $0, note: note).json }
+    defaults.set(recipient, forKey: Self.recipientKey)
+    defaults.set(encoded, forKey: SHARE_INTO_DEFAULTS_KEY)
+    openApp()
     extensionContext?.completeRequest(returningItems: nil)
+    return true
   }
 
   /// Extensions have no public way to open their app, but the responder chain reaches one that can.

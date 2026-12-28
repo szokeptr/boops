@@ -2,6 +2,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import Constants from "expo-constants";
 import * as Crypto from "expo-crypto";
 import { EnvironmentId, PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts";
+import * as Linking from "expo-linking";
 import {
   clearSharedPayloads,
   getResolvedSharedPayloadsAsync,
@@ -36,9 +37,10 @@ import { makeIncomingShareImports } from "../threads/incomingShareImport";
 import { liveNewTaskFlowKeys } from "../threads/new-task-flow-state";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { serverEnvironment } from "../../state/server";
-import { shellCachesReadAtom } from "../../state/shell";
+import { environmentShell, shellCachesReadAtom } from "../../state/shell";
 import { enqueueThreadOutboxMessage } from "../../state/thread-outbox";
 import { clearSharedRecipient, sharedRecipient } from "../../native/shareSuggestions";
+import { resolveBotDelivery } from "../shortcuts/botMessageIntents";
 import { botDeliveryState } from "../shortcuts/botMessageIntentsRuntime";
 import {
   getComposerDraftSnapshot,
@@ -236,7 +238,7 @@ function publish(drafts: ReadonlyArray<IncomingShareDraft>) {
   void deliverAddressedShares();
 }
 
-/** The oldest share nobody was picked for, which the app asks about. */
+/** The latest share no bot was picked for, which the app asks about. */
 function pendingIncomingShare(): IncomingShareDraft | null {
   return snapshot.drafts.find((draft) => draft.recipient === undefined) ?? null;
 }
@@ -302,15 +304,46 @@ export function presentPendingIncomingShare(): void {
 
 let navigateToPath: (href: string) => void = () => {};
 
+function openConversation(environmentId: string, threadId: string) {
+  navigateToPath(`/threads/${encodeURIComponent(environmentId)}/${encodeURIComponent(threadId)}`);
+}
+
+// Past a usual reconnect; an offline machine never gets there.
+const LIVE_SHELL_WAIT_MS = 4_000;
+
+/** Resolves once the machine's own list of bots replaces the cached one, or it seems offline. */
+function liveShellOrTimeout(environmentId: EnvironmentId): Promise<void> {
+  const statusAtom = environmentShell.statusAtom(environmentId);
+  return new Promise((resolve) => {
+    const timer = setTimeout(finish, LIVE_SHELL_WAIT_MS);
+    const unsubscribe = appAtomRegistry.subscribe(statusAtom, check);
+    function finish() {
+      clearTimeout(timer);
+      unsubscribe();
+      resolve();
+    }
+    function check() {
+      if (appAtomRegistry.get(statusAtom) === "live") finish();
+    }
+    check();
+  });
+}
+
 /**
  * Sends the shares a bot was picked for in the share sheet and opens its conversation. Waits for
- * the cached shells, so a cold start knows the bots.
+ * the cached shells, so a cold start knows the bots, then for the machine to confirm the bot is
+ * still there: the outbox drops messages to a deleted conversation without a word.
  */
 const deliverAddressedShares = coalescedRun(async () => {
   if (!appAtomRegistry.get(shellCachesReadAtom)) return;
   for (const share of snapshot.drafts) {
     const { recipient } = share;
     if (recipient === undefined) continue;
+    const cached = resolveBotDelivery(recipient, recipient.botName, botDeliveryState());
+    if (cached !== null) {
+      openConversation(cached.environmentId, cached.threadId);
+      await liveShellOrTimeout(cached.environmentId);
+    }
     const delivery = planIncomingShareDelivery(
       { ...share, recipient },
       {
@@ -337,8 +370,6 @@ const deliverAddressedShares = coalescedRun(async () => {
       );
       return;
     }
-    const { environmentId, threadId } = delivery.message;
-    navigateToPath(`/threads/${encodeURIComponent(environmentId)}/${encodeURIComponent(threadId)}`);
     if (delivery.notice !== null) Dialog.alert("Waiting to send", delivery.notice);
     if (delivery.warnings.length > 0) {
       Dialog.alert("Some shared content was skipped", delivery.warnings.join("\n"));
@@ -355,7 +386,12 @@ export function startIncomingShareInbox(navigate: (href: string) => void): () =>
     subscribeAppActive(() => void refreshIncomingShares()),
     appAtomRegistry.subscribe(shellCachesReadAtom, () => void deliverAddressedShares()),
   ];
+  // Sharing from Boops itself, or beside it in Split View, never makes the app active again.
+  const links = Linking.addEventListener("url", ({ url }) => {
+    if (url.includes("://expo-sharing")) void refreshIncomingShares();
+  });
   return () => {
+    links.remove();
     for (const unsubscribe of unsubscribes) unsubscribe();
   };
 }

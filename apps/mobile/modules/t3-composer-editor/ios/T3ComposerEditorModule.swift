@@ -136,7 +136,7 @@ public class T3ComposerEditorModule: Module {
 
     View(T3ComposerDropTargetView.self) {
       ViewName("DropTarget")
-      Events("onComposerDrop")
+      Events("onComposerDropStart", "onComposerDrop")
       Prop("dropEnabled") { (view: T3ComposerDropTargetView, enabled: Bool) in
         view.receiver.isEnabled = enabled
       }

@@ -12,6 +12,7 @@ const NativeDropTarget = requireNativeView<
     readonly dropTitle: string;
     readonly dropTint: string | undefined;
     readonly dropInk: string | undefined;
+    readonly onComposerDropStart: () => void;
     readonly onComposerDrop: (event: NativeSyntheticEvent<ComposerDrop>) => void;
   }
 >("T3ComposerEditor", "DropTarget");
@@ -27,6 +28,7 @@ export function ComposerDropTarget(props: ComposerDropTargetProps) {
       dropTitle={botName === null ? "Drop to attach" : `Drop for ${botName}`}
       dropTint={colors?.background}
       dropInk={colors?.foreground}
+      onComposerDropStart={() => props.onDropStart()}
       onComposerDrop={(event) => props.onDrop(event.nativeEvent)}
       onLayout={props.onLayout}
     >

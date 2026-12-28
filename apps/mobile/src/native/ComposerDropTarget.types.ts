@@ -10,6 +10,8 @@ export interface ComposerDropTargetProps {
   /** Names and colours the drop label in a bot's chat. */
   readonly botName: string | null;
   readonly botAvatar: ProjectAvatar | null;
+  /** A drop landed; `onDrop` follows once its items are read. */
+  readonly onDropStart: () => void;
   readonly onDrop: (drop: ComposerDrop) => void;
   readonly onLayout?: ViewProps["onLayout"];
   readonly children: ReactNode;

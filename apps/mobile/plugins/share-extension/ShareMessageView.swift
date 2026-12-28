@@ -20,6 +20,42 @@ final class ShareMessage {
   }
 }
 
+@MainActor @Observable
+final class ShareHandOffProgress {
+  var isUnreadable = false
+}
+
+/// Shown while the items of a share without a picked bot are read; Boops opens right after.
+struct ShareHandOffView: View {
+  let progress: ShareHandOffProgress
+  let onCancel: () -> Void
+
+  var body: some View {
+    NavigationStack {
+      Group {
+        if progress.isUnreadable { UnreadableItemText() } else { ProgressView() }
+      }
+      .toolbar { CancelButton(action: onCancel) }
+    }
+  }
+}
+
+private struct CancelButton: ToolbarContent {
+  let action: () -> Void
+
+  var body: some ToolbarContent {
+    ToolbarItem(placement: .cancellationAction) {
+      Button("Cancel", systemImage: "xmark", action: action)
+    }
+  }
+}
+
+private struct UnreadableItemText: View {
+  var body: some View {
+    Text("Boops couldn’t read this item.").foregroundStyle(.secondary)
+  }
+}
+
 /// The message to a bot picked in the share sheet: who it goes to, what is shared, a note, Send.
 struct ShareMessageView: View {
   @Bindable var message: ShareMessage
@@ -44,13 +80,8 @@ struct ShareMessageView: View {
       .scrollBounceBehavior(.basedOnSize)
       .safeAreaInset(edge: .bottom) { composer }
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Cancel", systemImage: "xmark", action: onCancel)
-        }
-      }
+      .toolbar { CancelButton(action: onCancel) }
     }
-    .disabled(message.isSending)
     .onAppear { isNoteFocused = true }
   }
 
@@ -95,6 +126,7 @@ struct ShareMessageView: View {
       .accessibilityLabel("Send")
       .padding(.bottom, 3)
     }
+    .disabled(message.isSending)
     .padding(.leading, 16)
     .padding(.trailing, 5)
     .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 21))
@@ -111,7 +143,7 @@ private struct SharedItemsPreview: View {
       let media = items.filter(\.isMedia)
       VStack(spacing: 10) {
         if items.isEmpty {
-          Text("Boops couldn’t read this item.").foregroundStyle(.secondary)
+          UnreadableItemText()
         }
         if media.count == 1 {
           SharedMediaView(item: media[0])

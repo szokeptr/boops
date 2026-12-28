@@ -12,7 +12,12 @@ import * as Schema from "effect/Schema";
 import type { ResolvedSharePayload, SharePayload } from "expo-sharing";
 
 import { DraftComposerAttachmentSchema } from "../../lib/composer-image-schema";
-import { fitComposerImage } from "../../lib/composerImageFit";
+import {
+  fitComposerImage,
+  isConvertiblePhotoMimeType,
+  jpegPhotoName,
+  renderPhoto,
+} from "../../lib/composerImageFit";
 import type { DraftComposerAttachment } from "../../lib/composerImages";
 import { estimateBase64ByteSize } from "../../lib/base64";
 
@@ -380,49 +385,40 @@ export async function buildIncomingShareDraft(input: {
       await releaseOwnedFiles(input.fileReader, [uri, payload.value]);
       continue;
     }
-    if (!isProviderSendTurnSupportedImageMimeType(mimeType)) {
+    const isSupported = isProviderSendTurnSupportedImageMimeType(mimeType);
+    if (!isSupported && !isConvertiblePhotoMimeType(mimeType)) {
       warnings.push(
         `'${resolved?.originalName ?? fallbackName(uri, index, mimeType)}' is not a supported image type.`,
       );
       await releaseOwnedFiles(input.fileReader, [uri, payload.value]);
       continue;
     }
-    if (
-      resolved?.contentSize !== null &&
-      resolved?.contentSize !== undefined &&
-      resolved.contentSize > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES
-    ) {
-      warnings.push(
-        `'${resolved.originalName ?? fallbackName(uri, index, mimeType)}' exceeds the 10 MB attachment limit.`,
-      );
-      await releaseOwnedFiles(input.fileReader, [uri, payload.value]);
-      continue;
-    }
+    const isOversized = (resolved?.contentSize ?? 0) > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES;
 
     try {
       const sharedBase64 = await input.fileReader.readBase64(uri);
       // Use already-read bytes because native image loaders may not read the provider's file.
-      const fitted = await fitComposerImage({
-        uri: `data:${mimeType};base64,${sharedBase64}`,
-        mimeType,
-        base64: sharedBase64,
-      });
+      const dataUri = `data:${mimeType};base64,${sharedBase64}`;
+      // As the photo picker does: iPhone photos and ones over the limit go as JPEG.
+      const rendered = !isSupported || isOversized ? await renderPhoto(dataUri) : null;
+      const fitted =
+        rendered ?? (await fitComposerImage({ uri: dataUri, mimeType, base64: sharedBase64 }));
+      const sentMimeType = rendered ? "image/jpeg" : mimeType;
+      const sharedName = resolved?.originalName ?? fallbackName(uri, index, mimeType);
       const base64 = fitted?.base64 ?? sharedBase64;
       const sizeBytes = fitted
         ? estimateBase64ByteSize(base64)
         : (resolved?.contentSize ?? estimateBase64ByteSize(base64));
       if (sizeBytes <= 0 || sizeBytes > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES) {
-        warnings.push(
-          `'${resolved?.originalName ?? fallbackName(uri, index, mimeType)}' exceeds the 10 MB attachment limit.`,
-        );
+        warnings.push(`'${sharedName}' exceeds the 10 MB attachment limit.`);
         continue;
       }
-      const dataUrl = `data:${mimeType};base64,${base64}`;
+      const dataUrl = `data:${sentMimeType};base64,${base64}`;
       attachments.push({
         id: `${input.id}-image-${index}`,
         type: "image",
-        name: resolved?.originalName ?? fallbackName(uri, index, mimeType),
-        mimeType,
+        name: rendered ? jpegPhotoName(sharedName) : sharedName,
+        mimeType: sentMimeType,
         sizeBytes,
         dataUrl,
         // Data-backed previews outlive temporary share files and App Group entries.

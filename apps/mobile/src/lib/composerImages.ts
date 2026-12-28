@@ -21,7 +21,12 @@ import {
 } from "./composerAttachmentFiles";
 import { imageMimeType } from "@t3tools/shared/image";
 import { videoMimeType } from "@t3tools/shared/video";
-import { fitComposerImage, renderPhoto } from "./composerImageFit";
+import {
+  fitComposerImage,
+  isConvertiblePhotoMimeType,
+  jpegPhotoName,
+  renderPhoto,
+} from "./composerImageFit";
 import { beginForegroundHandoff } from "./foreground-handoff";
 import { uuidv4 } from "./uuid";
 import { writeFileAtomically } from "./atomic-file";
@@ -588,7 +593,7 @@ async function attachComposerMedia(input: {
         image = {
           base64: rendered.base64,
           mimeType: "image/jpeg",
-          name: /\.jpe?g$/i.test(name) ? name : `${name.replace(/\.[^.]+$/, "")}.jpg`,
+          name: jpegPhotoName(name),
           previewUri: rendered.uri,
         };
       }
@@ -633,6 +638,15 @@ export interface ComposerDrop {
   readonly unreadable: number;
 }
 
+/** What the photo picker would attach; other images, such as SVG or RAW, go as files. */
+function isPhotoLibraryMimeType(mimeType: string): boolean {
+  return (
+    isProviderSendTurnSupportedImageMimeType(mimeType) ||
+    isConvertiblePhotoMimeType(mimeType) ||
+    mimeType.startsWith("video/")
+  );
+}
+
 /** Attaches dropped files as the photo and file pickers would, then deletes the copies. */
 export async function attachComposerDrop(input: {
   readonly drop: Pick<ComposerDrop, "files" | "folders" | "unreadable">;
@@ -654,7 +668,7 @@ export async function attachComposerDrop(input: {
       errors.add(`You can attach up to ${PROVIDER_SEND_TURN_MAX_ATTACHMENTS} files per message.`);
       break;
     }
-    if (/^(image|video)\//.test(file.mimeType)) {
+    if (isPhotoLibraryMimeType(file.mimeType)) {
       const { uri, mimeType, name: fileName, sizeBytes: fileSize } = file;
       const result = await attachComposerMedia({
         assets: [{ uri, mimeType, fileName, fileSize }],

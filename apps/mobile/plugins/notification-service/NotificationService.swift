@@ -68,6 +68,10 @@ final class NotificationService: UNNotificationServiceExtension {
     if let avatar {
       intent.setImage(avatar, forParameterNamed: \.sender)
     }
+    // A reply can outlive its bot; donating it again would bring back a removed suggestion.
+    guard isListed(bot) else {
+      return deliver((try? content.updating(from: intent)) ?? content)
+    }
     let interaction = INInteraction(intent: intent, response: nil)
     interaction.direction = .incoming
     interaction.groupIdentifier = bot
@@ -101,15 +105,27 @@ final class NotificationService: UNNotificationServiceExtension {
     handler?(content)
   }
 
+  private var container: URL? {
+    (Bundle.main.object(forInfoDictionaryKey: "BoopsAppGroup") as? String)
+      .flatMap(FileManager.default.containerURL(forSecurityApplicationGroupIdentifier:))
+  }
+
+  /// Whether the app still lists the bot; see `IntentBot` in botMessageIntents.ts.
+  private func isListed(_ id: String) -> Bool {
+    struct BotList: Decodable {
+      struct Bot: Decodable { let id: String }
+      let bots: [Bot]
+    }
+    guard let url = container?.appendingPathComponent("bot-message-intents.json"),
+      let data = try? Data(contentsOf: url),
+      let list = try? JSONDecoder().decode(BotList.self, from: data)
+    else { return false }
+    return list.bots.contains { $0.id == id }
+  }
+
   /// The PNG the app keeps in the App Group; see `botAvatarFileName` in botAvatarImage.ts.
   private func avatarImage(environmentId: String, senderId: String) -> INImage? {
-    guard
-      let group = Bundle.main.object(forInfoDictionaryKey: "BoopsAppGroup") as? String,
-      let container = FileManager.default.containerURL(
-        forSecurityApplicationGroupIdentifier: group)
-    else {
-      return nil
-    }
+    guard let container else { return nil }
     let url = container
       .appendingPathComponent("avatars", isDirectory: true)
       .appendingPathComponent(Self.avatarFileName(environmentId: environmentId, projectId: senderId))

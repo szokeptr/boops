@@ -265,6 +265,8 @@ export interface ThreadComposerProps {
   /** Set in a bot's conversation: `@` offers conversations, not workspace files or machines. */
   readonly directMessage?: boolean;
   readonly sendBlockedReason?: string | null;
+  /** Dropped items are still being read into the draft. */
+  readonly attachingDrop?: boolean;
   readonly interactionLocked?: boolean;
   readonly draftKey?: string;
   readonly queuedEdit?: {
@@ -663,6 +665,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     (queuedEdit?.saving === true ? "Saving…" : null) ??
     props.sendBlockedReason ??
     (pendingPastedTextAttachmentCount > 0 ? "Attaching pasted text" : null) ??
+    (props.attachingDrop === true ? "Attaching what you dropped" : null) ??
     attachmentBlockReason;
   const canSend =
     (props.canOperateThread || props.connectionState !== "connected") &&

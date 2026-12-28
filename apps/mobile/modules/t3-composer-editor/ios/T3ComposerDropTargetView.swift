@@ -3,11 +3,13 @@ import UIKit
 
 /// Wraps a chat so anything dragged onto it lands in its composer.
 final class T3ComposerDropTargetView: ExpoView {
+  let onComposerDropStart = EventDispatcher()
   let onComposerDrop = EventDispatcher()
   private(set) lazy var receiver = T3DropReceiver(view: self)
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
+    receiver.onDropStart = { [weak self] in self?.onComposerDropStart() }
     receiver.onDrop = { [weak self] content in
       self?.onComposerDrop([
         "files": content.files.map {

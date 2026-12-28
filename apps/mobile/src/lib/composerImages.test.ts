@@ -300,7 +300,10 @@ describe("attachComposerDrop", () => {
     return { uri, name, mimeType, sizeBytes: 8 };
   };
 
-  beforeEach(() => files.clear());
+  beforeEach(() => {
+    files.clear();
+    manipulator.state.renderedBase64 = "cmVuZGVyZWQ=";
+  });
 
   it("attaches a mixed drop in order, then deletes the dropped copies", async () => {
     const dropped = [drop("photo.png", "image/png"), drop("report.pdf", "application/pdf")];
@@ -317,6 +320,24 @@ describe("attachComposerDrop", () => {
     // The preview must not point at the copy that is gone.
     expect(result.attachments[0]).toMatchObject({ previewUri: `data:image/png;base64,${PNG}` });
     expect(dropped.map(({ uri }) => files.get(uri)?.deleted)).toEqual([true, true]);
+  });
+
+  it("attaches a photo as JPEG but keeps an image no picker converts as its file", async () => {
+    manipulator.state.sourceSize = { width: 100, height: 100 };
+    const result = await attachComposerDrop({
+      drop: {
+        files: [drop("IMG_1.HEIC", "image/heic"), drop("logo.svg", "image/svg+xml")],
+        folders: 0,
+        unreadable: 0,
+      },
+      existingCount: 0,
+      maxFileBytes: 1_000,
+    });
+    expect(result.errors).toEqual([]);
+    expect(result.attachments.map(({ type, name }) => [type, name])).toEqual([
+      ["image", "IMG_1.jpg"],
+      ["file", "logo.svg"],
+    ]);
   });
 
   it("keeps what fits and says once why the rest was left out", async () => {

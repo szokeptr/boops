@@ -3,11 +3,17 @@ import UIKit
 /// Takes drops for a chat: watches the whole chat and, through the composer's text field, the
 /// field too. The field keeps plain text, which UIKit drops at the caret under the finger.
 final class T3DropReceiver: NSObject, UIDropInteractionDelegate {
+  /// The composer: where dropped items fly to, and whether it takes any right now.
+  protocol Composer: UIView {
+    var isReadOnly: Bool { get }
+  }
+
   var isEnabled = true
   var title = ""
   var style = T3DropHighlightView.Style()
-  /// Where dropped items fly to: the composer.
-  weak var landing: UIView?
+  weak var composer: Composer?
+  /// Called as a drop lands, before its items are read, so a send can wait for them.
+  var onDropStart: (() -> Void)?
   var onDrop: ((T3DroppedContent) -> Void)?
 
   private unowned let view: UIView
@@ -21,11 +27,13 @@ final class T3DropReceiver: NSObject, UIDropInteractionDelegate {
     view.addInteraction(UIDropInteraction(delegate: self))
   }
 
+  private var isOpen: Bool { isEnabled && composer?.isReadOnly != true }
+
   // MARK: The chat
 
   func dropInteraction(_ interaction: UIDropInteraction, canHandle session: UIDropSession) -> Bool {
     // The app’s own text drags, such as words moved inside the composer, stay in the field.
-    isEnabled && (session.localDragSession == nil || takesFromField(session))
+    isOpen && (session.localDragSession == nil || takesFromField(session))
   }
 
   func dropInteraction(_ interaction: UIDropInteraction, sessionDidEnter session: UIDropSession) {
@@ -36,7 +44,7 @@ final class T3DropReceiver: NSObject, UIDropInteractionDelegate {
   func dropInteraction(
     _ interaction: UIDropInteraction, sessionDidUpdate session: UIDropSession
   ) -> UIDropProposal {
-    UIDropProposal(operation: isEnabled && Self.accepts(session) ? .copy : .forbidden)
+    UIDropProposal(operation: isOpen && Self.accepts(session) ? .copy : .forbidden)
   }
 
   func dropInteraction(_ interaction: UIDropInteraction, sessionDidExit session: UIDropSession) {
@@ -57,9 +65,9 @@ final class T3DropReceiver: NSObject, UIDropInteractionDelegate {
     _ interaction: UIDropInteraction, previewForDropping item: UIDragItem,
     withDefault defaultPreview: UITargetedDragPreview
   ) -> UITargetedDragPreview? {
-    guard let landing, landing.window != nil else { return defaultPreview }
-    let center = landing.convert(
-      CGPoint(x: landing.bounds.midX, y: landing.bounds.midY), to: view)
+    guard let composer, composer.window != nil else { return defaultPreview }
+    let center = composer.convert(
+      CGPoint(x: composer.bounds.midX, y: composer.bounds.midY), to: view)
     return defaultPreview.retargetedPreview(
       with: UIDragPreviewTarget(
         container: view, center: center, transform: CGAffineTransform(scaleX: 0.2, y: 0.2)))
@@ -69,7 +77,7 @@ final class T3DropReceiver: NSObject, UIDropInteractionDelegate {
 
   /// Whether a drop on the text field is for the chat, not text for the field itself.
   func takesFromField(_ session: UIDropSession) -> Bool {
-    isEnabled && session.items.contains { T3DroppedItem($0.itemProvider).isFile }
+    isOpen && session.items.contains { T3DroppedItem($0.itemProvider).isFile }
   }
 
   func fieldHover(_ session: UIDropSession?) {
@@ -78,6 +86,7 @@ final class T3DropReceiver: NSObject, UIDropInteractionDelegate {
   }
 
   func receive(_ providers: [NSItemProvider]) {
+    onDropStart?()
     T3DroppedContent.load(providers) { [weak self] content in
       self?.onDrop?(content)
     }
@@ -98,7 +107,7 @@ final class T3DropReceiver: NSObject, UIDropInteractionDelegate {
   private func updateHighlight() {
     DispatchQueue.main.async { [weak self] in
       guard let self else { return }
-      guard isEnabled, let session = highlightedSession else { return highlight.hide() }
+      guard isOpen, let session = highlightedSession else { return highlight.hide() }
       if highlight.superview !== view {
         highlight.frame = view.bounds
         highlight.autoresizingMask = [.flexibleWidth, .flexibleHeight]

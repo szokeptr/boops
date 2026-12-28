@@ -70,9 +70,15 @@ describe("planIncomingShareDelivery", () => {
   });
 
   it.each([
-    ["its machine is unpaired", state({ environments: new Map() })],
-    ["the server takes none of the files", state({ maxFileBytes: () => null })],
-  ])("asks which bot when %s", (_reason, current) => {
-    expect(planIncomingShareDelivery(share(), current)).toEqual({ _tag: "ask" });
+    ["its machine is unpaired", share(), state({ environments: new Map() })],
+    ["the bot is archived or deleted", share(), state({ bots: [] })],
+    ["the server takes none of the files", share(), state({ maxFileBytes: () => null })],
+    [
+      "only the note is left of what was shared",
+      share({ attachments: [], warnings: ["'clip.mov' is too large."] }),
+      state(),
+    ],
+  ])("asks which bot when %s", (_reason, addressed, current) => {
+    expect(planIncomingShareDelivery(addressed, current)).toEqual({ _tag: "ask" });
   });
 });

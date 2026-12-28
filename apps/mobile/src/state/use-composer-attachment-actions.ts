@@ -30,7 +30,7 @@ import {
 import { startComposerDraftOperation } from "./composerDraftOperations";
 
 /** Keeps dropped text apart from the words around the caret. */
-export function spacedInsertion(
+function spacedInsertion(
   draft: string,
   range: { readonly start: number; readonly end: number },
   text: string,

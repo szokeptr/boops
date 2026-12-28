@@ -26,6 +26,15 @@ function shrinkToByteLimit(
   return next.width < size.width || next.height < size.height ? next : null;
 }
 
+/** iPhone photos no provider takes, which `renderPhoto` turns into JPEG. */
+export function isConvertiblePhotoMimeType(mimeType: string): boolean {
+  return mimeType === "image/heic" || mimeType === "image/heif";
+}
+
+export function jpegPhotoName(name: string): string {
+  return /\.jpe?g$/i.test(name) ? name : `${name.replace(/\.[^.]+$/, "")}.jpg`;
+}
+
 export async function renderPhoto(
   uri: string,
   format: "jpeg" | "png" = "jpeg",
