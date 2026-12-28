@@ -120,7 +120,7 @@ struct ShareBot: Decodable {
   let avatarFileName: String
   let color: String
   let ink: String
-  private(set) var avatar: UIImage?
+  var avatar: UIImage?
 
   private enum CodingKeys: CodingKey {
     case id, environmentId, projectId, threadId, name, avatarFileName, color, ink

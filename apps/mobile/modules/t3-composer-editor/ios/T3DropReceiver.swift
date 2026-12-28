@@ -11,6 +11,10 @@ final class T3DropReceiver: NSObject, UIDropInteractionDelegate {
   var isEnabled = true
   var title = ""
   var style = T3DropHighlightView.Style()
+  var topInset: CGFloat {
+    get { highlight.topInset }
+    set { highlight.topInset = newValue }
+  }
   weak var composer: Composer?
   /// Called as a drop lands, before its items are read, so a send can wait for them.
   var onDropStart: (() -> Void)?

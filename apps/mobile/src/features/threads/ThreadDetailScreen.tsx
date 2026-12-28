@@ -1648,6 +1648,7 @@ function ThreadDetailBody(
       }
       botName={props.botName ?? null}
       botAvatar={props.botAvatar ?? null}
+      topInset={botHeaderExtension + callPillSpace}
       onDropStart={() => setPendingDropCount((count) => count + 1)}
       onDrop={(drop) =>
         void props

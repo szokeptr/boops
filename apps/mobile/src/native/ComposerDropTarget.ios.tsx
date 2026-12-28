@@ -10,6 +10,7 @@ const NativeDropTarget = requireNativeView<
   ViewProps & {
     readonly dropEnabled: boolean;
     readonly dropTitle: string;
+    readonly dropTopInset: number;
     readonly dropTint: string | undefined;
     readonly dropInk: string | undefined;
     readonly onComposerDropStart: () => void;
@@ -26,6 +27,7 @@ export function ComposerDropTarget(props: ComposerDropTargetProps) {
       style={{ flex: 1 }}
       dropEnabled={props.enabled}
       dropTitle={botName === null ? "Drop to attach" : `Drop for ${botName}`}
+      dropTopInset={props.topInset}
       dropTint={colors?.background}
       dropInk={colors?.foreground}
       onComposerDropStart={() => props.onDropStart()}

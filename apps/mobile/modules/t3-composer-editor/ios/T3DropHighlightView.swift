@@ -9,6 +9,11 @@ final class T3DropHighlightView: UIView {
   }
 
   private static let inset: CGFloat = 8
+  private static let cornerRadius: CGFloat = 30
+  /// How far a header reaches below the safe area.
+  var topInset: CGFloat = 0 {
+    didSet { setNeedsLayout() }
+  }
   private let outline = UIView()
   private let label = UILabel()
   private let icon = UIImageView()
@@ -20,8 +25,14 @@ final class T3DropHighlightView: UIView {
     accessibilityElementsHidden = true
     alpha = 0
 
-    outline.layer.cornerRadius = 30
-    outline.layer.cornerCurve = .continuous
+    if #available(iOS 26, *) {
+      // Follows the screen's own corners where it meets them.
+      outline.cornerConfiguration = .uniformCorners(
+        radius: .containerConcentric(minimum: Self.cornerRadius))
+    } else {
+      outline.layer.cornerRadius = Self.cornerRadius
+      outline.layer.cornerCurve = .continuous
+    }
     outline.layer.borderWidth = 3
     addSubview(outline)
 
@@ -39,6 +50,9 @@ final class T3DropHighlightView: UIView {
     row.translatesAutoresizingMaskIntoConstraints = false
     bubble.layer.cornerCurve = .continuous
     bubble.layer.cornerRadius = 22
+    bubble.layer.shadowOpacity = 0.18
+    bubble.layer.shadowRadius = 12
+    bubble.layer.shadowOffset = CGSize(width: 0, height: 4)
     bubble.translatesAutoresizingMaskIntoConstraints = false
     bubble.addSubview(row)
     addSubview(bubble)
@@ -59,7 +73,11 @@ final class T3DropHighlightView: UIView {
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    let area = bounds.inset(by: safeAreaInsets).insetBy(dx: Self.inset, dy: Self.inset)
+    // The composer sits in the bottom safe area, so the outline reaches around it.
+    let area = bounds.inset(
+      by: UIEdgeInsets(
+        top: safeAreaInsets.top + topInset + Self.inset, left: safeAreaInsets.left + Self.inset,
+        bottom: Self.inset, right: safeAreaInsets.right + Self.inset))
     outline.bounds.size = area.size
     outline.center = CGPoint(x: area.midX, y: area.midY)
   }

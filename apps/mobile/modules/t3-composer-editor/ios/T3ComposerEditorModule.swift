@@ -143,6 +143,9 @@ public class T3ComposerEditorModule: Module {
       Prop("dropTitle") { (view: T3ComposerDropTargetView, title: String) in
         view.receiver.title = title
       }
+      Prop("dropTopInset") { (view: T3ComposerDropTargetView, inset: Double) in
+        view.receiver.topInset = CGFloat(inset)
+      }
       Prop("dropTint") { (view: T3ComposerDropTargetView, tint: UIColor?) in
         view.receiver.style.tint = tint ?? .tintColor
       }
