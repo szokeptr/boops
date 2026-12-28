@@ -46,10 +46,17 @@ before an upload finishes requires you to attach that file again.
 
 You can drag or paste images into the web or desktop composer. HEIC and HEIF
 photos are converted to JPEG there and when selected from the mobile photo
-library; photos over the image limit are also resized to fit. On mobile, you can
-also send files to Boops through another app's system share sheet.
-On Android, you can also drag images from another app into the message input
-in split screen.
+library; photos over the image limit are also resized to fit.
+
+On iPhone and iPad, drag photos, files, links or text from another app onto a
+conversation to add them to your message. On iPhone, keep holding the item with one
+finger while you switch to Boops with another. Folders have to be compressed first.
+On Android, drag images into the message input in split screen.
+
+You can also send things to Boops through another app's share sheet. On iPhone and
+iPad, bots you have talked to appear in its top row: pick one, add a note, and send.
+Boops opens to deliver it. The Boops icon asks which bot instead. iOS decides which
+bots to suggest, and favors the ones you message most.
 
 See [images and videos](#images-and-videos-in-messages) for previewing and saving media.
 
