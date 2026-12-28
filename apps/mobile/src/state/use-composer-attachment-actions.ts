@@ -28,6 +28,20 @@ import {
   type ComposerDraftInsertion,
 } from "./use-composer-drafts";
 import { startComposerDraftOperation } from "./composerDraftOperations";
+import { appAtomRegistry } from "./atom-registry";
+import { Atom } from "effect/reactivity";
+
+/** Drops still being attached, by draft key. It outlives the chat screen, as the work does. */
+export const attachingDropsAtom = Atom.make<Readonly<Record<string, number>>>({}).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("mobile:composer:attaching-drops"),
+);
+
+function changeAttachingDrops(draftKey: string, change: 1 | -1) {
+  const { [draftKey]: count = 0, ...others } = appAtomRegistry.get(attachingDropsAtom);
+  const next = count + change;
+  appAtomRegistry.set(attachingDropsAtom, next > 0 ? { ...others, [draftKey]: next } : others);
+}
 
 /** Keeps dropped text apart from the words around the caret. */
 function spacedInsertion(
@@ -189,6 +203,10 @@ export function useComposerAttachmentActions(props: {
   const onDropContent = async (drop: ComposerDrop) => {
     const key = props.draftKey;
     if (!key || props.locked) return;
+    changeAttachingDrops(key, 1);
+    await attachDrop(key, drop).finally(() => changeAttachingDrops(key, -1));
+  };
+  const attachDrop = async (key: string, drop: ComposerDrop) => {
     if (drop.text.length > 0) await dropText(key, drop.text);
     if (drop.files.length + drop.folders + drop.unreadable === 0) return;
     const insertion = captureComposerDraftInsertion(key);

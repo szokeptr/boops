@@ -4,7 +4,7 @@ import SwiftUI
 final class ShareMessage {
   let bot: ShareBot
   /// Nil while the shared items are still being read.
-  var items: [SharedItem]?
+  var shared: SharedItems?
   var note = ""
   var isSending = false
 
@@ -12,12 +12,7 @@ final class ShareMessage {
     self.bot = bot
   }
 
-  var isUnreadable: Bool { items?.isEmpty == true }
-
-  func setThumbnail(_ thumbnail: UIImage?, for id: SharedItem.ID) {
-    guard let index = items?.firstIndex(where: { $0.id == id }) else { return }
-    items?[index].thumbnail = thumbnail
-  }
+  var isUnreadable: Bool { shared?.items.isEmpty == true }
 }
 
 @MainActor @Observable
@@ -51,8 +46,11 @@ private struct CancelButton: ToolbarContent {
 }
 
 private struct UnreadableItemText: View {
+  var count = 1
+
   var body: some View {
-    Text("Boops couldn’t read this item.").foregroundStyle(.secondary)
+    Text(count == 1 ? "1 item couldn’t be read." : "\(count) items couldn’t be read.")
+      .font(.footnote).foregroundStyle(.secondary)
   }
 }
 
@@ -71,7 +69,7 @@ struct ShareMessageView: View {
       ScrollView {
         VStack(spacing: 24) {
           recipient
-          SharedItemsPreview(items: message.items)
+          SharedItemsPreview(shared: message.shared)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 8)
@@ -136,15 +134,12 @@ struct ShareMessageView: View {
 }
 
 private struct SharedItemsPreview: View {
-  let items: [SharedItem]?
+  let shared: SharedItems?
 
   var body: some View {
-    if let items {
-      let media = items.filter(\.isMedia)
+    if let shared {
+      let media = shared.items.filter(\.isMedia)
       VStack(spacing: 10) {
-        if items.isEmpty {
-          UnreadableItemText()
-        }
         if media.count == 1 {
           SharedMediaView(item: media[0])
             .aspectRatio(aspectRatio(of: media[0]), contentMode: .fit)
@@ -154,7 +149,10 @@ private struct SharedItemsPreview: View {
             ForEach(media) { SharedMediaView(item: $0).aspectRatio(1, contentMode: .fit) }
           }
         }
-        ForEach(items.filter { !$0.isMedia }) { SharedRow(item: $0) }
+        ForEach(shared.items.filter { !$0.isMedia }) { SharedRow(item: $0) }
+        if shared.unreadableCount > 0 || shared.items.isEmpty {
+          UnreadableItemText(count: max(1, shared.unreadableCount))
+        }
       }
     } else {
       ProgressView().frame(height: 120)

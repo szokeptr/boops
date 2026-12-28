@@ -124,12 +124,6 @@ final class T3DropReceiver: NSObject, UIDropInteractionDelegate {
     }
   }
 
-  /// React adds and removes its views by position, so the highlight has to stay last.
-  func keepHighlightOnTop() {
-    guard highlight.superview === view, view.subviews.last !== highlight else { return }
-    view.bringSubviewToFront(highlight)
-  }
-
   private static func refusal(for session: UIDropSession) -> String {
     let isFolder = session.items.contains {
       if case .folder = T3DroppedItem($0.itemProvider) { true } else { false }

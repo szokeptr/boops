@@ -119,6 +119,8 @@ export interface AvatarColors {
   /** Accessory strokes. */
   readonly deep: string;
   readonly light: string;
+  /** Behind the bot where it stands in for a contact photo; pale enough for its fur to show. */
+  readonly disc: string;
   readonly blush: string;
   /** Tips of antennae and ears. */
   readonly glow: string;
@@ -131,6 +133,7 @@ export function avatarColors(avatar: ProjectAvatar): AvatarColors {
     shade: hsl(h, 48, 57),
     deep: hsl(h, 42, 44),
     light: hsl(h, 80, 84),
+    disc: hsl(h, 80, 92),
     blush: hsl(h - 10, 85, 62),
     glow: GLOW[avatar.glow],
   };

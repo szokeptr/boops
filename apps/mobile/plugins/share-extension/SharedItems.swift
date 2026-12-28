@@ -13,17 +13,24 @@ struct SharedItem: Identifiable {
   var isMedia: Bool { payload.type == .image || payload.type == .video }
 }
 
+struct SharedItems {
+  var items: [SharedItem] = []
+  var unreadableCount = 0
+}
+
 struct SharedItemLoader {
   let appGroup: String
   private static let folderName = "shared-items"
   private static let staleAge: TimeInterval = 24 * 60 * 60
 
-  func load(_ items: [NSExtensionItem]) async -> [SharedItem] {
+  func load(_ items: [NSExtensionItem]) async -> SharedItems {
     removeStaleCopies()
-    var loaded: [SharedItem] = []
+    var loaded = SharedItems()
     for provider in items.flatMap({ $0.attachments ?? [] }) {
       if let payload = await payload(from: provider) {
-        loaded.append(SharedItem(payload: payload))
+        loaded.items.append(SharedItem(payload: payload))
+      } else {
+        loaded.unreadableCount += 1
       }
     }
     return loaded

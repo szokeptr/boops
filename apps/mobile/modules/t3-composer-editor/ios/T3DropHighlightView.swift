@@ -9,11 +9,15 @@ final class T3DropHighlightView: UIView {
   }
 
   private static let inset: CGFloat = 8
+  private static let homeIndicatorInset: CGFloat = 18
   private static let cornerRadius: CGFloat = 30
   /// How far a header reaches below the safe area.
   var topInset: CGFloat = 0 {
-    didSet { setNeedsLayout() }
+    didSet { outlineTop.constant = topInset + Self.inset }
   }
+  private lazy var outlineTop = outline.topAnchor.constraint(
+    equalTo: safeAreaLayoutGuide.topAnchor, constant: Self.inset)
+  private lazy var outlineBottom = outline.bottomAnchor.constraint(equalTo: bottomAnchor)
   private let outline = UIView()
   private let label = UILabel()
   private let icon = UIImageView()
@@ -34,6 +38,7 @@ final class T3DropHighlightView: UIView {
       outline.layer.cornerCurve = .continuous
     }
     outline.layer.borderWidth = 3
+    outline.translatesAutoresizingMaskIntoConstraints = false
     addSubview(outline)
 
     label.font = UIFontMetrics(forTextStyle: .headline)
@@ -56,14 +61,25 @@ final class T3DropHighlightView: UIView {
     bubble.translatesAutoresizingMaskIntoConstraints = false
     bubble.addSubview(row)
     addSubview(bubble)
+    // The composer sits in the bottom safe area, so the outline reaches around it, not above it.
+    keyboardLayoutGuide.usesBottomSafeArea = false
+    outlineBottom.priority = .defaultHigh
     NSLayoutConstraint.activate([
+      outlineTop,
+      outlineBottom,
+      outline.bottomAnchor.constraint(
+        lessThanOrEqualTo: keyboardLayoutGuide.topAnchor, constant: -Self.inset),
+      outline.leadingAnchor.constraint(
+        equalTo: safeAreaLayoutGuide.leadingAnchor, constant: Self.inset),
+      outline.trailingAnchor.constraint(
+        equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -Self.inset),
       row.topAnchor.constraint(equalTo: bubble.topAnchor, constant: 12),
       row.bottomAnchor.constraint(equalTo: bubble.bottomAnchor, constant: -12),
       row.leadingAnchor.constraint(equalTo: bubble.leadingAnchor, constant: 18),
       row.trailingAnchor.constraint(equalTo: bubble.trailingAnchor, constant: -20),
-      bubble.centerXAnchor.constraint(equalTo: centerXAnchor),
-      bubble.centerYAnchor.constraint(equalTo: safeAreaLayoutGuide.centerYAnchor),
-      bubble.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -64),
+      bubble.centerXAnchor.constraint(equalTo: outline.centerXAnchor),
+      bubble.centerYAnchor.constraint(equalTo: outline.centerYAnchor),
+      bubble.widthAnchor.constraint(lessThanOrEqualTo: outline.widthAnchor, constant: -48),
     ])
   }
 
@@ -71,15 +87,10 @@ final class T3DropHighlightView: UIView {
     nil
   }
 
-  override func layoutSubviews() {
-    super.layoutSubviews()
-    // The composer sits in the bottom safe area, so the outline reaches around it.
-    let area = bounds.inset(
-      by: UIEdgeInsets(
-        top: safeAreaInsets.top + topInset + Self.inset, left: safeAreaInsets.left + Self.inset,
-        bottom: Self.inset, right: safeAreaInsets.right + Self.inset))
-    outline.bounds.size = area.size
-    outline.center = CGPoint(x: area.midX, y: area.midY)
+  override func safeAreaInsetsDidChange() {
+    super.safeAreaInsetsDidChange()
+    // Clears the home indicator, which floats just above the edge.
+    outlineBottom.constant = safeAreaInsets.bottom > 0 ? -Self.homeIndicatorInset : -Self.inset
   }
 
   func show(title: String, accepts: Bool, style: Style) {

@@ -46,12 +46,13 @@ class ShareIntoViewController: UIViewController {
         onCancel: { [weak self] in self?.cancel() }
       ))
     Task {
-      message.items = await loadedItems.value
-      let scale = traitCollection.displayScale
-      for item in message.items ?? [] where item.payload.type != .text {
-        let thumbnail = await SharedItemLoader.thumbnail(for: item, scale: scale)
-        message.setThumbnail(thumbnail, for: item.id)
+      var shared = await loadedItems.value
+      // Shown together with their pictures, so nothing changes size under the reader.
+      for index in shared.items.indices {
+        shared.items[index].thumbnail = await SharedItemLoader.thumbnail(
+          for: shared.items[index], scale: traitCollection.displayScale)
       }
+      message.shared = shared
     }
   }
 
@@ -84,7 +85,7 @@ class ShareIntoViewController: UIViewController {
   /// Leaves the items in the App Group and opens Boops, which sends or asks. False when nothing
   /// could be read, which leaves the sheet open to say so.
   private func handOff(to bot: ShareBot?, note: String) async -> Bool {
-    let payloads = await loadedItems.value.map(\.payload)
+    let payloads = await loadedItems.value.items.map(\.payload)
     guard !payloads.isEmpty, let defaults = UserDefaults(suiteName: appGroup),
       let encoded = try? JSONEncoder().encode(payloads)
     else { return false }

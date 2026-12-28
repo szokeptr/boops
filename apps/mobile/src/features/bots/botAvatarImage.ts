@@ -34,7 +34,7 @@ function shapeElement(shape: AvatarShape): string {
 }
 
 function avatarBackground(avatar: ProjectAvatar | null, name: string): string {
-  return avatarColors(lookFor(avatar, name)).light;
+  return avatarColors(lookFor(avatar, name)).disc;
 }
 
 /**
@@ -47,7 +47,7 @@ function botAvatarSvg(avatar: ProjectAvatar | null, name: string): string {
   const shapes = avatarShapes(look, "idle", BOT_AVATAR_IMAGE_SIZE).map(shapeElement).join("");
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${BOT_AVATAR_IMAGE_SIZE}" height="${BOT_AVATAR_IMAGE_SIZE}" viewBox="0 0 ${AVATAR_CANVAS} ${AVATAR_CANVAS}">`,
-    `<rect width="${AVATAR_CANVAS}" height="${AVATAR_CANVAS}" fill="${avatarColors(look).light}"/>`,
+    `<rect width="${AVATAR_CANVAS}" height="${AVATAR_CANVAS}" fill="${avatarColors(look).disc}"/>`,
     `<g transform="translate(${half} ${half + 2}) scale(0.78) translate(${-half} ${-half})">${shapes}</g>`,
     "</svg>",
   ].join("");

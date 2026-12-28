@@ -16,8 +16,8 @@ export type IncomingShareDelivery =
       readonly notice: string | null;
       readonly warnings: ReadonlyArray<string>;
     }
-  /** The bot is gone, or none of the files can be sent: the app asks which bot instead. */
-  | { readonly _tag: "ask" };
+  /** The app asks which bot instead. */
+  | { readonly _tag: "ask"; readonly reason: "bot-gone" | "nothing-to-send" };
 
 /** The message a share addressed to a bot becomes. */
 export function planIncomingShareDelivery(
@@ -33,7 +33,7 @@ export function planIncomingShareDelivery(
   const isListed = state.bots.some(
     (bot) => bot.environmentId === recipient.environmentId && bot.projectId === recipient.projectId,
   );
-  if (delivery === null || !isListed) return { _tag: "ask" };
+  if (delivery === null || !isListed) return { _tag: "ask", reason: "bot-gone" };
   const { environmentId, threadId, notice } = delivery;
   const maxFileBytes = state.maxFileBytes(environmentId);
   const selected = selectIncomingShareAttachments({
@@ -44,7 +44,7 @@ export function planIncomingShareDelivery(
   const warnings = [...share.warnings, ...selected.warnings];
   // Every warning is a file left out; the note alone would ask about something that never came.
   if (selected.attachments.length === 0 && (warnings.length > 0 || share.text.length === 0)) {
-    return { _tag: "ask" };
+    return { _tag: "ask", reason: "nothing-to-send" };
   }
   return {
     _tag: "send",

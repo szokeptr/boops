@@ -1605,8 +1605,8 @@ function ThreadDetailBody(
     void listRef.current?.scrollToEnd({ animated: !reduceMotion });
   };
 
-  // Send waits for these: reading a large or iCloud file takes a while after it is dropped.
-  const [pendingDropCount, setPendingDropCount] = useState(0);
+  // Drops iOS is still reading; a large or iCloud file takes a while.
+  const [readingDropCount, setReadingDropCount] = useState(0);
   const showScrollToEndButton = !props.draftMode && contentPresentationKind === "ready" && !isAtEnd;
   const isDarkMode = themeAppearance === "dark";
 
@@ -1649,12 +1649,11 @@ function ThreadDetailBody(
       botName={props.botName ?? null}
       botAvatar={props.botAvatar ?? null}
       topInset={botHeaderExtension + callPillSpace}
-      onDropStart={() => setPendingDropCount((count) => count + 1)}
-      onDrop={(drop) =>
-        void props
-          .onDropContent(drop)
-          .finally(() => setPendingDropCount((count) => Math.max(0, count - 1)))
-      }
+      onDropStart={() => setReadingDropCount((count) => count + 1)}
+      onDrop={(drop) => {
+        setReadingDropCount((count) => Math.max(0, count - 1));
+        void props.onDropContent(drop);
+      }}
       onLayout={handleScreenLayout}
     >
       {!usesNativeWorkspaceColumns ? <NativeLayoutObserver onChange={setScreenMetrics} /> : null}
@@ -2154,7 +2153,7 @@ function ThreadDetailBody(
                               : null
                         }
                         interactionLocked={props.draftMode?.interactionLocked}
-                        attachingDrop={pendingDropCount > 0}
+                        readingDrop={readingDropCount > 0}
                         draftKey={props.composerDraftKey ?? undefined}
                         followUpBehavior={
                           props.activePendingApprovals.length > 0 &&

@@ -19,7 +19,8 @@ enum T3DroppedItem {
       types.contains { $0.conforms(to: .fileURL) }
       || !provider.registeredTypeIdentifiers(fileOptions: .openInPlace).isEmpty
 
-    if types.contains(where: { $0.conforms(to: .directory) }) {
+    // Styled text and Live Photos bring a bundle, which is a directory too, beside usable data.
+    if contents.isEmpty, types.contains(where: { $0.conforms(to: .directory) }) {
       self = .folder
     } else if let media {
       self = .file(typeIdentifier: media.identifier)

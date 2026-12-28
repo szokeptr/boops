@@ -69,10 +69,12 @@ import { useMentionableEnvironments } from "../../state/environments";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { useEnvironmentScopeDenied } from "../../state/session";
 
+import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ComposerAttachmentButton } from "./ComposerAttachmentButton";
 import { ComposerReplyPreview } from "./ComposerReplyPreview";
 import { setComposerReply, useComposerReply } from "../../state/composer-reply";
+import { attachingDropsAtom } from "../../state/use-composer-attachment-actions";
 import {
   ComposerAttachmentStrip,
   ComposerAttachmentThumbnail,
@@ -124,6 +126,20 @@ import {
 } from "./use-thread-settings-sheet-presentation";
 
 export const COMPOSER_COLLAPSED_CHROME = 60;
+
+/** Holds the place of dropped items until they are attached, and shows why Send waits. */
+function AttachingDropTile(props: { readonly size: number; readonly borderRadius: number }) {
+  return (
+    <View
+      accessible
+      accessibilityLabel="Attaching what you dropped"
+      className="shrink-0 items-center justify-center bg-subtle-strong"
+      style={{ width: props.size, height: props.size, borderRadius: props.borderRadius }}
+    >
+      <AppActivityIndicator colorClassName="accent-icon-subtle" size="small" />
+    </View>
+  );
+}
 
 const NO_MACHINES: ReadonlyArray<ComposerEnvironmentCandidate> = [];
 const COLLAPSED_EDITOR_DEFAULT_INSET = 6;
@@ -265,8 +281,8 @@ export interface ThreadComposerProps {
   /** Set in a bot's conversation: `@` offers conversations, not workspace files or machines. */
   readonly directMessage?: boolean;
   readonly sendBlockedReason?: string | null;
-  /** Dropped items are still being read into the draft. */
-  readonly attachingDrop?: boolean;
+  /** iOS is still reading dropped items. */
+  readonly readingDrop?: boolean;
   readonly interactionLocked?: boolean;
   readonly draftKey?: string;
   readonly queuedEdit?: {
@@ -503,6 +519,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     draftAttachments.length > 0 ||
     (queuedEdit?.existingAttachments.length ?? 0) > 0;
   const stripAttachments = composerStripAttachments(draftAttachments);
+  const attachingDrops = useAtomValue(attachingDropsAtom);
+  const isAttachingDrop = props.readingDrop === true || composerDraftKey in attachingDrops;
   const showStopAction = !hasContent && props.canStopThread && queuedEdit === null;
   const onResumeQueue = props.onResumeQueue;
   const [resumingQueue, setResumingQueue] = useState(false);
@@ -652,7 +670,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const isToolbarVisible = isVoiceInputPresented;
   const hasEditingAttachments =
     (queuedEdit !== null && queuedEdit.existingAttachments.length > 0) ||
-    stripAttachments.length > 0;
+    stripAttachments.length > 0 ||
+    isAttachingDrop;
   const attachmentBlockReason = composerAttachmentUploadBlockReason({
     environmentId: props.environmentId,
     attachments: draftAttachments,
@@ -665,7 +684,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     (queuedEdit?.saving === true ? "Saving…" : null) ??
     props.sendBlockedReason ??
     (pendingPastedTextAttachmentCount > 0 ? "Attaching pasted text" : null) ??
-    (props.attachingDrop === true ? "Attaching what you dropped" : null) ??
+    (isAttachingDrop ? "Attaching what you dropped" : null) ??
     attachmentBlockReason;
   const canSend =
     (props.canOperateThread || props.connectionState !== "connected") &&
@@ -822,30 +841,35 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           />
         </Animated.View>
       ) : null}
-      {stripAttachments.length > 0 ? (
+      {stripAttachments.length > 0 || isAttachingDrop ? (
         <Animated.View
-          className="px-[14px] pb-2.5 pt-2"
+          className="flex-row items-end gap-2 px-[14px] pb-2.5 pt-2"
           entering={COMPOSER_ATTACHMENT_ENTERING}
           exiting={FadeOut.duration(120)}
         >
-          <ComposerAttachmentStrip
-            environmentId={props.environmentId}
-            attachments={stripAttachments}
-            onRemove={isSubmissionLocked ? () => undefined : props.onRemoveDraftImage}
-            onPressPreview={isSubmissionLocked ? undefined : onPressPreview}
-            onPressVideo={isSubmissionLocked ? undefined : onPressVideo}
-            onPressDocument={
-              isSubmissionLocked
-                ? undefined
-                : (attachment) =>
-                    openDraftDocument({
-                      attachmentId: attachment.id,
-                      name: attachment.name,
-                      mimeType: attachment.mimeType,
-                      sizeBytes: attachment.sizeBytes,
-                    })
-            }
-          />
+          {stripAttachments.length > 0 ? (
+            <View className="shrink">
+              <ComposerAttachmentStrip
+                environmentId={props.environmentId}
+                attachments={stripAttachments}
+                onRemove={isSubmissionLocked ? () => undefined : props.onRemoveDraftImage}
+                onPressPreview={isSubmissionLocked ? undefined : onPressPreview}
+                onPressVideo={isSubmissionLocked ? undefined : onPressVideo}
+                onPressDocument={
+                  isSubmissionLocked
+                    ? undefined
+                    : (attachment) =>
+                        openDraftDocument({
+                          attachmentId: attachment.id,
+                          name: attachment.name,
+                          mimeType: attachment.mimeType,
+                          sizeBytes: attachment.sizeBytes,
+                        })
+                }
+              />
+            </View>
+          ) : null}
+          {isAttachingDrop ? <AttachingDropTile size={72} borderRadius={16} /> : null}
         </Animated.View>
       ) : null}
     </>
@@ -1121,7 +1145,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   }}
                 />
               </Animated.View>
-              {!isExpanded && stripAttachments.length > 0 ? (
+              {!isExpanded && (stripAttachments.length > 0 || isAttachingDrop) ? (
                 <View className="h-[44px] shrink-0 flex-row items-center gap-1 pl-1">
                   {stripAttachments.slice(0, compactAttachmentLimit).map((attachment) => (
                     <ComposerAttachmentThumbnail
@@ -1142,6 +1166,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                       </Text>
                     </View>
                   ) : null}
+                  {isAttachingDrop ? <AttachingDropTile size={30} borderRadius={8} /> : null}
                 </View>
               ) : null}
               <View

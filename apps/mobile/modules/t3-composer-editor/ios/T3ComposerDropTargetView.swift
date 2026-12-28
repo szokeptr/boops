@@ -25,11 +25,6 @@ final class T3ComposerDropTargetView: ExpoView {
     }
   }
 
-  override func didAddSubview(_ subview: UIView) {
-    super.didAddSubview(subview)
-    receiver.keepHighlightOnTop()
-  }
-
   static func enclosing(_ view: UIView) -> T3ComposerDropTargetView? {
     var ancestor = view.superview
     while let current = ancestor {

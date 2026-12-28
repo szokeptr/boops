@@ -37,6 +37,7 @@ import { makeIncomingShareImports } from "../threads/incomingShareImport";
 import { liveNewTaskFlowKeys } from "../threads/new-task-flow-state";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { serverEnvironment } from "../../state/server";
+import { environmentPresentations } from "../../state/presentation";
 import { environmentShell, shellCachesReadAtom } from "../../state/shell";
 import { enqueueThreadOutboxMessage } from "../../state/thread-outbox";
 import { clearSharedRecipient, sharedRecipient } from "../../native/shareSuggestions";
@@ -311,19 +312,25 @@ function openConversation(environmentId: string, threadId: string) {
 // Past a usual reconnect; an offline machine never gets there.
 const LIVE_SHELL_WAIT_MS = 4_000;
 
-/** Resolves once the machine's own list of bots replaces the cached one, or it seems offline. */
+/** Resolves once the machine's own list of bots replaces the cached one, or it looks offline. */
 function liveShellOrTimeout(environmentId: EnvironmentId): Promise<void> {
   const statusAtom = environmentShell.statusAtom(environmentId);
+  const presentationAtom = environmentPresentations.presentationAtom(environmentId);
   return new Promise((resolve) => {
     const timer = setTimeout(finish, LIVE_SHELL_WAIT_MS);
-    const unsubscribe = appAtomRegistry.subscribe(statusAtom, check);
+    const unsubscribes = [
+      appAtomRegistry.subscribe(statusAtom, check),
+      appAtomRegistry.subscribe(presentationAtom, check),
+    ];
     function finish() {
       clearTimeout(timer);
-      unsubscribe();
+      for (const unsubscribe of unsubscribes) unsubscribe();
       resolve();
     }
     function check() {
-      if (appAtomRegistry.get(statusAtom) === "live") finish();
+      const phase = appAtomRegistry.get(presentationAtom)?.connection.phase;
+      const isOffline = phase === "offline" || phase === "error";
+      if (isOffline || appAtomRegistry.get(statusAtom) === "live") finish();
     }
     check();
   });
@@ -359,10 +366,15 @@ const deliverAddressedShares = coalescedRun(async () => {
     try {
       if (delivery._tag === "ask") {
         publish(await incomingShareInbox.dropRecipient(share.id));
+        if (delivery.reason === "bot-gone") {
+          Dialog.alert(
+            `${recipient.botName} is no longer here`,
+            "Pick another bot to send this to.",
+          );
+        }
         continue;
       }
       await enqueueThreadOutboxMessage(delivery.message);
-      publish(await incomingShareInbox.consume(share.id));
     } catch (error) {
       Dialog.alert(
         "Message not sent",
@@ -370,6 +382,10 @@ const deliverAddressedShares = coalescedRun(async () => {
       );
       return;
     }
+    // Queued for good now. A share this fails to remove keeps its message id, so it sends once.
+    await consumeShare(share.id).catch((error: unknown) =>
+      console.warn("[incoming-share] could not remove a sent share", error),
+    );
     if (delivery.notice !== null) Dialog.alert("Waiting to send", delivery.notice);
     if (delivery.warnings.length > 0) {
       Dialog.alert("Some shared content was skipped", delivery.warnings.join("\n"));
