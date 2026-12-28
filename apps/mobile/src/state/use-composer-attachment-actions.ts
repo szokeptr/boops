@@ -217,7 +217,9 @@ export function useComposerAttachmentActions(props: {
         maxFileBytes: capabilities?.fileAttachments?.maxUploadBytes ?? null,
       });
       report(
-        attachments.length > 0 ? "Some items were not attached" : "Nothing was attached",
+        attachments.length > 0 || drop.text.length > 0
+          ? "Some items were left out"
+          : "Nothing was attached",
         errors.length > 0 ? errors.join("\n\n") : null,
         await append(key, signal, attachments, insertion),
       );
