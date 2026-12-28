@@ -436,7 +436,7 @@ private final class ComposerTextView: UITextView {
   }
 }
 
-public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDropDelegate, UIGestureRecognizerDelegate {
+public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDropDelegate, UIGestureRecognizerDelegate, T3DropReceiver.Composer {
   private let textView = ComposerTextView()
   private let placeholderLabel = UILabel()
   private var value = ""
@@ -453,7 +453,7 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
   private var contentInsetVertical: CGFloat = 0
   private var shouldAutoFocus = false
   private var didAutoFocus = false
-  private var isReadOnly = false
+  private(set) var isReadOnly = false
   private var isApplyingControlledValue = false
   private var nativeEventCount = 0
   private var lastContentSize = CGSize.zero
@@ -650,6 +650,7 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
 
   public override func didMoveToWindow() {
     super.didMoveToWindow()
+    if window != nil { dropTarget?.receiver.composer = self }
     guard window != nil, shouldAutoFocus, !didAutoFocus else {
       return
     }
@@ -829,11 +830,12 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
     guard !isReadOnly else {
       return UITextDropProposal(operation: .cancel)
     }
-    guard droppedImageProviders(in: drop) != nil else {
+    guard dropTarget?.receiver.takesFromField(drop.dropSession) == true
+      || droppedImageProviders(in: drop) != nil else {
       return drop.suggestedProposal
     }
 
-    // The composer owns image drops so UIKit does not insert NSTextAttachments
+    // The composer owns file drops so UIKit does not insert NSTextAttachments
     // that the controlled plain-text value cannot represent.
     let proposal = UITextDropProposal(operation: .copy)
     proposal.dropAction = .insert
@@ -848,10 +850,36 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
     guard !isReadOnly else {
       return
     }
+    if let receiver = dropTarget?.receiver, receiver.takesFromField(drop.dropSession) {
+      receiver.receive(drop.dropSession.items.map(\.itemProvider))
+      return
+    }
     guard let imageProviders = droppedImageProviders(in: drop) else {
       return
     }
     textView.loadImages(from: imageProviders)
+  }
+
+  public func textDroppableView(
+    _ textDroppableView: UIView & UITextDroppable, dropSessionDidEnter session: UIDropSession
+  ) {
+    dropTarget?.receiver.fieldHover(session)
+  }
+
+  public func textDroppableView(
+    _ textDroppableView: UIView & UITextDroppable, dropSessionDidExit session: UIDropSession
+  ) {
+    dropTarget?.receiver.fieldHover(nil)
+  }
+
+  public func textDroppableView(
+    _ textDroppableView: UIView & UITextDroppable, dropSessionDidEnd session: UIDropSession
+  ) {
+    dropTarget?.receiver.fieldHover(nil)
+  }
+
+  private var dropTarget: T3ComposerDropTargetView? {
+    T3ComposerDropTargetView.enclosing(self)
   }
 
   private func droppedImageProviders(in drop: UITextDropRequest) -> [NSItemProvider]? {

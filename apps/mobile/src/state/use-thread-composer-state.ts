@@ -763,11 +763,16 @@ export function useThreadComposerState() {
     setComposerDraftText(threadKey, value);
   };
 
-  const { onPickDraftMedia, onPickDraftFiles, onNativePasteImages, onNativePasteText } =
-    useComposerAttachmentActions({
-      draftKey: selectedThreadShell ? activeComposerDraftKey(selectedThreadShell) : null,
-      serverConfig: selectedEnvironmentRuntime?.serverConfig,
-    });
+  const {
+    onPickDraftMedia,
+    onPickDraftFiles,
+    onNativePasteImages,
+    onNativePasteText,
+    onDropContent,
+  } = useComposerAttachmentActions({
+    draftKey: selectedThreadShell ? activeComposerDraftKey(selectedThreadShell) : null,
+    serverConfig: selectedEnvironmentRuntime?.serverConfig,
+  });
 
   const onRemoveDraftImage = (imageId: string) => {
     if (!selectedThreadShell) {
@@ -829,6 +834,7 @@ export function useThreadComposerState() {
     onPickDraftFiles,
     onNativePasteImages,
     onNativePasteText,
+    onDropContent,
     onRemoveDraftImage,
     onSendMessage,
     onUpdateInteractionMode,

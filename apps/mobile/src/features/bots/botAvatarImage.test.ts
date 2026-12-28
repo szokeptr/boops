@@ -96,6 +96,7 @@ describe("planBotAvatarExport", () => {
         environmentId: laptop,
         signature: expect.any(String),
         drawing: { _tag: "poster", environmentId: vps, attachmentId: "poster-pip-large" },
+        background: expect.stringMatching(/^#[0-9a-f]{6}$/),
       },
     ]);
     // The poster saved on the phone is the same picture, with or without the bake.

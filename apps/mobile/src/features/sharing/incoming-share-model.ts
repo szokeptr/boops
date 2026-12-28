@@ -12,14 +12,39 @@ import * as Schema from "effect/Schema";
 import type { ResolvedSharePayload, SharePayload } from "expo-sharing";
 
 import { DraftComposerAttachmentSchema } from "../../lib/composer-image-schema";
-import { fitComposerImage } from "../../lib/composerImageFit";
+import {
+  fitComposerImage,
+  isConvertiblePhotoMimeType,
+  jpegPhotoName,
+  renderPhoto,
+} from "../../lib/composerImageFit";
 import type { DraftComposerAttachment } from "../../lib/composerImages";
 import { estimateBase64ByteSize } from "../../lib/base64";
+
+/**
+ * The bot picked in the iOS share sheet, with the note typed there. Written by
+ * plugins/share-extension/ShareIntoViewController.swift.
+ */
+const IncomingShareRecipientSchema = Schema.Struct({
+  id: Schema.NonEmptyString,
+  environmentId: Schema.NonEmptyString,
+  projectId: Schema.NonEmptyString,
+  threadId: Schema.NonEmptyString,
+  botName: Schema.String,
+  note: Schema.String,
+});
+export type IncomingShareRecipient = typeof IncomingShareRecipientSchema.Type;
+
+export const decodeIncomingShareRecipient = Schema.decodeUnknownOption(
+  Schema.fromJsonString(IncomingShareRecipientSchema),
+);
 
 export interface IncomingShareDraft {
   readonly schemaVersion: 1;
   readonly id: string;
   readonly createdAt: string;
+  /** Set until the share is sent; without it, the app asks which bot. */
+  readonly recipient?: IncomingShareRecipient;
   readonly destination?: IncomingShareDestination;
   readonly text: string;
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
@@ -40,6 +65,7 @@ export const IncomingShareDraftSchema = Schema.Struct({
   schemaVersion: Schema.Literal(1),
   id: Schema.String,
   createdAt: Schema.String,
+  recipient: Schema.optional(IncomingShareRecipientSchema),
   destination: Schema.optional(IncomingShareDestinationSchema),
   text: Schema.String,
   attachments: Schema.Array(DraftComposerAttachmentSchema),
@@ -229,6 +255,7 @@ function fallbackName(uri: string, index: number, mimeType: string): string {
 
 export async function buildIncomingShareDraft(input: {
   readonly payloads: ReadonlyArray<SharePayload>;
+  readonly recipient?: IncomingShareRecipient | null;
   readonly resolvedPayloads: ReadonlyArray<ResolvedSharePayload>;
   readonly fileReader: IncomingShareFileReader;
   readonly id: string;
@@ -358,49 +385,40 @@ export async function buildIncomingShareDraft(input: {
       await releaseOwnedFiles(input.fileReader, [uri, payload.value]);
       continue;
     }
-    if (!isProviderSendTurnSupportedImageMimeType(mimeType)) {
+    const isSupported = isProviderSendTurnSupportedImageMimeType(mimeType);
+    if (!isSupported && !isConvertiblePhotoMimeType(mimeType)) {
       warnings.push(
         `'${resolved?.originalName ?? fallbackName(uri, index, mimeType)}' is not a supported image type.`,
       );
       await releaseOwnedFiles(input.fileReader, [uri, payload.value]);
       continue;
     }
-    if (
-      resolved?.contentSize !== null &&
-      resolved?.contentSize !== undefined &&
-      resolved.contentSize > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES
-    ) {
-      warnings.push(
-        `'${resolved.originalName ?? fallbackName(uri, index, mimeType)}' exceeds the 10 MB attachment limit.`,
-      );
-      await releaseOwnedFiles(input.fileReader, [uri, payload.value]);
-      continue;
-    }
+    const isOversized = (resolved?.contentSize ?? 0) > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES;
 
     try {
       const sharedBase64 = await input.fileReader.readBase64(uri);
       // Use already-read bytes because native image loaders may not read the provider's file.
-      const fitted = await fitComposerImage({
-        uri: `data:${mimeType};base64,${sharedBase64}`,
-        mimeType,
-        base64: sharedBase64,
-      });
+      const dataUri = `data:${mimeType};base64,${sharedBase64}`;
+      // As the photo picker does: iPhone photos and ones over the limit go as JPEG.
+      const rendered = !isSupported || isOversized ? await renderPhoto(dataUri) : null;
+      const fitted =
+        rendered ?? (await fitComposerImage({ uri: dataUri, mimeType, base64: sharedBase64 }));
+      const sentMimeType = rendered ? "image/jpeg" : mimeType;
+      const sharedName = resolved?.originalName ?? fallbackName(uri, index, mimeType);
       const base64 = fitted?.base64 ?? sharedBase64;
       const sizeBytes = fitted
         ? estimateBase64ByteSize(base64)
         : (resolved?.contentSize ?? estimateBase64ByteSize(base64));
       if (sizeBytes <= 0 || sizeBytes > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES) {
-        warnings.push(
-          `'${resolved?.originalName ?? fallbackName(uri, index, mimeType)}' exceeds the 10 MB attachment limit.`,
-        );
+        warnings.push(`'${sharedName}' exceeds the 10 MB attachment limit.`);
         continue;
       }
-      const dataUrl = `data:${mimeType};base64,${base64}`;
+      const dataUrl = `data:${sentMimeType};base64,${base64}`;
       attachments.push({
         id: `${input.id}-image-${index}`,
         type: "image",
-        name: resolved?.originalName ?? fallbackName(uri, index, mimeType),
-        mimeType,
+        name: rendered ? jpegPhotoName(sharedName) : sharedName,
+        mimeType: sentMimeType,
         sizeBytes,
         dataUrl,
         // Data-backed previews outlive temporary share files and App Group entries.
@@ -413,11 +431,15 @@ export async function buildIncomingShareDraft(input: {
     }
   }
 
+  const { recipient } = input;
+  const note = recipient?.note.trim() ?? "";
+  const text = sharedText(input.payloads);
   return {
     schemaVersion: 1,
     id: input.id,
     createdAt: input.createdAt,
-    text: sharedText(input.payloads),
+    ...(recipient ? { recipient } : {}),
+    text: note && text ? `${note}\n\n${text}` : note || text,
     attachments,
     warnings,
   };

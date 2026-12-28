@@ -14,5 +14,13 @@ if (!majorVersion) {
 
 module.exports = {
   nativeModuleSourceType: "files",
-  extraSources: [{ type: "contents", id: "appMajorVersion", contents: majorVersion }],
+  extraSources: [
+    { type: "contents", id: "appMajorVersion", contents: majorVersion },
+    // Expo hashes the config plugins, not the Swift they copy into the native project.
+    ...["app-intents", "notification-service", "share-extension"].map((directory) => ({
+      type: /** @type {const} */ ("dir"),
+      filePath: `plugins/${directory}`,
+      reasons: ["configPluginSwift"],
+    })),
+  ],
 };

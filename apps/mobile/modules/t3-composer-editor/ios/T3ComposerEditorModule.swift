@@ -133,5 +133,25 @@ public class T3ComposerEditorModule: Module {
         view.setSelection(start: start, end: end)
       }
     }
+
+    View(T3ComposerDropTargetView.self) {
+      ViewName("DropTarget")
+      Events("onComposerDropStart", "onComposerDrop")
+      Prop("dropEnabled") { (view: T3ComposerDropTargetView, enabled: Bool) in
+        view.receiver.isEnabled = enabled
+      }
+      Prop("dropTitle") { (view: T3ComposerDropTargetView, title: String) in
+        view.receiver.title = title
+      }
+      Prop("dropTopInset") { (view: T3ComposerDropTargetView, inset: Double) in
+        view.receiver.topInset = CGFloat(inset)
+      }
+      Prop("dropTint") { (view: T3ComposerDropTargetView, tint: UIColor?) in
+        view.receiver.style.tint = tint ?? .tintColor
+      }
+      Prop("dropInk") { (view: T3ComposerDropTargetView, ink: UIColor?) in
+        view.receiver.style.ink = ink ?? .white
+      }
+    }
   }
 }

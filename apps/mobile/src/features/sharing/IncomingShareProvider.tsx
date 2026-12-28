@@ -2,6 +2,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import Constants from "expo-constants";
 import * as Crypto from "expo-crypto";
 import { EnvironmentId, PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts";
+import * as Linking from "expo-linking";
 import {
   clearSharedPayloads,
   getResolvedSharedPayloadsAsync,
@@ -9,17 +10,21 @@ import {
   type ResolvedSharePayload,
   type SharePayload,
 } from "expo-sharing";
+import * as Option from "effect/Option";
 import { useSyncExternalStore } from "react";
 import { Platform } from "react-native";
 import { CommonActions } from "@react-navigation/native";
 
 import {
   buildIncomingShareDraft,
+  decodeIncomingShareRecipient,
   isShareFileUriUnderOwnedRoots,
   selectIncomingShareAttachmentsForServer,
   type IncomingShareDestination,
   type IncomingShareDraft,
+  type IncomingShareRecipient,
 } from "./incoming-share-model";
+import { planIncomingShareDelivery } from "./incomingShareDelivery";
 import { createIncomingSharePayloadReader } from "./incoming-share-native";
 import { IncomingShareInbox } from "./incoming-share-inbox";
 import { persistComposerAttachmentFile } from "../../lib/composerImages";
@@ -32,6 +37,12 @@ import { makeIncomingShareImports } from "../threads/incomingShareImport";
 import { liveNewTaskFlowKeys } from "../threads/new-task-flow-state";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { serverEnvironment } from "../../state/server";
+import { environmentPresentations } from "../../state/presentation";
+import { environmentShell, shellCachesReadAtom } from "../../state/shell";
+import { enqueueThreadOutboxMessage } from "../../state/thread-outbox";
+import { clearSharedRecipient, sharedRecipient } from "../../native/shareSuggestions";
+import { resolveBotDelivery } from "../shortcuts/botMessageIntents";
+import { botDeliveryState } from "../shortcuts/botMessageIntentsRuntime";
 import {
   getComposerDraftSnapshot,
   mergeComposerDraftContent,
@@ -73,14 +84,16 @@ async function resolvedPayloadsForFiles(): Promise<ReadonlyArray<ResolvedSharePa
   }
 }
 
-async function incomingShareIdForPayloads(payloads: ReadonlyArray<SharePayload>): Promise<string> {
-  const fingerprint = JSON.stringify(
-    payloads.map((payload) => ({
-      shareType: payload.shareType,
-      mimeType: payload.mimeType ?? null,
-      value: payload.value,
-    })),
-  );
+async function incomingShareIdForPayloads(
+  payloads: ReadonlyArray<SharePayload>,
+  recipient: IncomingShareRecipient | null,
+): Promise<string> {
+  const items = payloads.map((payload) => ({
+    shareType: payload.shareType,
+    mimeType: payload.mimeType ?? null,
+    value: payload.value,
+  }));
+  const fingerprint = JSON.stringify(recipient === null ? items : [recipient.id, items]);
   const digest = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, fingerprint);
   return `share-${digest}`;
 }
@@ -148,8 +161,15 @@ const incomingShareInbox = new IncomingShareInbox({
   writeDraft: writeIncomingShareDraft,
   removeDraft: removeIncomingShareDraft,
   getPayloads: getIncomingSharePayloads,
-  clearPayloads: clearSharedPayloads,
-  buildDraft: async ({ payloads, id, createdAt }) => {
+  getRecipient: () => {
+    const raw = sharedRecipient();
+    return raw === null ? null : Option.getOrNull(decodeIncomingShareRecipient(raw));
+  },
+  clearPayloads: () => {
+    clearSharedPayloads();
+    clearSharedRecipient();
+  },
+  buildDraft: async ({ payloads, recipient, id, createdAt }) => {
     const cleanupUris = new Set<string>();
     const persistedUris = new Set<string>();
     const hasGenericFilePayload = payloads.some((payload) =>
@@ -161,6 +181,7 @@ const incomingShareInbox = new IncomingShareInbox({
         : [];
     const draft = await buildIncomingShareDraft({
       payloads,
+      recipient,
       resolvedPayloads,
       fileReader: {
         readBase64,
@@ -215,6 +236,12 @@ function publish(drafts: ReadonlyArray<IncomingShareDraft>) {
   snapshot = { drafts, isLoading: false };
   for (const listener of snapshotListeners) listener();
   presentPendingIncomingShare();
+  void deliverAddressedShares();
+}
+
+/** The latest share no bot was picked for, which the app asks about. */
+function pendingIncomingShare(): IncomingShareDraft | null {
+  return snapshot.drafts.find((draft) => draft.recipient === undefined) ?? null;
 }
 
 function subscribeIncomingShares(onChange: () => void) {
@@ -264,7 +291,7 @@ export function presentPendingIncomingShare(): void {
   if (!state) return;
   const transition = transitionIncomingSharePresentation(presentation, {
     isShareSheetPresented: isDraftThreadRoute(state.routes[state.index]),
-    pendingShareId: snapshot.drafts[0]?.id ?? null,
+    pendingShareId: pendingIncomingShare()?.id ?? null,
   });
   presentation = transition.state;
   if (!transition.shareIdToPresent) return;
@@ -276,12 +303,113 @@ export function presentPendingIncomingShare(): void {
   );
 }
 
+let navigateToPath: (href: string) => void = () => {};
+
+function openConversation(environmentId: string, threadId: string) {
+  navigateToPath(`/threads/${encodeURIComponent(environmentId)}/${encodeURIComponent(threadId)}`);
+}
+
+// Past a usual reconnect; an offline machine never gets there.
+const LIVE_SHELL_WAIT_MS = 4_000;
+
+/** Resolves once the machine's own list of bots replaces the cached one, or it looks offline. */
+function liveShellOrTimeout(environmentId: EnvironmentId): Promise<void> {
+  const statusAtom = environmentShell.statusAtom(environmentId);
+  const presentationAtom = environmentPresentations.presentationAtom(environmentId);
+  return new Promise((resolve) => {
+    const timer = setTimeout(finish, LIVE_SHELL_WAIT_MS);
+    const unsubscribes = [
+      appAtomRegistry.subscribe(statusAtom, check),
+      appAtomRegistry.subscribe(presentationAtom, check),
+    ];
+    function finish() {
+      clearTimeout(timer);
+      for (const unsubscribe of unsubscribes) unsubscribe();
+      resolve();
+    }
+    function check() {
+      const phase = appAtomRegistry.get(presentationAtom)?.connection.phase;
+      const isOffline = phase === "offline" || phase === "error";
+      if (isOffline || appAtomRegistry.get(statusAtom) === "live") finish();
+    }
+    check();
+  });
+}
+
+/**
+ * Sends the shares a bot was picked for in the share sheet and opens its conversation. Waits for
+ * the cached shells, so a cold start knows the bots, then for the machine to confirm the bot is
+ * still there: the outbox drops messages to a deleted conversation without a word.
+ */
+const deliverAddressedShares = coalescedRun(async () => {
+  if (!appAtomRegistry.get(shellCachesReadAtom)) return;
+  for (const share of snapshot.drafts) {
+    const { recipient } = share;
+    if (recipient === undefined) continue;
+    const cached = resolveBotDelivery(recipient, recipient.botName, botDeliveryState());
+    if (cached !== null) {
+      openConversation(cached.environmentId, cached.threadId);
+      await liveShellOrTimeout(cached.environmentId);
+    }
+    const delivery = planIncomingShareDelivery(
+      { ...share, recipient },
+      {
+        ...botDeliveryState(),
+        maxFileBytes: (environmentId) => {
+          const config = appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId));
+          return config === null
+            ? undefined
+            : (config.environment.capabilities.fileAttachments?.maxUploadBytes ?? null);
+        },
+      },
+    );
+    try {
+      if (delivery._tag === "ask") {
+        publish(await incomingShareInbox.dropRecipient(share.id));
+        if (delivery.reason === "bot-gone") {
+          Dialog.alert(
+            `${recipient.botName} is no longer here`,
+            "Pick another bot to send this to.",
+          );
+        }
+        continue;
+      }
+      await enqueueThreadOutboxMessage(delivery.message);
+    } catch (error) {
+      Dialog.alert(
+        "Message not sent",
+        error instanceof Error ? error.message : "Boops could not save the message.",
+      );
+      return;
+    }
+    // Queued for good now. A share this fails to remove keeps its message id, so it sends once.
+    await consumeShare(share.id).catch((error: unknown) =>
+      console.warn("[incoming-share] could not remove a sent share", error),
+    );
+    if (delivery.notice !== null) Dialog.alert("Waiting to send", delivery.notice);
+    if (delivery.warnings.length > 0) {
+      Dialog.alert("Some shared content was skipped", delivery.warnings.join("\n"));
+    }
+  }
+});
+
 /** App-lifetime: loads the inbox and re-ingests native handoffs on every resume. */
-export function startIncomingShareInbox(): () => void {
+export function startIncomingShareInbox(navigate: (href: string) => void): () => void {
+  navigateToPath = navigate;
   void refreshIncomingShares();
-  return receiveSharingEnabled()
-    ? subscribeAppActive(() => void refreshIncomingShares())
-    : () => {};
+  if (!receiveSharingEnabled()) return () => {};
+  const unsubscribes = [
+    subscribeAppActive(() => void refreshIncomingShares()),
+    appAtomRegistry.subscribe(shellCachesReadAtom, () => void deliverAddressedShares()),
+  ];
+  // Sharing from Boops itself, or beside it in Split View, never makes the app active again.
+  const links = Linking.addEventListener("url", ({ url }) => {
+    if (url.includes("://expo-sharing")) void refreshIncomingShares();
+  });
+  return () => {
+    links.remove();
+    for (const unsubscribe of unsubscribes) unsubscribe();
+  };
 }
 
 async function consumeShare(shareId: string) {
@@ -366,7 +494,7 @@ export function useIncomingShare() {
     getIncomingShareSnapshot,
   );
   return {
-    pendingShare: drafts[0] ?? null,
+    pendingShare: pendingIncomingShare(),
     isLoading,
     getShare: (shareId: string) => drafts.find((draft) => draft.id === shareId) ?? null,
     releaseShareReservation,

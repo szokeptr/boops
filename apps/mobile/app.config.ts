@@ -266,6 +266,12 @@ const sharingPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
   },
 ];
 
+// Our own share sheet UI in the extension expo-sharing generates; it must come before that plugin.
+const shareExtensionPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
+  "./plugins/withIosShareExtension.cjs",
+  { deploymentTarget: IOS_DEPLOYMENT_TARGET },
+];
+
 // Match iOS PostScript names on Android so RN and the native composer share fonts before runtime loading.
 
 // Boops has no EAS project yet: without one, builds ship with OTA updates off.
@@ -384,9 +390,7 @@ const config: ExpoConfig = {
     "react-native-pdf-jsi",
     "expo-secure-store",
     "expo-sqlite",
-    ...(isIosPersonalTeamBuild
-      ? [sharingPlugin]
-      : ["./plugins/withShareExtensionDisplayName.cjs", sharingPlugin]),
+    ...(isIosPersonalTeamBuild ? [sharingPlugin] : [shareExtensionPlugin, sharingPlugin]),
     [
       "expo-notifications",
       {
