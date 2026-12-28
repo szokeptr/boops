@@ -104,8 +104,9 @@ function withExtensionTarget(config, { displayName, deploymentTarget }) {
     const objects = cfg.modResults.hash.project.objects;
     const target = findByName(objects.PBXNativeTarget, TARGET_NAME)?.[1];
     const group = findByName(objects.PBXGroup, TARGET_NAME)?.[1];
-    const sourcesId = target?.buildPhases.find((phase) => phase.comment === "Sources")?.value;
-    const sources = objects.PBXSourcesBuildPhase?.[sourcesId];
+    const sources = target?.buildPhases
+      .map((phase) => objects.PBXSourcesBuildPhase?.[phase.value])
+      .find((phase) => phase !== undefined);
     const configurationList = objects.XCConfigurationList[target?.buildConfigurationList];
     if (!group || !sources || !configurationList) {
       throw new Error(
