@@ -31,6 +31,8 @@ export function resolveThreadQueueRowControls(input: {
   const mutationEnabled = !input.busy;
   const isEditing = input.isEditing === true;
 
+  const { text } = splitLeadingArtifact(input.text);
+
   return {
     canDismiss: !input.busy,
     // Re-opening the row already in the composer would reload it and throw
@@ -40,13 +42,10 @@ export function resolveThreadQueueRowControls(input: {
     canSend: mutationEnabled && (input.canPromoteToSteer || input.canSendNow) && !isEditing,
     dismissAccessibilityLabel: REMOVE_QUEUED_MESSAGE_ACCESSIBILITY_LABEL,
     // Editing and sending keep the original text so quoted citations stay linked.
-    displayText: isAttachmentOnlyBootstrapPrompt(input.text)
+    displayText: isAttachmentOnlyBootstrapPrompt(text)
       ? ""
       : assistantCitationsToPlainText(
-          replaceComposerContextReferences(
-            splitLeadingArtifact(input.text).text,
-            (reference) => reference.label,
-          ),
+          replaceComposerContextReferences(text, (reference) => reference.label),
         ).trim(),
     isEditing,
   };

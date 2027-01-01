@@ -22,20 +22,16 @@ let deepLinkOnScreen: string | null = null;
 /** A conversation whose reply shows on another screen, such as the artifact it was asked about. */
 let deepLinkAnsweredInPlace: string | null = null;
 let answeredInPlaceHold = 0;
-/** The push for a reply can arrive this long after the reply itself. */
-const LATE_PUSH_MS = 10_000;
 
-/** Keeps the banner for a reply off the screen that shows it; release it once the reply is there. */
+/** Keeps the banner for a reply off the screen that shows it; returns the release. */
 export function answerConversationInPlace(pathname: string): () => void {
   const hold = ++answeredInPlaceHold;
   deepLinkAnsweredInPlace = threadDeepLinkOnScreen(pathname);
   setAndroidThreadOnScreen(deepLinkOnScreen ?? deepLinkAnsweredInPlace);
   return () => {
-    setTimeout(() => {
-      if (hold !== answeredInPlaceHold) return;
-      deepLinkAnsweredInPlace = null;
-      setAndroidThreadOnScreen(deepLinkOnScreen);
-    }, LATE_PUSH_MS);
+    if (hold !== answeredInPlaceHold) return;
+    deepLinkAnsweredInPlace = null;
+    setAndroidThreadOnScreen(deepLinkOnScreen);
   };
 }
 

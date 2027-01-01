@@ -16,10 +16,16 @@ import {
   toKindScopedComposerContextId,
 } from "./composerContextReferences.ts";
 
+/** What was pointed at, and on which version: a newer one may have loaded since. */
+export interface ArtifactAskPick {
+  readonly element: ArtifactPointPick;
+  readonly version: number;
+}
+
 /** What a message written from an open artifact sends: the artifact first, then what was pointed at. */
 export function artifactAskMessage(input: {
   readonly artifact: ArtifactReference;
-  readonly pick: ArtifactPointPick | null;
+  readonly pick: ArtifactAskPick | null;
   readonly elementContextId: ComposerContextId;
   readonly text: string;
 }): { readonly text: string; readonly context: OrchestrationMessageContext } {
@@ -34,7 +40,11 @@ export function artifactAskMessage(input: {
   const element =
     pick === null
       ? null
-      : artifactPointContextRecord({ contextId: input.elementContextId, artifact, pick });
+      : artifactPointContextRecord({
+          contextId: input.elementContextId,
+          artifact: { ...artifact, version: pick.version },
+          pick: pick.element,
+        });
   const comment = input.text.trim();
   return {
     text: `${formatComposerContextReference(about)}\n${

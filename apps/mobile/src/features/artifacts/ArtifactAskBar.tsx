@@ -11,8 +11,8 @@ import {
   type ProjectId,
   type ThreadId,
 } from "@t3tools/contracts";
-import { artifactAskMessage } from "@t3tools/shared/artifactAsk";
-import { type ArtifactPointPick, artifactPointLabel } from "@t3tools/shared/artifactPoint";
+import { type ArtifactAskPick, artifactAskMessage } from "@t3tools/shared/artifactAsk";
+import { artifactPointLabel } from "@t3tools/shared/artifactPoint";
 import * as Haptics from "expo-haptics";
 import * as Option from "effect/Option";
 import { type Ref, useEffect, useEffectEvent, useState } from "react";
@@ -54,6 +54,9 @@ export function useArtifactKeyboardInset(): number {
   return Math.max(0, height - Math.max(insets.bottom, BAR_BOTTOM) + BAR_BOTTOM);
 }
 
+/** The push for a reply can arrive this long after the reply itself. */
+const LATE_PUSH_MS = 10_000;
+
 const BAR_TOP = 8;
 /** Over the keyboard the bar needs no room for the home indicator. */
 const BAR_BOTTOM = 8;
@@ -85,7 +88,7 @@ export function useArtifactAskTarget(
 async function queueAsk(
   target: ArtifactAskTarget,
   artifact: ArtifactReference,
-  pick: ArtifactPointPick | null,
+  pick: ArtifactAskPick | null,
   text: string,
 ): Promise<MessageId> {
   const messageId = MessageId.make(uuidv4());
@@ -134,14 +137,19 @@ function AskAnswer(props: {
   const replied = state.phase === "replied";
   const step = useSettledStep(state.runId ?? "", working ? state.step : null);
   const line = artifactAskLine(state, { name: bot.name, step });
-  const expected = state.phase === "working" || state.phase === "sending";
+  const expected = replied || state.phase === "working" || state.phase === "sending";
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds the system's banner for a reply that shows here
   useEffect(() => {
     if (!expected) return;
-    return answerConversationInPlace(
+    const release = answerConversationInPlace(
       `/threads/${encodeURIComponent(environmentId)}/${encodeURIComponent(threadId)}`,
     );
-  }, [environmentId, threadId, expected]);
+    const late = replied ? setTimeout(release, LATE_PUSH_MS) : undefined;
+    return () => {
+      clearTimeout(late);
+      release();
+    };
+  }, [environmentId, threadId, expected, replied]);
   const readAt = state.phase === "replied" ? state.completedAt : null;
   const read = useEffectEvent((visitedAt: string) => {
     // iOS has no live regions.
@@ -238,7 +246,7 @@ export function ArtifactAskBar({
   readonly canPoint: boolean;
   readonly pointing: boolean;
   readonly onPointingChange: (pointing: boolean) => void;
-  readonly pick: ArtifactPointPick | null;
+  readonly pick: ArtifactAskPick | null;
   readonly onClearPick: () => void;
   readonly onSent: () => void;
   readonly onOpenConversation: () => void;
@@ -254,14 +262,16 @@ export function ArtifactAskBar({
   const send = async () => {
     if (text.trim() === "" || sending) return;
     setSending(true);
+    setText("");
     try {
       setAsked(await queueAsk(target, props.artifact, pick, text));
-      setText("");
       // The page that is about to change is behind the keyboard.
       Keyboard.dismiss();
       props.onSent();
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (error) {
+      // Words written since then stay; the ones that were not sent come back before them.
+      setText((current) => (current === "" ? text : `${text}\n${current}`));
       Dialog.alert("Couldn’t send", error instanceof Error ? error.message : "An error occurred.");
     }
     setSending(false);
@@ -301,7 +311,7 @@ export function ArtifactAskBar({
                     tintColorClassName="accent-icon-muted"
                   />
                   <Text numberOfLines={1} className="flex-1 text-sm text-foreground-muted">
-                    {artifactPointLabel(pick)}
+                    {artifactPointLabel(pick.element)}
                   </Text>
                   <Pressable
                     accessibilityRole="button"

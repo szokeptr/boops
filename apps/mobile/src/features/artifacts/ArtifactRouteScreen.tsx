@@ -1,5 +1,5 @@
 import { type ArtifactId, type ArtifactShareVisibility, EnvironmentId } from "@t3tools/contracts";
-import { artifactVersionOnScreen } from "@t3tools/shared/artifactAsk";
+import { type ArtifactAskPick, artifactVersionOnScreen } from "@t3tools/shared/artifactAsk";
 import type { ArtifactPointPick } from "@t3tools/shared/artifactPoint";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { useRef, useState } from "react";
@@ -103,12 +103,13 @@ export function ArtifactRouteScreen(props: ArtifactRouteScreenProps) {
   // Attachments whose page has its picker installed; a new version loads while the old one shows.
   const [pointReady, setPointReady] = useState<string | null>(null);
   const [pointMode, setPointMode] = useState(false);
-  const [pointPick, setPointPick] = useState<{
-    /** The version it was made on, by its page. */
-    readonly on: string;
-    readonly version: number;
-    readonly pick: ArtifactPointPick;
-  } | null>(null);
+  const [pointPick, setPointPick] = useState<
+    | (ArtifactAskPick & {
+        /** The page it was made on. */
+        readonly on: string;
+      })
+    | null
+  >(null);
   const askInput = useRef<TextInputInstance>(null);
   const goBack = () => {
     if (navigation.canGoBack()) navigation.goBack();
@@ -329,7 +330,7 @@ export function ArtifactRouteScreen(props: ArtifactRouteScreenProps) {
             )
           }
           onPointPick={(on, next) => {
-            setPointPick({ on, version: shown.version, pick: next });
+            setPointPick({ on, version: shown.version, element: next });
             askInput.current?.focus();
           }}
         />
@@ -340,7 +341,7 @@ export function ArtifactRouteScreen(props: ArtifactRouteScreenProps) {
           artifact={{
             artifactId: artifact.id,
             title: artifact.title,
-            version: pointPick?.version ?? shown.version,
+            version: shown.version,
           }}
           canPoint={canPoint}
           pointing={pointing}
@@ -348,7 +349,7 @@ export function ArtifactRouteScreen(props: ArtifactRouteScreenProps) {
             setPointMode(next);
             setPointPick(null);
           }}
-          pick={pointPick?.pick ?? null}
+          pick={pointPick}
           onClearPick={() => setPointPick(null)}
           onSent={() => {
             setPointMode(false);

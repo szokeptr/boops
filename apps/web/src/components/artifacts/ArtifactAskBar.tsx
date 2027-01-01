@@ -15,13 +15,14 @@ import {
   type ProjectId,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
-import { artifactAskMessage } from "@t3tools/shared/artifactAsk";
-import { type ArtifactPointPick, artifactPointLabel } from "@t3tools/shared/artifactPoint";
+import { type ArtifactAskPick, artifactAskMessage } from "@t3tools/shared/artifactAsk";
+import { artifactPointLabel } from "@t3tools/shared/artifactPoint";
 import { toKindScopedComposerContextId } from "@t3tools/shared/composerContextReferences";
 import { ArrowUpIcon, MousePointerClickIcon, XIcon } from "lucide-react";
 import { type Ref, useEffect, useEffectEvent, useState } from "react";
 
 import { answerInPlace } from "~/lib/answeredInPlace";
+import { getDocumentActivity, subscribeDocumentActivity } from "~/lib/documentActivity";
 import { newMessageId, randomUUID } from "~/lib/utils";
 import { useEnvironmentScope } from "~/state/session";
 import { useProject, useQuietThreadShell, useThreadProjection } from "~/state/entities";
@@ -71,7 +72,7 @@ export function useArtifactAsk() {
   const send = async (
     { bot, thread }: ArtifactAskTarget,
     artifact: ArtifactReference,
-    pick: ArtifactPointPick | null,
+    pick: ArtifactAskPick | null,
   ): Promise<boolean> => {
     if (text.trim() === "" || sending) return false;
     const messageId = newMessageId();
@@ -145,9 +146,18 @@ function AskAnswer(props: {
     markVisited(scopedThreadKey(threadRef), visitedAt);
     void visit({ environmentId, input: { threadId, visitedAt } });
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a reply read here is read, and nothing the bot says after it
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a reply is read once it shows in a window someone looks at, and nothing the bot says after it
   useEffect(() => {
-    if (readAt !== null) read(readAt);
+    if (readAt === null) return;
+    let done = false;
+    const readIfSeen = () => {
+      const { visible, focused } = getDocumentActivity();
+      if (done || !visible || !focused) return;
+      done = true;
+      read(readAt);
+    };
+    readIfSeen();
+    return subscribeDocumentActivity(readIfSeen);
   }, [readAt]);
   return (
     <div className="flex max-w-full items-start self-start rounded-2xl rounded-bl-md bg-message-reply text-message-foreground text-sm transition-[translate,opacity] duration-150 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:transition-none">
@@ -190,7 +200,7 @@ export function ArtifactAskBar({
   readonly canPoint: boolean;
   readonly pointing: boolean;
   readonly onPointingChange: (pointing: boolean) => void;
-  readonly pick: ArtifactPointPick | null;
+  readonly pick: ArtifactAskPick | null;
   readonly onClearPick: () => void;
   readonly onSent: () => void;
   readonly onOpenConversation: () => void;
@@ -226,7 +236,7 @@ export function ArtifactAskBar({
             {pick !== null ? (
               <div className="flex min-w-0 items-center gap-1.5 ps-3.5 pe-1.5 pt-1.5 text-muted-foreground text-xs">
                 <MousePointerClickIcon className="size-3.5 shrink-0" aria-hidden />
-                <span className="min-w-0 flex-1 truncate">{artifactPointLabel(pick)}</span>
+                <span className="min-w-0 flex-1 truncate">{artifactPointLabel(pick.element)}</span>
                 <Button
                   variant="ghost-muted"
                   size="icon-xs"

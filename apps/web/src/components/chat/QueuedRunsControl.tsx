@@ -245,7 +245,7 @@ export function QueuedRunsControl({
       <ol className="flex flex-col items-end gap-3" id={queueListId}>
         {visibleItems.map((item, position) => {
           const { about, text } = splitLeadingArtifact(item.text);
-          const previewText = isAttachmentOnlyBootstrapPrompt(item.text)
+          const previewText = isAttachmentOnlyBootstrapPrompt(text)
             ? ""
             : assistantCitationsToPlainText(
                 replaceComposerContextReferences(text, (reference) =>

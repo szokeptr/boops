@@ -259,7 +259,9 @@ export function useQueuedRunEdit(input: {
     if (activeThreadId === null) return;
     if (editing !== null && editing.runId !== request.runId) clearEditDraft(editing.runId);
     const target = queuedEditDraftTarget(routeThreadRef, request.runId);
-    const sentText = stripAttachmentOnlyBootstrapPrompt(request.text);
+    // What the message is about stays with it, out of the words being edited.
+    const { about, text: words } = splitLeadingArtifact(request.text);
+    const sentText = stripAttachmentOnlyBootstrapPrompt(words);
     const context = serverProjection?.messages.find(
       (message) => message.id === request.messageId,
     )?.context;
@@ -268,11 +270,7 @@ export function useQueuedRunEdit(input: {
     // A reply shows above the composer while its message is edited, not as a chip in the text.
     // Only the reply the text still points at: a removed or replaced one stays behind as a record.
     const reply = records.find(isResponseContextRecord);
-    const repliedText = reply
-      ? removeInlineContextReference(sentText, reply.contextId).prompt
-      : sentText;
-    // What the message is about stays with it, out of the words being edited.
-    const { about, text } = splitLeadingArtifact(repliedText);
+    const text = reply ? removeInlineContextReference(sentText, reply.contextId).prompt : sentText;
     const store = useComposerDraftStore.getState();
     store.clearComposerContent(target);
     store.setPrompt(target, text);

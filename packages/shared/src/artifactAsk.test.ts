@@ -51,13 +51,13 @@ describe("artifactAskMessage", () => {
   it("adds what was pointed at", () => {
     const { text, context } = artifactAskMessage({
       artifact,
-      pick,
+      pick: { element: pick, version: 2 },
       elementContextId,
       text: "remove",
     });
     const sent = projectComposerContextForProvider({ text, records: context.records });
-    expect(sent).toContain("artifact_id: art_1");
-    expect(sent).toContain("url: artifact://art_1?version=3");
+    expect(sent).toContain("version on screen: 3");
+    expect(sent).toContain("url: artifact://art_1?version=2");
     expect(sent).toContain("selector: ul > li");
   });
 });

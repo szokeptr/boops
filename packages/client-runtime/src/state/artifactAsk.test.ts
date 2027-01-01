@@ -47,6 +47,26 @@ describe("deriveArtifactAsk", () => {
     expect(deriveArtifactAsk({ projection: value, messageId, needsYou }).phase).toBe(phase);
   });
 
+  it.each(["restartContinuationOfRunId", "usageLimitContinuationOfRunId"])(
+    "follows the run that carries it on (%s)",
+    (link) => {
+      const value = projection("interrupted", [{ runId: "next", text: "All done." }]);
+      const runs = [
+        ...value.runs,
+        {
+          id: "next",
+          userMessageId: "generated",
+          status: "completed",
+          completedAt: null,
+          [link]: "run",
+        },
+      ] as unknown as Projection["runs"];
+      expect(
+        deriveArtifactAsk({ projection: { ...value, runs }, messageId, needsYou: false }),
+      ).toMatchObject({ phase: "replied", text: "All done." });
+    },
+  );
+
   it("says why a message is still on this device", () => {
     const state = deriveArtifactAsk({
       projection: null,

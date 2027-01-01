@@ -1,5 +1,5 @@
 import type { ArtifactId, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
-import { artifactVersionOnScreen } from "@t3tools/shared/artifactAsk";
+import { type ArtifactAskPick, artifactVersionOnScreen } from "@t3tools/shared/artifactAsk";
 import type { ArtifactPointPick } from "@t3tools/shared/artifactPoint";
 import { htmlRenderFileName } from "@t3tools/shared/htmlRender";
 import {
@@ -143,11 +143,9 @@ function ViewerBar(props: {
   );
 }
 
-interface ArtifactPagePick {
-  /** The version it was made on, by its page. */
+interface ArtifactPagePick extends ArtifactAskPick {
+  /** The page it was made on. */
   readonly on: string;
-  readonly version: number;
-  readonly pick: ArtifactPointPick;
 }
 
 /** One artifact, filling the pane. A null version follows the newest. */
@@ -300,7 +298,7 @@ export function ArtifactViewerPanel(props: {
         scroll={scroll}
         onPointReady={setPointReady}
         onPointPick={(on, next) => {
-          setPick({ on, version: version?.version ?? 1, pick: next });
+          setPick({ on, version: version?.version ?? 1, element: next });
           askInputRef.current?.focus();
         }}
       />
@@ -314,13 +312,13 @@ export function ArtifactViewerPanel(props: {
         artifact={{
           artifactId: artifact.id,
           title: artifact.title,
-          version: pick?.version ?? version.version,
+          version: version.version,
         }}
         beside={!expanded && maximized !== true && !sheet && besideTarget}
         canPoint={canPoint}
         pointing={pointing}
         onPointingChange={setPointMode}
-        pick={pick?.pick ?? null}
+        pick={pick}
         onClearPick={() => setPick(null)}
         onSent={() => {
           setPointMode(false);

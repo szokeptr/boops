@@ -36,14 +36,30 @@ export type ArtifactAskState = {
 
 type AskProjection = Pick<OrchestrationV2ThreadProjection, "runs" | "visibleTurnItems">;
 
+/** The run that carried a turn on after a restart or a usage limit, if any did. */
+function lastContinuation(runs: AskProjection["runs"], run: AskProjection["runs"][number]) {
+  let last = run;
+  // Runs are in order, and only a later one continues an earlier one.
+  for (const next of runs) {
+    if (
+      next.restartContinuationOfRunId === last.id ||
+      next.usageLimitContinuationOfRunId === last.id
+    ) {
+      last = next;
+    }
+  }
+  return last;
+}
+
 /** The turn a message started, or the one it joined when it was sent ahead of its place in line. */
 function answeringRun({ runs, visibleTurnItems }: AskProjection, messageId: MessageId) {
   const own = runs.find((run) => run.userMessageId === messageId);
-  if (own !== undefined && own.status !== "cancelled") return own;
+  if (own !== undefined && own.status !== "cancelled") return lastContinuation(runs, own);
   const joined = visibleTurnItems.findLast(
     ({ item }) => item.type === "user_message" && item.messageId === messageId,
   )?.item.runId;
-  return runs.find((run) => run.id === joined) ?? own;
+  const run = runs.find((candidate) => candidate.id === joined) ?? own;
+  return run && lastContinuation(runs, run);
 }
 
 /** Follows one message through its run to the bot's last words in it. */
