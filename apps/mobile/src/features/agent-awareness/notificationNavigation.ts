@@ -19,12 +19,26 @@ import {
 import { consumeLastAgentNotificationResponse } from "./notificationResponseConsumer";
 
 let deepLinkOnScreen: string | null = null;
+/** A conversation whose reply shows on another screen, such as the artifact it was asked about. */
+let deepLinkAnsweredInPlace: string | null = null;
+
+/** Keeps a conversation's banners off the screen that shows its reply; returns the release. */
+export function answerConversationInPlace(pathname: string): () => void {
+  const deepLink = threadDeepLinkOnScreen(pathname);
+  deepLinkAnsweredInPlace = deepLink;
+  setAndroidThreadOnScreen(deepLink);
+  return () => {
+    if (deepLinkAnsweredInPlace !== deepLink) return;
+    deepLinkAnsweredInPlace = null;
+    setAndroidThreadOnScreen(deepLinkOnScreen);
+  };
+}
 
 /** Called with the workspace pathname on every root navigation state change. */
 export function setAgentNotificationPathname(pathname: string): void {
   const previous = deepLinkOnScreen;
   deepLinkOnScreen = threadDeepLinkOnScreen(pathname);
-  setAndroidThreadOnScreen(deepLinkOnScreen);
+  setAndroidThreadOnScreen(deepLinkAnsweredInPlace ?? deepLinkOnScreen);
   if (deepLinkOnScreen !== previous && AppState.currentState === "active") {
     dismissThreadNotifications(deepLinkOnScreen);
   }
@@ -58,7 +72,9 @@ export function installAgentNotificationNavigation(navigate: (href: string) => v
   const handledResponseIds = new Set<string>();
   Notifications.setNotificationHandler({
     handleNotification: (notification) =>
-      Promise.resolve(foregroundNotificationBehavior(notification, deepLinkOnScreen)),
+      Promise.resolve(
+        foregroundNotificationBehavior(notification, deepLinkAnsweredInPlace ?? deepLinkOnScreen),
+      ),
   });
 
   registerAgentNotificationCategories();

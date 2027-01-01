@@ -2038,6 +2038,9 @@ const subagentDeviceInstructions: HookCallback = () =>
     },
   });
 
+/** Claude Code's own artifacts publish to claude.ai, and bots take them for Boops' `artifact` tool. */
+const CLAUDE_NATIVE_ARTIFACT_TOOLS = ["Artifact", "ArtifactComments", "ArtifactData"];
+
 const CLAUDE_CODE_MODEL_ALIASES = new Set(["opus", "sonnet", "haiku", "fable"]);
 
 export function makeClaudeQueryOptions(input: {
@@ -2162,6 +2165,10 @@ export function makeClaudeQueryOptions(input: {
           },
         } as ClaudeSdkSettings);
   const deviceInstructions = input.mcpServers !== undefined && input.deviceToolsAvailable === true;
+  const disallowedTools = [
+    ...(input.disallowedTools ?? []),
+    ...(input.mcpServers === undefined ? [] : CLAUDE_NATIVE_ARTIFACT_TOOLS),
+  ];
   const options: ClaudeAgentSdkQueryOptions = {
     model: compiledSelection.apiModelId,
     // T3 names threads; a supplied title skips Claude's redundant naming request.
@@ -2181,7 +2188,7 @@ export function makeClaudeQueryOptions(input: {
     ...threadIdentity,
     ...(input.resumeSessionAt === undefined ? {} : { resumeSessionAt: input.resumeSessionAt }),
     ...(input.allowedTools === undefined ? {} : { allowedTools: [...input.allowedTools] }),
-    ...(input.disallowedTools === undefined ? {} : { disallowedTools: [...input.disallowedTools] }),
+    ...(disallowedTools.length === 0 ? {} : { disallowedTools }),
     ...(input.canUseTool === undefined ? {} : { canUseTool: input.canUseTool }),
     ...(input.allowDangerouslySkipPermissions === true
       ? { allowDangerouslySkipPermissions: true }

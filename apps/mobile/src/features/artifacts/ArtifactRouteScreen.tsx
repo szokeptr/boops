@@ -1,31 +1,16 @@
-import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import {
-  type ArtifactShareVisibility,
-  CommandId,
-  ComposerContextId,
-  EnvironmentId,
-  MessageId,
-  type ElementContextRecord,
-  type ThreadId,
-} from "@t3tools/contracts";
-import {
-  type ArtifactPointPick,
-  artifactPointContextRecord,
-  artifactPointMessageText,
-  artifactPointThreadId,
-} from "@t3tools/shared/artifactPoint";
-import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import * as Haptics from "expo-haptics";
-import { useState } from "react";
-import { Platform, Share, View } from "react-native";
-import { useResolveClassNames } from "uniwind";
+import { type ArtifactId, type ArtifactShareVisibility, EnvironmentId } from "@t3tools/contracts";
+import { artifactVersionOnScreen } from "@t3tools/shared/artifactAsk";
+import type { ArtifactPointPick } from "@t3tools/shared/artifactPoint";
+import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { useRef, useState } from "react";
+import { Platform, Share, type TextInputInstance, View } from "react-native";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppBar, type AppBarAction, type AppBarMenu } from "../../components/ui/AppBar";
 import * as Dialog from "../../components/ui/Dialog";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
-import { uuidv4 } from "../../lib/uuid";
+import { linkedThreadStep } from "../../lib/android-workspace-navigation";
 import {
   useArtifacts,
   useDeleteArtifact,
@@ -33,11 +18,9 @@ import {
   useSetArtifactPinned,
   useSetArtifactSharing,
 } from "../../state/artifacts";
-import { useProject, useThreadShell } from "../../state/entities";
-import { enqueueThreadOutboxMessage } from "../../state/thread-outbox";
 import { HtmlRenderPage } from "../threads/HtmlRenderWebView";
 import { Toolbar } from "../../components/ui/Toolbar";
-import { ArtifactPointSheet } from "./ArtifactPointSheet";
+import { ArtifactAskBar, useArtifactAskTarget } from "./ArtifactAskBar";
 
 type ArtifactRouteScreenProps = StaticScreenProps<{
   readonly environmentId: string;
@@ -47,24 +30,49 @@ type ArtifactRouteScreenProps = StaticScreenProps<{
   readonly version?: string;
 }>;
 
-/** Leaves model and modes unset so the thread's own settings apply. */
-function queuePointMessage(
-  environmentId: EnvironmentId,
-  threadId: ThreadId,
-  record: ElementContextRecord,
-  comment: string,
-) {
-  return enqueueThreadOutboxMessage({
-    environmentId,
-    threadId,
-    messageId: MessageId.make(uuidv4()),
-    commandId: CommandId.make(uuidv4()),
-    text: artifactPointMessageText(record, comment),
-    context: { version: 1, records: [record] },
-    attachments: [],
-    dispatchMode: "queue",
-    createdAt: new Date().toISOString(),
-  });
+/** The artifact's page, where a new version takes over once it has loaded, not before. */
+function ArtifactPages(props: {
+  readonly artifactId: ArtifactId;
+  readonly environmentId: EnvironmentId;
+  readonly attachmentId: string;
+  readonly title: string;
+  readonly pointing: boolean;
+  readonly picked: boolean;
+  readonly onPointReady: (attachmentId: string, ready: boolean) => void;
+  readonly onPointPick: (attachmentId: string, pick: ArtifactPointPick) => void;
+}) {
+  const { attachmentId } = props;
+  const [shown, setShown] = useState(attachmentId);
+  const pages = shown === attachmentId ? [shown] : [shown, attachmentId];
+  return (
+    <View className="flex-1">
+      {pages.map((id) => (
+        <View
+          key={id}
+          className="absolute inset-0"
+          // Behind the page it replaces, where WebKit still loads and lays it out.
+          style={{ zIndex: id === shown ? 1 : 0 }}
+        >
+          <HtmlRenderPage
+            artifactId={props.artifactId}
+            environmentId={props.environmentId}
+            attachmentId={id}
+            title={props.title}
+            nested={false}
+            onSettled={() => {
+              if (id === attachmentId) setShown(id);
+            }}
+            point={{
+              mode: props.pointing && id === attachmentId,
+              picked: props.picked,
+              onReady: (ready) => props.onPointReady(id, ready),
+              onPick: (pick) => props.onPointPick(id, pick),
+            }}
+          />
+        </View>
+      ))}
+    </View>
+  );
 }
 
 /** One artifact, full screen, at a version the viewer picks. */
@@ -82,50 +90,38 @@ export function ArtifactRouteScreen(props: ArtifactRouteScreenProps) {
     params.version === undefined ? null : Number.parseInt(params.version, 10) || null,
   );
   const [deleting, setDeleting] = useState(false);
-  const [pointReady, setPointReady] = useState(false);
+  // The newest version when the reader last asked for a change, whose answer ends an earlier pick.
+  const [askedAt, setAskedAt] = useState<number | null>(null);
+  // Attachments whose page has its picker installed; a new version loads while the old one shows.
+  const [pointReady, setPointReady] = useState<string | null>(null);
   const [pointMode, setPointMode] = useState(false);
-  const [pointPick, setPointPick] = useState<ArtifactPointPick | null>(null);
-  const { color: primaryColor } = useResolveClassNames("text-primary");
+  const [pointPick, setPointPick] = useState<{ on: string; pick: ArtifactPointPick } | null>(null);
+  const askInput = useRef<TextInputInstance>(null);
   const goBack = () => {
     if (navigation.canGoBack()) navigation.goBack();
   };
 
   const versions = artifact?.versions ?? [];
   const latest = versions.at(-1);
-  const shown = versions.find((candidate) => candidate.version === picked) ?? latest;
-  const project = useProject(
-    artifact === null ? null : scopeProjectRef(environmentId, artifact.projectId),
-  );
-  const versionThread = useThreadShell(
-    shown?.threadId == null ? null : scopeThreadRef(environmentId, shown.threadId),
-  );
-  const pointThreadId = artifactPointThreadId({
-    versionThread,
-    mainThreadId: project?.mainThreadId ?? null,
-  });
-  const canPoint = pointReady && pointThreadId !== null;
+  // Opened at what was the newest version, so it goes on following it.
+  if (latest !== undefined && picked === latest.version) setPicked(null);
+  const shown = artifactVersionOnScreen(versions, picked, askedAt) ?? undefined;
+  const askTarget = useArtifactAskTarget(environmentId, artifact?.projectId ?? null);
+  const canPoint = askTarget !== null && shown !== undefined && pointReady === shown.attachmentId;
   const pointing = canPoint && pointMode;
+  // A pick belongs to the version it was made on.
+  const pick = pointing && pointPick?.on === shown.attachmentId ? pointPick.pick : null;
 
-  const sendPoint = async (comment: string): Promise<boolean> => {
-    if (artifact === null || shown === undefined || pointThreadId === null || pointPick === null)
-      return false;
-    const record = artifactPointContextRecord({
-      contextId: ComposerContextId.make(uuidv4()),
-      artifactId: artifact.id,
-      title: artifact.title,
-      version: shown.version,
-      pick: pointPick,
-    });
-    try {
-      await queuePointMessage(environmentId, pointThreadId, record, comment);
-    } catch (error) {
-      Dialog.alert("Couldn’t send", error instanceof Error ? error.message : "An error occurred.");
-      return false;
-    }
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setPointPick(null);
-    setPointMode(false);
-    return true;
+  const openConversation = () => {
+    const state = navigation.getState();
+    if (askTarget === null || state === undefined) return;
+    const target = {
+      environmentId: String(askTarget.environmentId),
+      threadId: String(askTarget.threadId),
+    };
+    // The artifact covers the screen, so the conversation takes its place instead of sliding under it.
+    if (linkedThreadStep(state, target) === "pop") goBack();
+    else navigation.dispatch(StackActions.replace("Thread", target));
   };
 
   const confirmDelete = () => {
@@ -232,7 +228,10 @@ export function ArtifactRouteScreen(props: ArtifactRouteScreenProps) {
                   ? `Version ${candidate.version} (latest)`
                   : `Version ${candidate.version}`,
               selected: candidate === shown,
-              onPress: () => setPicked(candidate.version),
+              onPress: () => {
+                setPicked(candidate.version);
+                setAskedAt(null);
+              },
             })),
           } satisfies AppBarMenu,
         ]
@@ -240,20 +239,6 @@ export function ArtifactRouteScreen(props: ArtifactRouteScreenProps) {
   ];
   const pinned = artifact?.pinnedAt != null;
   const actions: AppBarAction[] = [
-    ...(canPoint
-      ? ([
-          {
-            accessibilityLabel: pointMode ? "Stop pointing" : "Point at something",
-            icon: pointMode ? "hand.point.up.left.fill" : "hand.point.up.left",
-            selected: pointMode,
-            ...(pointMode && primaryColor !== undefined ? { tintColor: primaryColor } : {}),
-            onPress: () => {
-              setPointMode(!pointMode);
-              setPointPick(null);
-            },
-          },
-        ] satisfies AppBarAction[])
-      : []),
     ...(artifact !== null && setPinned !== null
       ? ([
           {
@@ -317,29 +302,45 @@ export function ArtifactRouteScreen(props: ArtifactRouteScreenProps) {
           </View>
         )
       ) : (
-        <HtmlRenderPage
-          key={shown.attachmentId}
+        <ArtifactPages
           artifactId={artifact.id}
           environmentId={environmentId}
           attachmentId={shown.attachmentId}
           title={artifact.title}
-          nested={false}
-          point={{
-            mode: pointing,
-            picked: pointPick !== null,
-            onReady: (ready) => {
-              setPointReady(ready);
-              if (!ready) setPointPick(null);
-            },
-            onPick: setPointPick,
+          pointing={pointing}
+          picked={pick !== null}
+          onPointReady={(attachmentId, ready) =>
+            setPointReady((current) =>
+              ready ? attachmentId : current === attachmentId ? null : current,
+            )
+          }
+          onPointPick={(on, next) => {
+            setPointPick({ on, pick: next });
+            askInput.current?.focus();
           }}
         />
       )}
-      <ArtifactPointSheet
-        pick={pointing ? pointPick : null}
-        onSend={sendPoint}
-        onClose={() => setPointPick(null)}
-      />
+      {artifact !== null && shown !== undefined && askTarget !== null ? (
+        <ArtifactAskBar
+          target={askTarget}
+          artifact={{ artifactId: artifact.id, title: artifact.title, version: shown.version }}
+          canPoint={canPoint}
+          pointing={pointing}
+          onPointingChange={(next) => {
+            setPointMode(next);
+            setPointPick(null);
+          }}
+          pick={pick}
+          onClearPick={() => setPointPick(null)}
+          onSent={() => {
+            setPointMode(false);
+            setPointPick(null);
+            setAskedAt(latest?.version ?? null);
+          }}
+          onOpenConversation={openConversation}
+          inputRef={askInput}
+        />
+      ) : null}
     </View>
   );
 }

@@ -149,12 +149,14 @@ export function HtmlRenderFrame(props: {
             </Tooltip>
           </div>
           {expandedSrc !== null ? (
-            <HtmlRenderDialog
-              src={expandedSrc}
-              title={title}
-              threadRef={props.threadRef}
-              onClose={() => setExpandedSrc(null)}
-            />
+            <HtmlRenderDialog title={title} onClose={() => setExpandedSrc(null)}>
+              <HtmlRenderDocument
+                src={expandedSrc}
+                title={title}
+                threadRef={props.threadRef}
+                className="block size-full"
+              />
+            </HtmlRenderDialog>
           ) : null}
         </>
       ) : failed ? (

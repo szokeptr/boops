@@ -104,6 +104,7 @@ export function HtmlRenderWebView(props: {
   readonly nested: boolean;
   readonly point?: HtmlRenderPoint | undefined;
   readonly onLoadError?: () => void;
+  readonly onLoaded?: (() => void) | undefined;
 }) {
   const theme = useHtmlRenderTheme();
   const [initialTheme] = useState(theme);
@@ -238,6 +239,7 @@ export function HtmlRenderWebView(props: {
         }}
         onLoadEnd={() => {
           setLoaded(true);
+          props.onLoaded?.();
           shownTheme.current = theme;
           if (theme !== initialTheme) postTheme(webView.current, theme);
         }}
@@ -317,6 +319,8 @@ export function HtmlRenderPage(props: {
   readonly title: string;
   readonly nested: boolean;
   readonly point?: HtmlRenderPoint;
+  /** The page is up, or its failure shows. */
+  readonly onSettled?: () => void;
   /** Drawn over the page once it shows, not over a spinner or the unavailable notice. */
   readonly overlay?: ReactNode;
 }) {
@@ -335,6 +339,12 @@ export function HtmlRenderPage(props: {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const retried = useRef(false);
+  const unavailable = failed || (uri === null && asset._tag === "Failure");
+  const settle = useEffectEvent(() => props.onSettled?.());
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a page that never loads has no load event to report
+  useEffect(() => {
+    if (unavailable) settle();
+  }, [unavailable]);
   const handleLoadError = () => {
     if (retried.current) {
       setFailed(true);
@@ -367,12 +377,13 @@ export function HtmlRenderPage(props: {
           nested={props.nested}
           point={props.point}
           onLoadError={handleLoadError}
+          onLoaded={props.onSettled}
         />
         {props.overlay}
       </>
     );
   }
-  if (failed || asset._tag === "Failure") {
+  if (unavailable) {
     return (
       <Pressable
         accessibilityRole="button"

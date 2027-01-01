@@ -1,17 +1,15 @@
-import type { ArtifactDataTarget } from "@t3tools/client-runtime/state/artifacts";
-import type { ScopedThreadRef } from "@t3tools/contracts";
 import { MinusIcon, PlusIcon, XIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 
-import { HtmlRenderDocument } from "../files/BrowserDocumentFrame";
 import { Button } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 
 export function HtmlRenderDialog(props: {
-  readonly dataTarget?: ArtifactDataTarget | undefined;
-  readonly src: string;
   readonly title: string;
-  readonly threadRef?: ScopedThreadRef | undefined;
+  /** The page, filling the space it is given. */
+  readonly children: ReactNode;
+  /** Sits under the page, outside its zoom. */
+  readonly footer?: ReactNode;
   readonly onClose: () => void;
 }) {
   const [zoom, setZoom] = useState(1);
@@ -37,16 +35,13 @@ export function HtmlRenderDialog(props: {
           >
             <XIcon />
           </Button>
-          <div className="h-[min(86vh,calc(100vh-160px))] overflow-auto overscroll-contain rounded-lg bg-background p-4 shadow-2xl ring-1 ring-border/70 [container-type:size]">
-            <div className="h-[100cqh] w-[100cqw]" style={{ zoom }}>
-              <HtmlRenderDocument
-                src={props.src}
-                dataTarget={props.dataTarget}
-                title={props.title}
-                threadRef={props.threadRef}
-                className="block size-full"
-              />
+          <div className="flex h-[min(86vh,calc(100vh-160px))] flex-col overflow-hidden rounded-lg bg-background shadow-2xl ring-1 ring-border/70">
+            <div className="min-h-0 flex-1 overflow-auto overscroll-contain p-4 [container-type:size]">
+              <div className="h-[100cqh] w-[100cqw]" style={{ zoom }}>
+                {props.children}
+              </div>
             </div>
+            {props.footer}
           </div>
           <div className="mt-2 flex min-w-0 items-center justify-center gap-3 text-xs text-white/80">
             <span className="truncate">{props.title}</span>

@@ -3,6 +3,8 @@ const PREVIEW_MAX_LENGTH = 200;
 
 // Line-start syntax first, while the newlines are still there; then inline marks.
 const MARKDOWN_PREVIEW_RULES: ReadonlyArray<readonly [RegExp, string]> = [
+  // What a message is about leads it as a chip; run into its first words it reads as one of them.
+  [/^\[[^\]\n]*\]\(t3-context:\/\/v1\/artifact\/[^)]*\)\s*/, ""],
   [/^\s*```[^\n]*$/gm, ""],
   [/^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/gm, ""],
   [/^\s*\|?(?:\s*:?-+:?\s*\|)+\s*:?-*:?\s*$/gm, ""],
@@ -21,14 +23,12 @@ const MARKDOWN_PREVIEW_RULES: ReadonlyArray<readonly [RegExp, string]> = [
 ];
 
 /** One line of plain text from a markdown message, clipped for a list row. */
-export function messagePreview(text: string): string | null {
+export function messagePreview(text: string, maxLength = PREVIEW_MAX_LENGTH): string | null {
   let plain = text;
   for (const [pattern, replacement] of MARKDOWN_PREVIEW_RULES) {
     plain = plain.replace(pattern, replacement);
   }
   const collapsed = plain.replace(/\s+/g, " ").trim();
   if (collapsed.length === 0) return null;
-  return collapsed.length > PREVIEW_MAX_LENGTH
-    ? `${collapsed.slice(0, PREVIEW_MAX_LENGTH - 1)}…`
-    : collapsed;
+  return collapsed.length > maxLength ? `${collapsed.slice(0, maxLength - 1)}…` : collapsed;
 }

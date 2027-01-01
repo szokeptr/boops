@@ -1,11 +1,8 @@
-import {
-  type ComposerContextId,
-  type ElementContextRecord,
-  isBotConversationThread,
-  type ThreadId,
+import type {
+  ArtifactReference,
+  ComposerContextId,
+  ElementContextRecord,
 } from "@t3tools/contracts";
-
-import { formatComposerContextReference } from "./composerContextReferences.ts";
 
 /** Host → page: `{ enabled }`. Every call also clears the picked highlight. */
 export const ARTIFACT_POINT_MODE_METHOD = "t3/notifications/point-mode";
@@ -96,43 +93,24 @@ export function readArtifactPointNativeMessage(
   }
 }
 
-/**
- * Comments go to the conversation that saved the version, so the agent has its history. A routine
- * or helper thread, or one that is gone or archived, hands over to the bot's main thread.
- */
-export function artifactPointThreadId(input: {
-  readonly versionThread:
-    | (Parameters<typeof isBotConversationThread>[0] & { readonly archivedAt: string | null })
-    | null;
-  readonly mainThreadId: ThreadId | null;
-}): ThreadId | null {
-  const thread = input.versionThread;
-  return thread !== null &&
-    thread.archivedAt === null &&
-    isBotConversationThread(thread, input.mainThreadId)
-    ? thread.id
-    : input.mainThreadId;
-}
-
 export function artifactPointLabel(pick: ArtifactPointPick): string {
   return pick.text ? `“${pick.text.slice(0, 40)}”` : pick.tagName;
 }
 
 export function artifactPointContextRecord(input: {
   readonly contextId: ComposerContextId;
-  readonly artifactId: string;
-  readonly title: string;
-  readonly version: number;
+  readonly artifact: ArtifactReference;
   readonly pick: ArtifactPointPick;
 }): ElementContextRecord {
+  const { artifactId, title, version } = input.artifact;
   return {
     version: 1,
     contextId: input.contextId,
     kind: "element",
     label: artifactPointLabel(input.pick),
     // The artifact tool's `read` action takes this id; the version says which one the person saw.
-    pageUrl: `artifact://${input.artifactId}?version=${input.version}`,
-    pageTitle: `${input.title} (artifact version ${input.version})`.slice(0, 2_048),
+    pageUrl: `artifact://${artifactId}?version=${version}`,
+    pageTitle: `${title} (artifact version ${version})`.slice(0, 2_048),
     tagName: input.pick.tagName,
     selector: input.pick.selector,
     htmlPreview: input.pick.htmlPreview,
@@ -140,9 +118,4 @@ export function artifactPointContextRecord(input: {
     source: null,
     styles: input.pick.styles,
   };
-}
-
-/** The pointed-at element leads, so the comment reads as being about it. */
-export function artifactPointMessageText(record: ElementContextRecord, comment: string): string {
-  return `${formatComposerContextReference(record)} ${comment.trim()}`;
 }

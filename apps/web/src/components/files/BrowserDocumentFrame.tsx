@@ -207,6 +207,7 @@ export function HtmlRenderDocument(props: {
   /** Point mode for pages that report point-ready; "picked" keeps the page's highlight. */
   readonly point?: "off" | "picking" | "picked" | undefined;
   readonly onPointReady?: (() => void) | undefined;
+  readonly onLoad?: (() => void) | undefined;
   readonly onPointPick?: ((pick: ArtifactPointPick) => void) | undefined;
 }) {
   const theme = useHtmlRenderTheme();
@@ -394,6 +395,7 @@ export function HtmlRenderDocument(props: {
           postShortcuts();
           // The page starts with point mode off.
           postPointMode(frameRef.current, point);
+          props.onLoad?.();
         }}
         // Match the blank document's scheme to avoid dark-mode white flashes, then follow the app after load.
         className={cn("border-0 scheme-light", props.className)}
