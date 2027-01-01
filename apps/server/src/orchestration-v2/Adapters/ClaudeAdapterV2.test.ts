@@ -6341,7 +6341,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       ),
   );
 
-  const startedCommand = (toolUseId: string) =>
+  const startedCommand = (toolUseId: string, subagent = false) =>
     claudeSdkFrame({
       type: "system",
       subtype: "task_started",
@@ -6349,15 +6349,18 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       tool_use_id: toolUseId,
       description: "Slow export",
       is_backgrounded: false,
-      task_type: "local_bash",
+      ...(subagent
+        ? { task_type: "local_agent", subagent_type: "general-purpose", prompt: "Export." }
+        : { task_type: "local_bash" }),
       uuid: "00000000-0000-4000-8000-000000000a10",
       session_id: WAKE_NATIVE_SESSION,
     });
 
   it.effect.each([
-    { command: "already running", startsAfterSteer: false },
-    { command: "starting as the message lands", startsAfterSteer: true },
-  ])("a message keeps a command that is $command", ({ startsAfterSteer }) =>
+    { work: "a command already running", startsAfterSteer: false, subagent: false },
+    { work: "a command starting as it lands", startsAfterSteer: true, subagent: false },
+    { work: "a subagent starting as it lands", startsAfterSteer: true, subagent: true },
+  ])("a message keeps $work", ({ startsAfterSteer, subagent }) =>
     Effect.scoped(
       Effect.gen(function* () {
         const moved = yield* Queue.unbounded<string>();
@@ -6390,7 +6393,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             session_id: WAKE_NATIVE_SESSION,
           }),
         );
-        if (!startsAfterSteer) yield* harness.offerAndWait(startedCommand("export"));
+        if (!startsAfterSteer) yield* harness.offerAndWait(startedCommand("export", subagent));
         yield* harness.runtime.steerTurn({
           threadId: harness.threadId,
           runId: input.runId,
@@ -6407,11 +6410,19 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             attachments: [],
           },
         });
-        if (startsAfterSteer) yield* harness.offerAndWait(startedCommand("export"));
+        if (startsAfterSteer) yield* harness.offerAndWait(startedCommand("export", subagent));
         assert.equal(yield* Queue.take(moved), "export");
         assert.equal(yield* Queue.size(moved), 0);
         // "now" would cancel whatever tool is running.
         assert.equal(harness.offeredMessages[1]?.priority, "next");
+        const content = harness.offeredMessages[1]?.message.content;
+        // The message stays last, where Claude looks for a skill.
+        assert.deepEqual(
+          Array.isArray(content) ? [content.length, content.at(-1)] : content,
+          startsAfterSteer
+            ? "Ultrathink:\nWhat time is dinner?"
+            : [2, { type: "text", text: "Ultrathink:\nWhat time is dinner?" }],
+        );
       }).pipe(
         Effect.provide(
           Layer.mergeAll(
@@ -6425,10 +6436,20 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     ),
   );
 
-  it.effect("keeps the turn open for a message Claude had not read when its answer ended", () =>
+  it.effect.each([
+    { ending: "answers it", resultEchoes: true, stop: false },
+    {
+      ending: "answers it after a wake result, which names no prompt",
+      resultEchoes: false,
+      stop: false,
+    },
+    { ending: "is stopped first", resultEchoes: true, stop: true },
+  ])("keeps the turn open for an unread message until Claude $ending", ({ resultEchoes, stop }) =>
     Effect.scoped(
       Effect.gen(function* () {
-        const harness = yield* makeWakeHarness;
+        const harness = yield* makeWakeHarnessWithOptions({
+          close: (sdkMessages) => Queue.shutdown(sdkMessages),
+        });
         const idAllocator = yield* IdAllocator.IdAllocatorV2;
         const input = makeClaudeTestTurnInput({
           threadId: harness.threadId,
@@ -6470,13 +6491,20 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             0,
           ),
         );
-        yield* harness.offerAndWait(
-          answers(
-            makeResultFrame({ uuid: "00000000-0000-4000-8000-000000000a20", result: "The end." }),
-            0,
-          ),
-        );
+        const firstResult = makeResultFrame({
+          uuid: "00000000-0000-4000-8000-000000000a20",
+          result: "The end.",
+        });
+        yield* harness.offerAndWait(resultEchoes ? answers(firstResult, 0) : firstResult);
         assert.lengthOf(harness.terminalEvents(), 0);
+        if (stop) {
+          yield* harness.runtime.interruptTurn({
+            providerThread: harness.providerThread,
+            providerTurnId: lastProviderTurn(harness.events).id,
+          });
+          assert.equal((yield* Queue.take(harness.terminalReceipts)).status, "interrupted");
+          return;
+        }
         yield* harness.offerAndWait(
           answers(
             makeAssistantTextFrame({
@@ -7199,15 +7227,18 @@ describe("ClaudeAdapterV2 background wake turns", () => {
   it.effect.each(
     (["aborted_tools", "aborted_streaming"] as const).flatMap((terminalReason) =>
       [
-        { steered: false, queryExits: false },
-        { steered: true, queryExits: false },
-        { steered: true, queryExits: true },
+        { steered: false, queryExits: false, read: false },
+        { steered: true, queryExits: false, read: false },
+        { steered: true, queryExits: true, read: false },
+        { steered: true, queryExits: false, read: true },
       ].map((scenario) => ({ terminalReason, ...scenario })),
     ),
-  )("handles $terminalReason (steered=$steered, exits=$queryExits)", (scenario) =>
+  )("handles $terminalReason (steered=$steered, exits=$queryExits, read=$read)", (scenario) =>
     Effect.scoped(
       Effect.gen(function* () {
-        const { terminalReason, steered, queryExits } = scenario;
+        const { terminalReason, steered, queryExits, read } = scenario;
+        // Once Claude read the message, an abort is the end of the turn again.
+        const goesOn = steered && !read;
         const harness = yield* makeWakeHarness;
         const idAllocator = yield* IdAllocator.IdAllocatorV2;
         const attemptId = RunAttemptId.make("attempt-steering-abort");
@@ -7239,6 +7270,13 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             },
           });
           assert.equal(harness.offeredMessages[1]?.priority, "next");
+          if (read) {
+            yield* harness.offerAndWait({
+              type: "command_lifecycle",
+              command_uuid: harness.offeredMessages[1]?.uuid,
+              state: "started",
+            } as unknown as SDKMessage);
+          }
         }
         const partialText = "The audit covers the `integ";
         if (!queryExits)
@@ -7264,7 +7302,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         );
         if (queryExits) {
           yield* Queue.shutdown(harness.sdkMessages);
-        } else if (steered) {
+        } else if (goesOn) {
           yield* Queue.offer(harness.sdkMessages, wakeAssistant);
           yield* Queue.offer(
             harness.sdkMessages,
@@ -7281,11 +7319,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           );
         }
         const terminal = yield* Queue.take(harness.terminalReceipts);
-        assert.equal(
-          terminal.status,
-          queryExits ? "failed" : steered ? "completed" : "interrupted",
-        );
-        if (steered && !queryExits && terminalReason === "aborted_streaming") {
+        assert.equal(terminal.status, queryExits ? "failed" : goesOn ? "completed" : "interrupted");
+        if (goesOn && !queryExits && terminalReason === "aborted_streaming") {
           // The steer cut this reply off mid-stream; it must not read as a finished answer.
           const partial = harness.events.findLast(
             (event) =>
@@ -7298,7 +7333,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             "interrupted",
           );
         }
-        if (steered) {
+        if (goesOn) {
           if (!queryExits)
             assert.isTrue(
               harness.events.some(

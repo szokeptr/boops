@@ -2284,7 +2284,7 @@ const make = Effect.gen(function* () {
         while (true) {
           const projection = yield* threadManagement
             .getThreadRecords(threadId, ["runs", "turnItems"], {
-              turnItemTypes: ["secret_request"],
+              turnItemTypes: ["secret_request", "user_message"],
               messageRoles: [],
             })
             .pipe(
@@ -2298,6 +2298,20 @@ const make = Effect.gen(function* () {
           const item = projection.turnItems.find((candidate) => candidate.id === turnItemId);
           if (item?.type === "secret_request" && item.secretStatus !== "pending") {
             return item.secretStatus;
+          }
+          // The user wrote instead. The agent reads that only once this call ends.
+          const wroteInstead =
+            item !== undefined &&
+            projection.turnItems.some(
+              (candidate) =>
+                candidate.type === "user_message" &&
+                candidate.createdBy === "user" &&
+                candidate.runId === runId &&
+                candidate.ordinal > item.ordinal,
+            );
+          if (wroteInstead) {
+            yield* record("cancelled");
+            return "cancelled" as const;
           }
           const current = projection.runs.find((candidate) => candidate.id === runId);
           if (

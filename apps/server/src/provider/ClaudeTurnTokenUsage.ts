@@ -21,7 +21,7 @@ function addKnownCount(finalCount: unknown, earlierCounts: ReadonlyArray<unknown
   return counts.length === 0 ? finalCount : counts.reduce((sum, count) => sum + count, 0);
 }
 
-// Steering aborts the current segment; each SDK result reports only that segment's usage.
+// A steer can end a segment; each SDK result reports only that segment's usage.
 function withEarlierSegmentUsage(
   usage: Record<string, unknown>,
   earlierSegmentUsage: ReadonlyArray<unknown>,
