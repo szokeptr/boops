@@ -117,7 +117,11 @@ export class Artifacts extends Context.Service<
       readonly description: string | undefined;
       readonly artifactId: ArtifactId | undefined;
     }) => Effect.Effect<StoredArtifact, ArtifactsError | HtmlRender.HtmlRenderPrepareError>;
-    readonly source: (artifactId: ArtifactId) => Effect.Effect<ArtifactSource, ArtifactsError>;
+    /** The file to edit: of the newest version, or a copy of the one asked for. */
+    readonly source: (
+      artifactId: ArtifactId,
+      version?: number,
+    ) => Effect.Effect<ArtifactSource, ArtifactsError>;
     readonly remove: (artifactId: ArtifactId) => Effect.Effect<void, ArtifactsError>;
     readonly setPinned: (input: {
       readonly artifactId: ArtifactId;
@@ -537,11 +541,22 @@ const make = Effect.gen(function* () {
   );
 
   const source: Artifacts["Service"]["source"] = Effect.fn("Artifacts.source")(
-    function* (artifactId) {
+    function* (artifactId, version) {
       const { versions } = yield* selectArtifacts({ artifactId });
       const artifact = yield* get(artifactId);
-      const latest = versions.get(artifactId)?.at(-1);
+      const saved = versions.get(artifactId) ?? [];
+      const latest = saved.at(-1);
       if (latest === undefined) return yield* notFound(artifactId);
+      if (version !== undefined && version !== latest.version) {
+        const earlier = saved.find((candidate) => candidate.version === version);
+        const copy = earlier === undefined ? null : sourceCopyPath(earlier.attachmentId);
+        if (copy === null) {
+          return yield* new ArtifactsError({
+            message: `No version ${version}. The newest is ${latest.version}.`,
+          });
+        }
+        return { path: copy, isOriginal: false };
+      }
       if (artifact.sourcePath !== null && latest.sourceSha256 !== null) {
         const current = yield* fileSystem.readFileString(artifact.sourcePath).pipe(Effect.option);
         if (Option.isSome(current) && sha256(current.value) === latest.sourceSha256) {

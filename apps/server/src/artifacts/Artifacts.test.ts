@@ -172,6 +172,11 @@ it.effect("republishing a file adds versions, and read hands back the file to ed
       assert.isFalse(copy.isOriginal);
       assert.strictEqual(yield* fs.readFileString(copy.path), "<title>Q3 report</title>v2");
 
+      const earlier = yield* artifacts.source(first.id, 1);
+      assert.isFalse(earlier.isOriginal);
+      assert.notInclude(yield* fs.readFileString(earlier.path), "v2");
+      yield* artifacts.source(first.id, 9).pipe(Effect.flip);
+
       // Publishing another file to the artifact moves it to that file.
       const draft = path.join(dir, "draft.html");
       yield* fs.writeFileString(draft, "v3");

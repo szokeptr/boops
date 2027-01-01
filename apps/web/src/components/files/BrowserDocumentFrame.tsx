@@ -11,8 +11,11 @@ import {
   ARTIFACT_POINT_MODE_METHOD,
   ARTIFACT_POINT_PICKED_METHOD,
   ARTIFACT_POINT_READY_METHOD,
+  ARTIFACT_SCROLL_TO_METHOD,
+  ARTIFACT_SCROLLED_METHOD,
   type ArtifactPointPick,
   readArtifactPointPick,
+  readArtifactScroll,
 } from "@t3tools/shared/artifactPoint";
 import {
   type HtmlRenderShortcut,
@@ -32,6 +35,7 @@ import {
 } from "@t3tools/shared/keybindings";
 import {
   lazy,
+  type RefObject,
   Suspense,
   useContext,
   useEffect,
@@ -207,6 +211,10 @@ export function HtmlRenderDocument(props: {
   /** Point mode for pages that report point-ready; "picked" keeps the page's highlight. */
   readonly point?: "off" | "picking" | "picked" | undefined;
   readonly onPointReady?: (() => void) | undefined;
+  /** Where the page opens, read once it has loaded. */
+  readonly scroll?: RefObject<number> | undefined;
+  readonly onScrolled?: ((y: number) => void) | undefined;
+  readonly onLoad?: (() => void) | undefined;
   readonly onPointPick?: ((pick: ArtifactPointPick) => void) | undefined;
 }) {
   const theme = useHtmlRenderTheme();
@@ -333,6 +341,11 @@ export function HtmlRenderDocument(props: {
         props.onPointReady?.();
         return;
       }
+      if (event.data.method === ARTIFACT_SCROLLED_METHOD) {
+        const y = readArtifactScroll(event.data.params);
+        if (y !== null) props.onScrolled?.(y);
+        return;
+      }
       if (event.data.method === ARTIFACT_POINT_PICKED_METHOD) {
         const pick = readArtifactPointPick(event.data.params);
         if (pick !== null && props.point !== undefined && props.point !== "off") {
@@ -394,6 +407,17 @@ export function HtmlRenderDocument(props: {
           postShortcuts();
           // The page starts with point mode off.
           postPointMode(frameRef.current, point);
+          if (props.scroll && props.scroll.current > 0) {
+            frameRef.current?.contentWindow?.postMessage(
+              {
+                jsonrpc: "2.0",
+                method: ARTIFACT_SCROLL_TO_METHOD,
+                params: { y: props.scroll.current },
+              },
+              "*",
+            );
+          }
+          props.onLoad?.();
         }}
         // Match the blank document's scheme to avoid dark-mode white flashes, then follow the app after load.
         className={cn("border-0 scheme-light", props.className)}

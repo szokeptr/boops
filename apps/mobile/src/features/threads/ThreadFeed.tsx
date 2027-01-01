@@ -101,6 +101,7 @@ import {
   replaceComposerContextReferences,
   formatComposerContextReference,
 } from "@t3tools/shared/composerContextReferences";
+import { splitMessageArtifact } from "@t3tools/shared/artifactAsk";
 import { ComposerContextSheet } from "../../components/ComposerContextSheet";
 import { writeComposerContextClipboard } from "../../lib/composerContextClipboard";
 import {
@@ -217,6 +218,7 @@ import { copyTextWithHaptic, tryCopyTextWithHaptic } from "../../lib/copyTextWit
 import { downloadAndShareAttachment } from "../../lib/attachmentDownload";
 import { mobileAssistantCitation } from "../../lib/composerCitation";
 import type { ComposerReply } from "../../state/composer-reply";
+import { MessageArtifactLine } from "./MessageArtifactLine";
 import { MessageQuoteBlock } from "./MessageQuoteBlock";
 import { splitMarkdownDetails } from "../../lib/markdownDetails";
 import { markdownReferenceDefinitions, withReferenceDefinitions } from "../../lib/markdownDocument";
@@ -2696,6 +2698,10 @@ function renderFeedEntry(
               ? { width: props.duoColumns ? "85%" : props.userBubbleMaxWidth }
               : null),
       };
+      const { about, text: typedText } = splitMessageArtifact(
+        presentation.text,
+        message.context?.records,
+      );
       const userBubbleBody = (
         <>
           {presentation.attribution === "guest" ? <GuestBubbleTint /> : null}
@@ -2789,7 +2795,14 @@ function renderFeedEntry(
                 <MarkdownImageAvailableWidthContext
                   value={props.userBubbleMaxWidth - USER_BUBBLE_HORIZONTAL_PADDING * 2}
                 >
-                  {splitMessageCitations(presentation.text).map((segment, index) =>
+                  {about !== null ? (
+                    <MessageArtifactLine
+                      artifact={about.artifact}
+                      environmentId={props.environmentId}
+                      inkColor={ownBubble?.foreground ?? props.userBubbleForeground}
+                    />
+                  ) : null}
+                  {splitMessageCitations(typedText).map((segment, index) =>
                     segment.type === "citation" ? (
                       // Segments are positional and never reorder within a sent message.
                       // oxlint-disable-next-line react/no-array-index-key

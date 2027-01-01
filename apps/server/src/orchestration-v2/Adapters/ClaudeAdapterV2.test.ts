@@ -873,6 +873,12 @@ describe("ClaudeAdapterV2 device instructions", () => {
     assert.include(text, "## Boops bot");
   });
 
+  it("hides Claude Code's own artifact tools where Boops' artifact tool is offered", () => {
+    const offered = options({ mcp: true, deviceToolsAvailable: false });
+    assert.include(offered.disallowedTools ?? [], "Artifact");
+    assert.isUndefined(options({ mcp: false, deviceToolsAvailable: false }).disallowedTools);
+  });
+
   it("leaves the device block out without device access or without Boops tools", () => {
     assert.notInclude(append({ mcp: true, deviceToolsAvailable: false }), "## Boops devices");
     assert.notInclude(append({ mcp: false, deviceToolsAvailable: true }), "## Boops devices");

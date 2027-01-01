@@ -21,6 +21,7 @@ import * as Option from "effect/Option";
 import type { AtomRegistry } from "effect/reactivity";
 
 import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings";
+import { isAnsweredInPlace } from "../lib/answeredInPlace";
 import { isWindowsPlatform } from "../lib/utils";
 import { environmentSummaries } from "../state/presentation";
 import { environmentShell } from "../state/shell";
@@ -178,6 +179,8 @@ export function startThreadNotifications(
       document.hasFocus() &&
       (active.environmentId !== environmentId || active.threadId !== thread.id)
     ) {
+      if (isAnsweredInPlace({ environmentId, threadId: thread.id }, thread.latestRun?.runId))
+        return;
       const toastKey = threadKey({ environmentId, threadId: thread.id });
       const toastId: ToastId = toastManager.add({
         onRemove: (): void => forgetToast(toastKey, toastId),

@@ -89,13 +89,16 @@ export const layer = McpToolAccess.toLayer(ArtifactToolkit, {
         }
         case "read": {
           const artifactId = yield* requireArtifactId(input.artifact_id, "read");
-          yield* owned(artifactId);
-          const source = yield* artifacts.source(artifactId);
+          const newest = (yield* owned(artifactId)).versions.at(-1)?.version;
+          const source = yield* artifacts.source(artifactId, input.version);
           return {
             file_path: source.path,
-            message: source.isOriginal
-              ? "This is the file it was published from, unchanged since. Edit it and publish it again."
-              : `The published file changed or is gone; this is a copy of the latest version. Copy it to a working file, edit that, and publish it with artifact_id "${artifactId}".`,
+            message:
+              input.version !== undefined && input.version !== newest
+                ? `This is a copy of version ${input.version}; the newest is ${newest}. Copy it to a working file, edit that, and publish it with artifact_id "${artifactId}".`
+                : source.isOriginal
+                  ? "This is the file it was published from, unchanged since. Edit it and publish it again."
+                  : `The published file changed or is gone; this is a copy of the latest version. Copy it to a working file, edit that, and publish it with artifact_id "${artifactId}".`,
           };
         }
         case "read_data":

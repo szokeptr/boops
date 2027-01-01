@@ -167,6 +167,10 @@
       "types": "./src/relay/index.ts",
       "default": "./src/relay/index.ts"
     },
+    "./state/artifact-ask": {
+      "types": "./src/state/artifactAsk.ts",
+      "default": "./src/state/artifactAsk.ts"
+    },
     "./state/artifacts": {
       "types": "./src/state/artifacts.ts",
       "default": "./src/state/artifacts.ts"
