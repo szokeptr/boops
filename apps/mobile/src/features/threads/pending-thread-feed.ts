@@ -81,9 +81,12 @@ export function createThreadFeedGrouping() {
       readonly directMessage?: boolean;
     },
   ): ReadonlyArray<GroupedThreadFeedRow> => {
-    const isAssistantMessage = (index: number) => {
+    const isBotBubble = (index: number) => {
       const entry = feed[index];
-      return entry?.type === "message" && entry.message.role === "assistant";
+      return (
+        entry?.type === "sent-message" ||
+        (entry?.type === "message" && entry.message.role === "assistant")
+      );
     };
     const groupingMessage = (index: number) => {
       const entry = feed[index];
@@ -111,10 +114,10 @@ export function createThreadFeedGrouping() {
     return feed.map((entry, index) => {
       const message = groupingMessage(index);
       const grouping =
-        options.directMessage && isAssistantMessage(index)
+        options.directMessage && isBotBubble(index)
           ? {
-              groupedWithPrevious: isAssistantMessage(index - 1),
-              groupedWithNext: isAssistantMessage(index + 1),
+              groupedWithPrevious: isBotBubble(index - 1),
+              groupedWithNext: isBotBubble(index + 1),
               continuesSteer: false,
             }
           : message === undefined

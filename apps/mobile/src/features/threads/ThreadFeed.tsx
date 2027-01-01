@@ -2149,6 +2149,18 @@ function ReactableBubble(props: {
   );
 }
 
+/** The shape every bot bubble shares; joined corners and a smaller gap stack a run of them. */
+function botBubbleClassNames(grouping: GroupedThreadFeedRow["messageGrouping"]) {
+  return {
+    row: cn("items-start", grouping.groupedWithNext ? "mb-1" : "mb-5"),
+    bubble: cn(
+      "min-w-0 gap-2 rounded-[20px] px-3.5 py-2.5",
+      grouping.groupedWithPrevious && "rounded-tl-md",
+      grouping.groupedWithNext && "rounded-bl-md",
+    ),
+  };
+}
+
 function renderFeedEntry(
   info: { item: ThreadFeedRow; index: number },
   props: Pick<
@@ -2289,27 +2301,54 @@ function renderFeedEntry(
   }
 
   if (entry.type === "sent-message") {
+    const { directMessage } = props;
+    const content = (
+      <MarkdownImageAvailableWidthContext
+        value={
+          directMessage
+            ? props.userBubbleMaxWidth - USER_BUBBLE_HORIZONTAL_PADDING * 2
+            : props.markdownContentWidth
+        }
+      >
+        <AssistantMarkdownContent
+          markdown={entry.text}
+          environmentId={props.environmentId}
+          markdownStyles={markdownStyles.assistant}
+          linkHandlers={props.markdownLinkHandlers}
+          onUseArtifactTemplate={props.onUseArtifactTemplate}
+          renderImage={props.renderMarkdownImage}
+          skills={props.skills}
+        />
+        <MessageLinkPreview
+          markdown={entry.text}
+          environmentId={props.environmentId}
+          inkColor={markdownStyles.assistant.nativeTextStyle.color}
+          onLinkPress={props.markdownLinkHandlers.onLinkPress}
+          {...(directMessage ? {} : { maxWidth: UNBUBBLED_LINK_PREVIEW_WIDTH })}
+        />
+      </MarkdownImageAvailableWidthContext>
+    );
+    if (!directMessage) return <View className="mb-1 px-1">{content}</View>;
+    const classNames = botBubbleClassNames(props.messageGrouping);
+    const maxWidth = props.duoColumns ? "85%" : props.userBubbleMaxWidth;
     return (
-      <View className="mb-1 px-1">
-        <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
-          <AssistantMarkdownContent
-            markdown={entry.text}
-            environmentId={props.environmentId}
-            markdownStyles={markdownStyles.assistant}
-            linkHandlers={props.markdownLinkHandlers}
-            onUseArtifactTemplate={props.onUseArtifactTemplate}
-            renderImage={props.renderMarkdownImage}
-            skills={props.skills}
-          />
-          <MessageLinkPreview
-            markdown={entry.text}
-            environmentId={props.environmentId}
-            inkColor={markdownStyles.assistant.nativeTextStyle.color}
-            onLinkPress={props.markdownLinkHandlers.onLinkPress}
-            maxWidth={UNBUBBLED_LINK_PREVIEW_WIDTH}
-          />
-        </MarkdownImageAvailableWidthContext>
-      </View>
+      <Animated.View
+        className={classNames.row}
+        {...(isFreshTimestamp(entry.createdAt) ? { entering: FadeIn.duration(220) } : {})}
+      >
+        <View
+          className={classNames.bubble}
+          style={{
+            backgroundColor: userBubbleColor,
+            maxWidth,
+            ...(hasWideMarkdownBlock(entry.text, WIDE_MARKDOWN_BLOCK_OPTIONS)
+              ? { width: maxWidth }
+              : null),
+          }}
+        >
+          {content}
+        </View>
+      </Animated.View>
     );
   }
 
@@ -3125,6 +3164,7 @@ function renderFeedEntry(
     const enterAnimated = isFreshTimestamp(message.createdAt);
     if (props.directMessage) {
       const bubbleMaxWidth = props.duoColumns ? "85%" : props.userBubbleMaxWidth;
+      const classNames = botBubbleClassNames(props.messageGrouping);
       // Code blocks and tables scroll sideways under the same drag.
       const onReply =
         !message.streaming &&
@@ -3134,7 +3174,7 @@ function renderFeedEntry(
           : null;
       const bubble = (
         <Animated.View
-          className={cn("items-start", props.messageGrouping.groupedWithNext ? "mb-1" : "mb-5")}
+          className={classNames.row}
           {...(enterAnimated ? { entering: FadeIn.duration(220) } : {})}
         >
           <ReactableBubble
@@ -3162,11 +3202,7 @@ function renderFeedEntry(
                   ]
                 : []
             }
-            className={cn(
-              "min-w-0 gap-2 rounded-[20px] px-3.5 py-2.5",
-              props.messageGrouping.groupedWithPrevious && "rounded-tl-md",
-              props.messageGrouping.groupedWithNext && "rounded-bl-md",
-            )}
+            className={classNames.bubble}
             style={{
               backgroundColor: userBubbleColor,
               maxWidth: bubbleMaxWidth,

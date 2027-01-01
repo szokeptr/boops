@@ -2717,6 +2717,32 @@ describe("v2 run and attempt history", () => {
       ["assistant-thought-entry", false, true],
       ["assistant-final-entry", true, false],
     ]);
+    // Text from `send_to_user` is the bot talking too, so it stacks with the replies around it.
+    const sentAt = timelineEntries.findIndex((entry) => entry.id === "assistant-final-entry");
+    expect(
+      deriveMessagesTimelineRows({
+        timelineEntries: timelineEntries.toSpliced(sentAt, 0, {
+          id: "sent-entry",
+          kind: "sent-message",
+          createdAt: "2026-01-01T00:00:21Z",
+          runId: "turn-1" as never,
+          text: "- one\n- two",
+        }),
+        isWorking: false,
+        turnDiffSummaries: [],
+        supportsConversationRollback: false,
+        directMessage: true,
+      }).flatMap((row) =>
+        row.kind === "message" || row.kind === "sent-message"
+          ? [[row.id, row.groupedWithPrevious, row.groupedWithNext]]
+          : [],
+      ),
+    ).toEqual([
+      ["user-entry", false, false],
+      ["assistant-thought-entry", false, true],
+      ["sent-entry", true, true],
+      ["assistant-final-entry", true, false],
+    ]);
     // The pill says that the bot works, so a turn adds and removes no row.
     expect(directMessage(true)).toEqual(directMessage(false));
     // The marker's time stands for the row it heads, so that row drops its own.

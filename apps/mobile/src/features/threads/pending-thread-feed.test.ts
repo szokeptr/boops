@@ -76,6 +76,26 @@ describe("pending timeline messages", () => {
     expect(steers[1]).not.toBe(singleSteer[1]);
     const dm = group([first, reply, { ...reply, id: "reply-2" }], { directMessage: true });
     expect(dm.map((row) => row.messageGrouping.groupedWithNext)).toEqual([false, true, false]);
+    // Text from `send_to_user` is the bot talking too, so it stacks with the replies around it.
+    const sent = {
+      type: "sent-message" as const,
+      id: "sent",
+      createdAt: first.createdAt,
+      runId: null,
+      text: "sent",
+    };
+    const withSent = [first, { ...sent }, { ...reply, id: "reply-4" }];
+    expect(
+      group(withSent, { directMessage: true }).map(({ messageGrouping }) => [
+        messageGrouping.groupedWithPrevious,
+        messageGrouping.groupedWithNext,
+      ]),
+    ).toEqual([
+      [false, false],
+      [false, true],
+      [true, false],
+    ]);
+    expect(group([{ ...sent }, reply], {})[0]?.messageGrouping.groupedWithNext).toBe(false);
     expect(group([first, reply, { ...reply, id: "reply-3" }], {})[2]?.messageGrouping).toEqual(
       expect.objectContaining({ groupedWithPrevious: false }),
     );
