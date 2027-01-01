@@ -1,6 +1,10 @@
+import {
+  type BotExchangePeer,
+  botExchangeVerb,
+  SENT_BOT_MESSAGE_LABELS,
+} from "@t3tools/client-runtime/bot-exchange";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
-import type { ProjectId } from "@t3tools/contracts";
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/markdownPipeline";
 import { ChevronDownIcon } from "lucide-react";
 import { Fragment, use, useState } from "react";
@@ -14,20 +18,19 @@ import type { BotExchangeEntry } from "./MessagesTimeline.logic";
 import { MESSAGE_HEADING_LEVEL } from "./TimelineRowParts";
 import { TimelineRowCtx, type TimelineRow } from "./timelineRowContext";
 
-interface Peer {
-  readonly name: string | null;
-  readonly projectId: ProjectId | null;
-}
+type Peer = BotExchangePeer;
 
-function usePeerProject(projectId: ProjectId | null) {
+function usePeerProject(peer: Peer) {
   const ctx = use(TimelineRowCtx);
   return useProject(
-    projectId === null ? null : scopeProjectRef(ctx.activeThreadEnvironmentId, projectId),
+    peer.projectId === null
+      ? null
+      : scopeProjectRef(peer.environmentId ?? ctx.activeThreadEnvironmentId, peer.projectId),
   );
 }
 
 function PeerAvatar(props: { readonly peer: Peer }) {
-  const project = usePeerProject(props.peer.projectId);
+  const project = usePeerProject(props.peer);
   return (
     <BotAvatar
       avatar={project?.avatar ?? null}
@@ -40,7 +43,7 @@ function PeerAvatar(props: { readonly peer: Peer }) {
 }
 
 function PeerName(props: { readonly peer: Peer }) {
-  const project = usePeerProject(props.peer.projectId);
+  const project = usePeerProject(props.peer);
   return <>{project?.title ?? props.peer.name ?? "a bot"}</>;
 }
 
@@ -51,21 +54,6 @@ function PeerNames(props: { readonly peers: ReadonlyArray<Peer> }) {
       <PeerName peer={peer} />
     </Fragment>
   ));
-}
-
-/** What the pill says: the send in flight until the other bot answers, then the talk. */
-function exchangeVerb(entries: ReadonlyArray<BotExchangeEntry>): string {
-  if (entries.some((entry) => entry.kind === "message" && entry.message.role === "user")) {
-    return "Talked with";
-  }
-  const last = entries.findLast((entry) => entry.kind === "sent");
-  return last?.kind !== "sent"
-    ? "Talked with"
-    : last.status === "sending"
-      ? "Messaging"
-      : last.status === "failed"
-        ? "Couldn't message"
-        : "Messaged";
 }
 
 /** Talk between this bot and its parent or child bot, folded to a pill that opens a mini thread. */
@@ -85,8 +73,12 @@ export function BotExchangeTimelineRow({
     else ctx.workGroupViewState.expandedEntries.delete(row.id);
     setExpanded(open);
   };
-  const verb = exchangeVerb(row.entries);
-  const ownPeer: Peer = { name: ctx.assistantName, projectId: own?.projectId ?? null };
+  const verb = botExchangeVerb(row.entries);
+  const ownPeer: Peer = {
+    name: ctx.assistantName,
+    projectId: own?.projectId ?? null,
+    environmentId: null,
+  };
 
   return (
     <Collapsible open={expanded} onOpenChange={toggle}>
@@ -133,8 +125,11 @@ function ExchangeEntry(props: { readonly entry: BotExchangeEntry; readonly ownPe
   const { entry } = props;
   const bot =
     entry.kind === "message" ? resolveUserMessagePresentation(entry.message).bot : undefined;
-  const sender: Peer =
-    bot === undefined ? props.ownPeer : { name: bot.name, projectId: bot.projectId };
+  const sender = bot === undefined || bot.undelivered ? props.ownPeer : bot;
+  const label =
+    SENT_BOT_MESSAGE_LABELS[
+      entry.kind === "sent" ? entry.status : bot?.undelivered ? "failed" : "sent"
+    ];
   const text =
     entry.kind === "sent" ? entry.text : resolveUserMessagePresentation(entry.message).text;
   const streaming = entry.kind === "message" && Boolean(entry.message.streaming);
@@ -145,9 +140,7 @@ function ExchangeEntry(props: { readonly entry: BotExchangeEntry; readonly ownPe
         <span className="font-medium text-foreground">
           <PeerName peer={sender} />
         </span>
-        {entry.kind === "sent" && entry.status !== "sent" ? (
-          <span>{entry.status === "sending" ? "Sending…" : "Not delivered"}</span>
-        ) : null}
+        {label === null ? null : <span>{label}</span>}
       </span>
       <div className="min-w-0 ps-5.5">
         <ChatMarkdown

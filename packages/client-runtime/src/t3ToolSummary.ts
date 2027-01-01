@@ -6,7 +6,7 @@ export interface T3ToolSummaryCall {
   readonly outcome: "completed" | "failed" | "unfinished";
 }
 
-function asRecord(value: unknown): Record<string, unknown> | undefined {
+export function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : undefined;
@@ -21,7 +21,8 @@ interface ToolResult {
   readonly failed: boolean;
 }
 
-function readResult(value: unknown, depth = 0): ToolResult {
+/** The result of a T3 tool, unwrapped from whatever envelope its provider keeps it in. */
+export function readResult(value: unknown, depth = 0): ToolResult {
   if (depth > 4) return { failed: false };
   if (typeof value === "string") {
     try {

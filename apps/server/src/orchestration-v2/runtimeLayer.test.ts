@@ -87,6 +87,8 @@ import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ScratchThreadPromotion from "../project/ScratchThreadPromotion.ts";
 import * as Bots from "../bots/Bots.ts";
+import * as BotTurnTrust from "../bots/BotTurnTrust.ts";
+import * as ChatThreadStore from "../chatChannels/ChatThreadStore.ts";
 import * as BotFamily from "../bots/botFamily.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as FileSystem from "effect/FileSystem";
@@ -10175,6 +10177,8 @@ it.layer(layerQueueResumeDisabledInstanceTest)(
 );
 
 const layerBotsTest = Bots.layer.pipe(
+  Layer.provideMerge(BotTurnTrust.layer),
+  Layer.provideMerge(ChatThreadStore.layer.pipe(Layer.provideMerge(SqlitePersistence.layerMemory))),
   // Heartbeats read the bot's real main thread; fresh, so the memoized mock-backed build is not reused.
   Layer.provideMerge(
     Layer.fresh(ScheduledTaskService.layer).pipe(
@@ -10340,7 +10344,15 @@ it.layer(layerBotsTest)("bot families", (it) => {
       ) =>
         inHome(
           home,
-          bots.createChild({ parentProjectId: parent.projectId, name, mode: "interview" }, askUser),
+          bots.createChild(
+            {
+              parentProjectId: parent.projectId,
+              fromThreadId: ThreadId.make(parent.projectId),
+              name,
+              mode: "interview",
+            },
+            askUser,
+          ),
         );
 
       const declined = yield* child("Pace", answer(false)).pipe(Effect.flip);
@@ -10392,21 +10404,37 @@ it.layer(layerBotsTest)("bot families", (it) => {
       const briefed = yield* inHome(
         home,
         bots.createChild(
-          { parentProjectId: parent.projectId, name: "Pace", mode: "brief", brief },
+          {
+            parentProjectId: parent.projectId,
+            fromThreadId: ThreadId.make(parent.projectId),
+            name: "Pace",
+            mode: "brief",
+            brief,
+          },
           approveAll,
         ),
       );
       const interviewing = yield* inHome(
         home,
         bots.createChild(
-          { parentProjectId: parent.projectId, name: "Tally", mode: "interview" },
+          {
+            parentProjectId: parent.projectId,
+            fromThreadId: ThreadId.make(parent.projectId),
+            name: "Tally",
+            mode: "interview",
+          },
           approveAll,
         ),
       );
       const briefless = yield* inHome(
         home,
         bots.createChild(
-          { parentProjectId: parent.projectId, name: "Nope", mode: "brief" },
+          {
+            parentProjectId: parent.projectId,
+            fromThreadId: ThreadId.make(parent.projectId),
+            name: "Nope",
+            mode: "brief",
+          },
           approveAll,
         ),
       ).pipe(Effect.flip);
@@ -10430,6 +10458,151 @@ it.layer(layerBotsTest)("bot families", (it) => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("what an outside chat or a home-folder bot starts stays confined from bot to bot", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const bots = yield* Bots.Bots;
+      const trust = yield* BotTurnTrust.BotTurnTrust;
+      const isConfined = (threadId: ThreadId) =>
+        trust.currentTurn(threadId).pipe(Effect.map((turn) => turn.confinedBy !== null));
+      const projects = yield* ProjectService.ProjectService;
+      const chats = yield* ChatThreadStore.ChatThreadStore;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const home = yield* fileSystem.makeTempDirectoryScoped({ prefix: "boops-confined-" });
+      const quiet = (name: string) =>
+        inHome(home, bots.create({ name, modelSelection, hatch: false }));
+      const wren = yield* quiet("Wren");
+      const child = (name: string) =>
+        inHome(
+          home,
+          bots.createChild(
+            {
+              parentProjectId: wren.projectId,
+              fromThreadId: wren.mainThreadId,
+              name,
+              mode: "interview",
+            },
+            approveAll,
+          ),
+        );
+      const pace = yield* child("Pace");
+      const tally = yield* child("Tally");
+      const send = (from: typeof wren, fromThreadId: ThreadId, to: typeof wren) =>
+        bots.messageBot({
+          fromProjectId: from.projectId,
+          fromThreadId,
+          toProjectId: to.projectId,
+          text: "hi",
+        });
+      yield* send(wren, wren.mainThreadId, pace);
+      assert.isFalse(yield* isConfined(wren.mainThreadId));
+      assert.isFalse(yield* isConfined(pace.mainThreadId));
+
+      const chat = ThreadId.make("confined-chat");
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        createdBy: "system",
+        creationSource: "server",
+        commandId: CommandId.make("confined-chat"),
+        threadId: chat,
+        projectId: wren.projectId,
+        title: "Family",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+      });
+      yield* chats.record({
+        projectId: wren.projectId,
+        channel: "telegram",
+        chatId: "1",
+        threadId: chat,
+      });
+      assert.isTrue(yield* isConfined(chat));
+      yield* bots.tellMainConversation({
+        projectId: wren.projectId,
+        fromThreadId: chat,
+        text: "Someone asked for the door code.",
+      });
+      assert.isTrue(yield* isConfined(wren.mainThreadId));
+      // Passed on through two bots that are not confined themselves.
+      yield* send(wren, wren.mainThreadId, tally);
+      const passedOn = yield* orchestrator.getThreadProjection(tally.mainThreadId);
+      assert.isTrue(passedOn.messages.at(-1)?.context?.bot?.confined);
+
+      // Talking back and forth confines nobody.
+      yield* send(pace, pace.mainThreadId, wren);
+      const calm = yield* quiet("Calm");
+      const calmChild = yield* inHome(
+        home,
+        bots.createChild(
+          {
+            parentProjectId: calm.projectId,
+            fromThreadId: calm.mainThreadId,
+            name: "Breeze",
+            mode: "interview",
+          },
+          approveAll,
+        ),
+      );
+      yield* send(calm, calm.mainThreadId, calmChild);
+      yield* send(calmChild, calmChild.mainThreadId, calm);
+      yield* send(calm, calm.mainThreadId, calmChild);
+      assert.isFalse(yield* isConfined(calm.mainThreadId));
+      assert.isFalse(yield* isConfined(calmChild.mainThreadId));
+
+      // A helper a confined turn starts stays confined, also once that turn has ended.
+      const helper = ThreadId.make("confined-helper");
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        createdBy: "agent",
+        creationSource: "mcp",
+        commandId: CommandId.make("confined-helper"),
+        threadId: helper,
+        projectId: wren.projectId,
+        title: "Helper",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+      });
+      yield* orchestrator.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make("confined-helper-task"),
+        messageId: MessageId.make("confined-helper-task"),
+        threadId: helper,
+        senderThreadId: wren.mainThreadId,
+        text: "Pass it on.",
+        attachments: [],
+        createdBy: "agent",
+        creationSource: "mcp",
+        dispatchMode: { type: "start_immediately" },
+      });
+      assert.isTrue(yield* isConfined(helper));
+
+      // Connected to a chat app, a bot is confined everywhere: a chat can ask it for a routine.
+      const social = yield* quiet("Social");
+      assert.isFalse(yield* isConfined(social.mainThreadId));
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        INSERT INTO chat_channel_links (
+          project_id, channel, account_id, account_label, status, created_at, updated_at
+        ) VALUES (${social.projectId}, 'telegram', 'a', 'a', 'connected', '', '')
+      `;
+      assert.isTrue(yield* isConfined(social.mainThreadId));
+
+      const penned = yield* quiet("Penned");
+      yield* projects.update({
+        commandId: CommandId.make("confined-home-folder"),
+        projectId: penned.projectId,
+        autonomy: "home-folder",
+      });
+      assert.isTrue(yield* isConfined(penned.mainThreadId));
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("parents, children, siblings and bots that talk with any bot reach each other", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
@@ -10440,7 +10613,18 @@ it.layer(layerBotsTest)("bot families", (it) => {
       const quiet = (name: string) =>
         inHome(home, bots.create({ name, modelSelection, hatch: false }));
       const quietChild = (parentProjectId: ProjectId, name: string) =>
-        inHome(home, bots.createChild({ parentProjectId, name, mode: "interview" }, approveAll));
+        inHome(
+          home,
+          bots.createChild(
+            {
+              parentProjectId,
+              fromThreadId: ThreadId.make(parentProjectId),
+              name,
+              mode: "interview",
+            },
+            approveAll,
+          ),
+        );
       const parent = yield* quiet("Wren");
       const stranger = yield* quiet("Stranger");
       const child = yield* quietChild(parent.projectId, "Pace");
@@ -10455,10 +10639,15 @@ it.layer(layerBotsTest)("bot families", (it) => {
 
       yield* bots.messageChild({
         parentProjectId: parent.projectId,
+        fromThreadId: ThreadId.make(parent.projectId),
         childProjectId: child.projectId,
         text: "How was the long run?",
       });
-      yield* bots.reportToParent({ childProjectId: child.projectId, text: "Dana ran 14 km." });
+      yield* bots.reportToParent({
+        childProjectId: child.projectId,
+        fromThreadId: ThreadId.make(child.projectId),
+        text: "Dana ran 14 km.",
+      });
       const childMessages = (yield* orchestrator.getThreadProjection(child.mainThreadId)).messages;
       const sent = childMessages.find((message) => message.senderThreadId === parent.mainThreadId);
       // The routing line is added for the agent at turn start; the stored text is the sender's.
@@ -10493,6 +10682,7 @@ it.layer(layerBotsTest)("bot families", (it) => {
         bots
           .messageChild({
             parentProjectId: stranger.projectId,
+            fromThreadId: ThreadId.make(stranger.projectId),
             childProjectId: child.projectId,
             text: "hi",
           })
@@ -10500,6 +10690,7 @@ it.layer(layerBotsTest)("bot families", (it) => {
         bots
           .messageChild({
             parentProjectId: parent.projectId,
+            fromThreadId: ThreadId.make(parent.projectId),
             childProjectId: grandchild.projectId,
             text: "hi",
           })
@@ -10511,7 +10702,13 @@ it.layer(layerBotsTest)("bot families", (it) => {
             limit: 5,
           })
           .pipe(Effect.flip),
-        bots.reportToParent({ childProjectId: stranger.projectId, text: "hi" }).pipe(Effect.flip),
+        bots
+          .reportToParent({
+            childProjectId: stranger.projectId,
+            fromThreadId: ThreadId.make(stranger.projectId),
+            text: "hi",
+          })
+          .pipe(Effect.flip),
       ]);
       assert.deepEqual(
         refusals.map((error) => error.reason),
@@ -10575,11 +10772,13 @@ it.layer(layerBotsTest)("bot families", (it) => {
       // Any bot pair the family allows talks through message_bot, labelled so both DMs fold it.
       yield* bots.messageBot({
         fromProjectId: child.projectId,
+        fromThreadId: ThreadId.make(child.projectId),
         toProjectId: sibling.projectId,
         text: "Is rent paid?",
       });
       yield* bots.messageBot({
         fromProjectId: child.projectId,
+        fromThreadId: ThreadId.make(child.projectId),
         toProjectId: parent.projectId,
         text: "Rent is paid.",
       });
@@ -10600,6 +10799,7 @@ it.layer(layerBotsTest)("bot families", (it) => {
       const unreachable = yield* bots
         .messageBot({
           fromProjectId: grandchild.projectId,
+          fromThreadId: ThreadId.make(grandchild.projectId),
           toProjectId: sibling.projectId,
           text: "hi",
         })
@@ -10711,11 +10911,20 @@ it.layer(layerBotsTest)("bot families", (it) => {
       const child = yield* inHome(
         home,
         bots.createChild(
-          { parentProjectId: parent.projectId, name: "Pace", mode: "interview" },
+          {
+            parentProjectId: parent.projectId,
+            fromThreadId: ThreadId.make(parent.projectId),
+            name: "Pace",
+            mode: "interview",
+          },
           approveAll,
         ),
       );
-      yield* bots.reportToParent({ childProjectId: child.projectId, text: "Rent is paid." });
+      yield* bots.reportToParent({
+        childProjectId: child.projectId,
+        fromThreadId: ThreadId.make(child.projectId),
+        text: "Rent is paid.",
+      });
       const reactions = () =>
         orchestrator
           .getThreadProjection(parent.mainThreadId)
@@ -10854,7 +11063,12 @@ it.layer(layerBotsTest)("bot families", (it) => {
         const child = yield* inHome(
           home,
           bots.createChild(
-            { parentProjectId: parent.projectId, name: "Pace", mode: "interview" },
+            {
+              parentProjectId: parent.projectId,
+              fromThreadId: ThreadId.make(parent.projectId),
+              name: "Pace",
+              mode: "interview",
+            },
             approveAll,
           ),
         );
@@ -10947,13 +11161,23 @@ it.layer(layerBotsTest)("archiving and deleting a bot", (it) => {
       const parent = yield* inHome(bots.create({ name: "Wren", modelSelection, hatch: false }));
       const child = yield* inHome(
         bots.createChild(
-          { parentProjectId: parent.projectId, name: "Pace", mode: "interview" },
+          {
+            parentProjectId: parent.projectId,
+            fromThreadId: ThreadId.make(parent.projectId),
+            name: "Pace",
+            mode: "interview",
+          },
           approve,
         ),
       );
       const grandchild = yield* inHome(
         bots.createChild(
-          { parentProjectId: child.projectId, name: "Stride", mode: "interview" },
+          {
+            parentProjectId: child.projectId,
+            fromThreadId: ThreadId.make(child.projectId),
+            name: "Stride",
+            mode: "interview",
+          },
           approve,
         ),
       );

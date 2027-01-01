@@ -667,6 +667,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const compactAttachmentLimit = compactRowWidth >= 500 ? 3 : 1;
   const compactEditor = useCompactComposerEditor(bodyText, draftMessage);
   const showsCompactDictation = isVoiceInputPresented;
+  // iOS destroys a `display: none` native view, so the editor must restart with it or drop typing.
+  const editorHidden = props.hidden || showsCompactDictation;
   const isToolbarVisible = isVoiceInputPresented;
   const hasEditingAttachments =
     (queuedEdit !== null && queuedEdit.existingAttachments.length > 0) ||
@@ -736,12 +738,22 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     setComposerEditing(true);
   };
 
-  const handleBlur = () => {
-    setIsFocused(false);
+  const reportBlur = () => {
     settingsSheetPresentation.onEditorFocusChange(false);
     onEditorFocusChange?.(false);
     setComposerEditing(false);
   };
+  const handleBlur = () => {
+    setIsFocused(false);
+    reportBlur();
+  };
+  // Hiding unmounts the editor before its native blur event can arrive.
+  if (editorHidden && isFocused) setIsFocused(false);
+  const reportHiddenBlur = useEffectEvent(reportBlur);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the screen, layout and settings sheet that the hidden editor lost the keyboard
+  useEffect(() => {
+    if (editorHidden) reportHiddenBlur();
+  }, [editorHidden]);
   const handleSend = async (followUp?: ActiveTurnComposerAction) => {
     if (
       isSubmissionLocked ||
@@ -1010,13 +1022,10 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
               ></Animated.View>
               {/* TalkBack orders siblings by position; outside this row the editor reads after Send. */}
               <Animated.View
-                style={[
-                  compactEditor.editorStyle,
-                  showsCompactDictation ? { display: "none" } : undefined,
-                ]}
+                style={[compactEditor.editorStyle, editorHidden ? { display: "none" } : undefined]}
               >
                 <ComposerEditor
-                  hidden={props.hidden}
+                  hidden={editorHidden}
                   draftKey={composerDraftKey}
                   environmentId={props.environmentId}
                   onOpenMention={(path) => {

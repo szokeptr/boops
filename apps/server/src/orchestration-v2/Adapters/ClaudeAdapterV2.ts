@@ -2037,6 +2037,9 @@ const subagentDeviceInstructions: HookCallback = () =>
     },
   });
 
+/** Claude Code's own artifacts publish to claude.ai, and bots take them for Boops' `artifact` tool. */
+const CLAUDE_NATIVE_ARTIFACT_TOOLS = ["Artifact", "ArtifactComments", "ArtifactData"];
+
 const CLAUDE_CODE_MODEL_ALIASES = new Set(["opus", "sonnet", "haiku", "fable"]);
 
 export function makeClaudeQueryOptions(input: {
@@ -2064,6 +2067,8 @@ export function makeClaudeQueryOptions(input: {
   readonly supportedDialogKinds?: ClaudeQueryOptions["supportedDialogKinds"];
   readonly allowDangerouslySkipPermissions?: boolean;
   readonly confineToCwd?: boolean;
+  /** The server's secrets folder, which a confined bot cannot read. */
+  readonly secretsDir?: string;
   readonly appendSystemPromptFileText?: string;
   // Flag settings, because a user's settings.json env beats the process env in Claude Code.
   readonly toolSearchOverride?: "true";
@@ -2158,9 +2163,21 @@ export function makeClaudeQueryOptions(input: {
           permissions: {
             ...effectiveQuerySettings?.permissions,
             blockWritesOutsideWorkingDirectories: true,
+            ...(input.secretsDir === undefined
+              ? {}
+              : {
+                  deny: [
+                    ...(effectiveQuerySettings?.permissions?.deny ?? []),
+                    `Read(/${input.secretsDir}/**)`,
+                  ],
+                }),
           },
         } as ClaudeSdkSettings);
   const deviceInstructions = input.mcpServers !== undefined && input.deviceToolsAvailable === true;
+  const disallowedTools = [
+    ...(input.disallowedTools ?? []),
+    ...(input.mcpServers === undefined ? [] : CLAUDE_NATIVE_ARTIFACT_TOOLS),
+  ];
   const options: ClaudeAgentSdkQueryOptions = {
     model: compiledSelection.apiModelId,
     // T3 names threads; a supplied title skips Claude's redundant naming request.
@@ -2180,7 +2197,7 @@ export function makeClaudeQueryOptions(input: {
     ...threadIdentity,
     ...(input.resumeSessionAt === undefined ? {} : { resumeSessionAt: input.resumeSessionAt }),
     ...(input.allowedTools === undefined ? {} : { allowedTools: [...input.allowedTools] }),
-    ...(input.disallowedTools === undefined ? {} : { disallowedTools: [...input.disallowedTools] }),
+    ...(disallowedTools.length === 0 ? {} : { disallowedTools }),
     ...(input.canUseTool === undefined ? {} : { canUseTool: input.canUseTool }),
     ...(input.allowDangerouslySkipPermissions === true
       ? { allowDangerouslySkipPermissions: true }
@@ -2206,6 +2223,9 @@ export function makeClaudeQueryOptions(input: {
             enabled: true,
             autoAllowBashIfSandboxed: true,
             allowUnsandboxedCommands: false,
+            ...(input.secretsDir === undefined
+              ? {}
+              : { filesystem: { denyRead: [input.secretsDir] } }),
           },
         }
       : {}),
@@ -5379,6 +5399,8 @@ export interface ClaudeAdapterV2Options {
   readonly settings: ClaudeSettings;
   readonly environment: NodeJS.ProcessEnv;
   readonly attachmentsDir: string;
+  /** Kept out of reach of a bot that stays in its home folder. */
+  readonly secretsDir?: string;
   readonly fileSystem: FileSystem.FileSystem;
   readonly path: Path.Path;
   readonly random: SecureRandom.SecureRandom["Service"];
@@ -12330,7 +12352,14 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               : {
                   allowDangerouslySkipPermissions: queryPolicy.allowDangerouslySkipPermissions,
                 }),
-            ...(queryPolicy.confineToCwd === undefined ? {} : { confineToCwd: true }),
+            ...(queryPolicy.confineToCwd === undefined
+              ? {}
+              : {
+                  confineToCwd: true,
+                  ...(adapterOptions.secretsDir === undefined
+                    ? {}
+                    : { secretsDir: adapterOptions.secretsDir }),
+                }),
             canUseTool,
             onUserDialog,
             onElicitation,
@@ -13970,6 +13999,7 @@ export const createClaudeAdapterV2 = Effect.fn("ClaudeAdapterV2Driver.create")(
       settings: { ...config, enabled, binaryPath },
       environment: claudeEnvironment,
       attachmentsDir: serverConfig.attachmentsDir,
+      secretsDir: serverConfig.secretsDir,
       fileSystem,
       path,
       random,

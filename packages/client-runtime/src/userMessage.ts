@@ -4,6 +4,7 @@ import {
   type ChatAttachment,
   type ChatFileAttachment,
   type ChatMessageOrigin,
+  type EnvironmentId,
   type GuestMessageAttribution,
   type OrchestrationMessageContext,
   type OrchestrationV2Actor,
@@ -138,6 +139,10 @@ export function resolveUserMessagePresentation(message: {
     /** The sender line; for the bot's own background thread, "From <thread title>". */
     readonly name: string;
     readonly projectId: BotMessageOrigin["projectId"] | null;
+    /** The machine it lives on; null for this conversation's own. */
+    readonly environmentId: EnvironmentId | null;
+    /** Not from the bot: says that a message to it could not be delivered. */
+    readonly undelivered: boolean;
     /** Sent by one of the receiving bot's own background threads, such as its heartbeat. */
     readonly background: boolean;
   };
@@ -185,8 +190,20 @@ export function resolveUserMessagePresentation(message: {
       routine: undefined,
       bot:
         bot.relation === "background"
-          ? { name: `From ${bot.name}`, projectId: bot.projectId, background: true }
-          : { name: bot.name, projectId: bot.projectId, background: false },
+          ? {
+              name: `From ${bot.name}`,
+              projectId: bot.projectId,
+              environmentId: null,
+              undelivered: false,
+              background: true,
+            }
+          : {
+              name: bot.name,
+              projectId: bot.projectId,
+              environmentId: bot.machine?.environmentId ?? null,
+              undelivered: bot.undelivered === true,
+              background: false,
+            },
     };
   }
   const legacyBot =
@@ -196,7 +213,13 @@ export function resolveUserMessagePresentation(message: {
       text: message.text.slice(legacyBot[0].length),
       attribution: "bot",
       routine: undefined,
-      bot: { name: legacyBot[1]!, projectId: null, background: false },
+      bot: {
+        name: legacyBot[1]!,
+        projectId: null,
+        environmentId: null,
+        undelivered: false,
+        background: false,
+      },
     };
   }
   if (message.routine !== undefined) {

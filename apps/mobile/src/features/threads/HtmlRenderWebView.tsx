@@ -5,8 +5,10 @@ import type { ArtifactId, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import {
   ARTIFACT_POINT_PICKED_METHOD,
   ARTIFACT_POINT_READY_METHOD,
+  ARTIFACT_SCROLLED_METHOD,
   readArtifactPointNativeMessage,
   readArtifactPointPick,
+  readArtifactScroll,
   type ArtifactPointPick,
 } from "@t3tools/shared/artifactPoint";
 import {
@@ -17,7 +19,7 @@ import {
   type HtmlRenderReference,
   type HtmlRenderTheme,
 } from "@t3tools/shared/htmlRender";
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Platform, Pressable, View, type ColorValue } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 
@@ -91,6 +93,9 @@ export interface HtmlRenderPoint {
   /** True once the page's picker is installed, false when that page goes away. */
   readonly onReady: (ready: boolean) => void;
   readonly onPick: (pick: ArtifactPointPick) => void;
+  /** Where the page opens, read once it has loaded. */
+  readonly scroll: RefObject<number>;
+  readonly onScrolled: (y: number) => void;
 }
 
 function postPointMode(view: WebView<object> | null, enabled: boolean) {
@@ -104,6 +109,7 @@ export function HtmlRenderWebView(props: {
   readonly nested: boolean;
   readonly point?: HtmlRenderPoint | undefined;
   readonly onLoadError?: () => void;
+  readonly onLoaded?: (() => void) | undefined;
 }) {
   const theme = useHtmlRenderTheme();
   const [initialTheme] = useState(theme);
@@ -179,6 +185,9 @@ export function HtmlRenderWebView(props: {
       // A reloaded page starts with point mode off.
       postPointMode(webView.current, point.mode);
       point.onReady(true);
+    } else if (message.method === ARTIFACT_SCROLLED_METHOD) {
+      const y = readArtifactScroll(message.params);
+      if (y !== null) point.onScrolled(y);
     } else if (message.method === ARTIFACT_POINT_PICKED_METHOD && point.mode) {
       const pick = readArtifactPointPick(message.params);
       if (pick !== null) point.onPick(pick);
@@ -238,6 +247,13 @@ export function HtmlRenderWebView(props: {
         }}
         onLoadEnd={() => {
           setLoaded(true);
+          const y = props.point?.scroll.current ?? 0;
+          if (y > 0) {
+            webView.current?.injectJavaScript(
+              `window.__boopsScrollTo && window.__boopsScrollTo(${y}); true;`,
+            );
+          }
+          props.onLoaded?.();
           shownTheme.current = theme;
           if (theme !== initialTheme) postTheme(webView.current, theme);
         }}
@@ -317,6 +333,8 @@ export function HtmlRenderPage(props: {
   readonly title: string;
   readonly nested: boolean;
   readonly point?: HtmlRenderPoint;
+  /** The page is up, or its failure shows. */
+  readonly onSettled?: () => void;
   /** Drawn over the page once it shows, not over a spinner or the unavailable notice. */
   readonly overlay?: ReactNode;
 }) {
@@ -335,6 +353,12 @@ export function HtmlRenderPage(props: {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const retried = useRef(false);
+  const unavailable = failed || (uri === null && asset._tag === "Failure");
+  const settle = useEffectEvent(() => props.onSettled?.());
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a page that never loads has no load event to report
+  useEffect(() => {
+    if (unavailable) settle();
+  }, [unavailable]);
   const handleLoadError = () => {
     if (retried.current) {
       setFailed(true);
@@ -367,12 +391,13 @@ export function HtmlRenderPage(props: {
           nested={props.nested}
           point={props.point}
           onLoadError={handleLoadError}
+          onLoaded={props.onSettled}
         />
         {props.overlay}
       </>
     );
   }
-  if (failed || asset._tag === "Failure") {
+  if (unavailable) {
     return (
       <Pressable
         accessibilityRole="button"

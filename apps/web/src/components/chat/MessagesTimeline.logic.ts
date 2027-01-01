@@ -1,4 +1,10 @@
 import { type BotCallWorkEntry, foldBotCallMessages } from "@t3tools/client-runtime/bot-call";
+import {
+  type BotExchangePeer,
+  resolveSentBotMessage,
+  type SentBotMessageStatus,
+  withBotExchangePeer,
+} from "@t3tools/client-runtime/bot-exchange";
 import { worktreeSetupAgentStarted } from "@t3tools/client-runtime/worktree-setup";
 import {
   foldRepeatedRoutineRuns,
@@ -75,10 +81,7 @@ import {
   type TurnItemId,
 } from "@t3tools/contracts";
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/shell";
-import {
-  resolveBotMessageToolCall,
-  resolveT3McpToolDefinition,
-} from "@t3tools/shared/t3McpToolPresentation";
+import { resolveT3McpToolDefinition } from "@t3tools/shared/t3McpToolPresentation";
 import { compactDynamicToolOutput } from "@t3tools/shared/toolOutput";
 import { htmlRenderReferencesEqual, type HtmlRenderReference } from "@t3tools/shared/htmlRender";
 import { mcpAppReferencesEqual, type McpAppReference } from "@t3tools/shared/mcpApp";
@@ -696,7 +699,7 @@ type MessagesTimelineRowContent =
       id: string;
       createdAt: string;
       /** A null name is a bot the client names from its project. */
-      peers: ReadonlyArray<{ readonly name: string | null; readonly projectId: ProjectId | null }>;
+      peers: ReadonlyArray<BotExchangePeer>;
       entries: ReadonlyArray<BotExchangeEntry>;
     }
   | {
@@ -731,9 +734,9 @@ export type BotExchangeEntry =
       readonly kind: "sent";
       readonly id: string;
       readonly createdAt: string;
-      readonly to: ProjectId | null;
+      readonly to: BotExchangePeer;
       readonly text: string;
-      readonly status: "sending" | "sent" | "failed";
+      readonly status: SentBotMessageStatus;
     };
 
 export interface StableMessagesTimelineRowsState {
@@ -2337,25 +2340,10 @@ function sentBotMessages(
   return entries.flatMap((entry): SentBotMessage[] => {
     const item = entry.kind === "work" ? entry.entry.projectedItem?.item : undefined;
     if (item?.type !== "dynamic_tool") return [];
-    const call = resolveBotMessageToolCall(item.toolName, item.input);
-    if (call === null) return [];
-    return [
-      {
-        kind: "sent",
-        id: entry.id,
-        createdAt: entry.createdAt,
-        to: (call.to ?? parentProjectId ?? null) as ProjectId | null,
-        text: call.text,
-        status:
-          item.status === "completed"
-            ? "sent"
-            : item.status === "failed" ||
-                item.status === "cancelled" ||
-                item.status === "interrupted"
-              ? "failed"
-              : "sending",
-      },
-    ];
+    const message = resolveSentBotMessage(item, parentProjectId ?? null);
+    return message === null
+      ? []
+      : [{ kind: "sent", id: entry.id, createdAt: entry.createdAt, ...message }];
   });
 }
 
@@ -2388,7 +2376,6 @@ function foldBotExchanges(
   toldUser: ReadonlySet<string>,
 ): MessagesTimelineRow[] {
   type Exchange = Extract<MessagesTimelineRow, { kind: "bot-exchange" }>;
-  type Peer = Exchange["peers"][number];
   const units: Array<MessagesTimelineRow | SentBotMessage> = [...rows];
   for (const message of sent) {
     const at = units.findIndex((unit) => (unit.createdAt ?? "") > message.createdAt);
@@ -2397,7 +2384,12 @@ function foldBotExchanges(
   const result: MessagesTimelineRow[] = [];
   const backgroundRuns = new Set<string>();
   let openIndex: number | null = null;
-  const add = (unit: BotExchangeEntry, peer: Peer | null, id: string, createdAt: string) => {
+  const add = (
+    unit: BotExchangeEntry,
+    peer: BotExchangePeer | null,
+    id: string,
+    createdAt: string,
+  ) => {
     const open = openIndex === null ? null : (result[openIndex] as Exchange);
     if (open === null) {
       openIndex = result.length;
@@ -2410,22 +2402,15 @@ function foldBotExchanges(
       });
       return;
     }
-    const known =
-      peer === null ||
-      open.peers.some(
-        (existing) =>
-          (peer.projectId !== null && existing.projectId === peer.projectId) ||
-          (peer.projectId === null && existing.name === peer.name),
-      );
     result[openIndex as number] = {
       ...open,
-      peers: known || peer === null ? open.peers : [...open.peers, peer],
+      peers: peer === null ? open.peers : withBotExchangePeer(open.peers, peer),
       entries: [...open.entries, unit],
     };
   };
   for (const unit of units) {
     if (unit.kind === "sent") {
-      add(unit, { name: null, projectId: unit.to }, `bot-exchange:${unit.id}`, unit.createdAt);
+      add(unit, unit.to, `bot-exchange:${unit.id}`, unit.createdAt);
     } else if (unit.kind !== "message") {
       result.push(unit);
     } else if (
@@ -2454,7 +2439,7 @@ function foldBotExchanges(
         }
         add(
           { kind: "message", message: unit.message },
-          { name: bot.name, projectId: bot.projectId },
+          bot,
           `bot-exchange:${unit.id}`,
           unit.createdAt,
         );
@@ -3002,7 +2987,10 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
       const be = b as typeof a;
       return (
         a.peers.length === be.peers.length &&
-        a.peers.every((peer, index) => peer.projectId === be.peers[index]?.projectId) &&
+        a.peers.every(
+          (peer, index) =>
+            peer.projectId === be.peers[index]?.projectId && peer.name === be.peers[index]?.name,
+        ) &&
         a.entries.length === be.entries.length &&
         a.entries.every((entry, index) => {
           const other = be.entries[index];

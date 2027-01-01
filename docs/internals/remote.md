@@ -12,7 +12,8 @@ An environment keeps its ID across server restarts and endpoint changes. Saved
 connections are local to a client profile; the server's identity and state are
 not. A repository identity can correlate clones across environments, but never
 routes work between them. A project and its threads belong to one environment;
-an agent reaches another environment's threads only through a peer link.
+an agent reaches another environment's threads only through a peer link. Bots on
+one account can message each other [without one](#bots-on-one-account).
 The canonical key follows the `upstream` remote when one exists, so pull request
 features target the repository a fork tracks. A fork also reports its own
 `origin`, and clients group and label by that, so a fork never collapses into a
@@ -138,6 +139,39 @@ receiving environment's user. **A full-access link is therefore not fenced**:
 its agents can already do anything that user can, so the fence would only stop
 T3's own tools. Its work still carries `linkOrigin`, so clients show where it
 came from. A stamp without the access, from before it was recorded, is fenced.
+
+## Bots on one account
+
+Bots on machines linked to the same T3 Connect account find and message each
+other with no setup ([`PeerBots`](../../apps/server/src/peerBots/PeerBots.ts)).
+This does not use peer links: a link gives thread access and needs a pairing
+code, while this path can only list bots and post a bot message.
+
+- **The relay only says which machines are on the account, and where.** A
+  machine linked from the command line asks with its stored sign-in. One linked
+  from an app has no sign-in, so it proves its link with its environment key,
+  which needs a relay that has the `account-environments` endpoint. Messages go
+  straight to the other machine's tunnel and never through the relay.
+- **A request is its own credential.** It is one JWT, signed with the sending
+  environment's key, that names the receiver, the account and the whole request.
+  The receiver looks the sender up in its own list and reads the sender's key
+  from the address listed there. Nothing is stored that could leak or need
+  renewing, and unlinking a machine ends its access within the list's cache time.
+- **The receiving machine decides.** It applies the same reach rule as between
+  bots on one machine. No family spans machines, so one of the two must talk
+  with any bot. The sender's setting is the sending machine's word, which is as
+  good as that machine: code running there as the user could sign any request.
+- **A confined bot may only answer.** A bot connected to an outside chat, or kept
+  in its home folder, is confined in every turn, because its chats, routines,
+  helpers and notes feed each other: judging turns one by one would let a chat
+  ask for a routine. A free bot's turn is confined while it works on a message
+  from a confined one, and so are the helpers that turn starts
+  ([`BotTurnTrust`](../../apps/server/src/bots/BotTurnTrust.ts)). Across
+  machines a confined turn may only answer the message it is working on, once,
+  and the receiver checks the answer against what it sent.
+- **A message is saved before it is sent**, and keeps its id on every retry, so
+  the receiver posts it once. The bot hears within seconds whether it arrived or
+  waits. A message that fails later is reported in the bot's conversation.
 
 ## Hosted web is a client
 

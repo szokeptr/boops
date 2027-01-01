@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 
+import { ArtifactReference } from "./artifacts.ts";
 import { AssistantCitation } from "./assistantCitations.ts";
 import {
   EnvironmentId,
@@ -29,6 +30,7 @@ export const COMPOSER_CONTEXT_KINDS = [
   "thread",
   "environment",
   "response",
+  "artifact",
 ] as const;
 export type KnownComposerContextKind = (typeof COMPOSER_CONTEXT_KINDS)[number];
 
@@ -252,6 +254,15 @@ export const ResponseContextRecord = Schema.Struct({
 });
 export type ResponseContextRecord = typeof ResponseContextRecord.Type;
 
+/** The artifact a message was written from, at the version on screen. Its page never travels. */
+export const ArtifactContextRecord = Schema.Struct({
+  ...recordBase,
+  kind: Schema.Literal("artifact"),
+  // Nested, since a record's own `version` is its format.
+  artifact: ArtifactReference,
+});
+export type ArtifactContextRecord = typeof ArtifactContextRecord.Type;
+
 const isJson = Schema.is(Schema.Json);
 
 /** Excludes known discriminators so malformed known records fail their own schema. */
@@ -284,6 +295,7 @@ export const KnownComposerContextRecord = Schema.Union([
   ThreadContextRecord,
   EnvironmentContextRecord,
   ResponseContextRecord,
+  ArtifactContextRecord,
 ]);
 export type KnownComposerContextRecord = typeof KnownComposerContextRecord.Type;
 
@@ -320,6 +332,20 @@ export const BotMessageOrigin = Schema.Struct({
   name: TrimmedNonEmptyString,
   /** What the sender is to the bot that receives the message; "peer" is any other bot. */
   relation: Schema.Literals(["parent", "child", "peer", "background"]),
+  /** The machine the sending bot lives on, when it is another of the user's. */
+  machine: Schema.optional(
+    Schema.Struct({ environmentId: EnvironmentId, name: TrimmedNonEmptyString }),
+  ),
+  /**
+   * The sending turn may act for someone other than the user: an outside chat, or a bot kept in its
+   * home folder. The turn this message starts is held to the same limits across machines.
+   */
+  confined: Schema.optional(Schema.Boolean),
+  /**
+   * Not from `name` but about them: this bot's message to them could not be delivered. `text` says
+   * why.
+   */
+  undelivered: Schema.optional(Schema.Boolean),
 });
 export type BotMessageOrigin = typeof BotMessageOrigin.Type;
 

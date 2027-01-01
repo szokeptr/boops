@@ -159,6 +159,10 @@
       "types": "./src/toolOutput.ts",
       "import": "./src/toolOutput.ts"
     },
+    "./artifactAsk": {
+      "types": "./src/artifactAsk.ts",
+      "import": "./src/artifactAsk.ts"
+    },
     "./artifactPoint": {
       "types": "./src/artifactPoint.ts",
       "import": "./src/artifactPoint.ts"

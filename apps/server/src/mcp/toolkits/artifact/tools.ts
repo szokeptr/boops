@@ -6,6 +6,7 @@ import {
   ArtifactReference,
   ArtifactTitle,
   OrchestratorMcpFailure,
+  PositiveInt,
 } from "@t3tools/contracts";
 import {
   ARTIFACT_LAYOUT_GUIDE,
@@ -53,6 +54,8 @@ const ArtifactTool = Tool.make(ARTIFACT_TOOL_NAME, {
         description: "Required except for list and publish. publish: the artifact to update.",
       }),
     ),
+    // Undescribed to keep the tool small: a message sent from an earlier version explains it.
+    version: Schema.optional(PositiveInt),
     title: Schema.optional(
       ArtifactTitle.annotate({
         description: "publish: defaults to the page's <title>, then the current title.",

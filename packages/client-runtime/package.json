@@ -63,6 +63,10 @@
       "types": "./src/messageReactions.ts",
       "default": "./src/messageReactions.ts"
     },
+    "./bot-exchange": {
+      "types": "./src/botExchange.ts",
+      "default": "./src/botExchange.ts"
+    },
     "./user-message": {
       "types": "./src/userMessage.ts",
       "default": "./src/userMessage.ts"
@@ -162,6 +166,10 @@
     "./relay": {
       "types": "./src/relay/index.ts",
       "default": "./src/relay/index.ts"
+    },
+    "./state/artifact-ask": {
+      "types": "./src/state/artifactAsk.ts",
+      "default": "./src/state/artifactAsk.ts"
     },
     "./state/artifacts": {
       "types": "./src/state/artifacts.ts",

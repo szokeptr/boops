@@ -550,11 +550,13 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
       cwd: "/workspace",
       permissionMode: "bypassPermissions",
       confineToCwd: true,
+      secretsDir: "/home/user/.boops/userdata/secrets",
     });
     assert.deepEqual(options.sandbox, {
       enabled: true,
       autoAllowBashIfSandboxed: true,
       allowUnsandboxedCommands: false,
+      filesystem: { denyRead: ["/home/user/.boops/userdata/secrets"] },
     });
     assert.deepInclude(
       typeof options.settings === "object" ? options.settings.permissions : undefined,
@@ -869,6 +871,12 @@ describe("ClaudeAdapterV2 device instructions", () => {
     const text = append({ mcp: true, deviceToolsAvailable: true });
     assert.include(text, T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH);
     assert.include(text, "## Boops bot");
+  });
+
+  it("hides Claude Code's own artifact tools where Boops' artifact tool is offered", () => {
+    const offered = options({ mcp: true, deviceToolsAvailable: false });
+    assert.include(offered.disallowedTools ?? [], "Artifact");
+    assert.isUndefined(options({ mcp: false, deviceToolsAvailable: false }).disallowedTools);
   });
 
   it("leaves the device block out without device access or without Boops tools", () => {

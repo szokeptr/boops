@@ -35,6 +35,8 @@ export class ChatThreadStore extends Context.Service<
     readonly threadFor: (
       key: ChatThreadKey,
     ) => Effect.Effect<Option.Option<ThreadId>, ChatThreadStoreError>;
+    /** Whether the bot is connected to an outside chat app now. */
+    readonly isInChats: (projectId: ProjectId) => Effect.Effect<boolean, ChatThreadStoreError>;
     readonly record: (
       key: ChatThreadKey & { readonly threadId: ThreadId },
     ) => Effect.Effect<void, ChatThreadStoreError>;
@@ -93,7 +95,14 @@ const make = Effect.gen(function* () {
     },
   );
 
-  return ChatThreadStore.of({ chatOf, threadFor, record });
+  const isInChats: ChatThreadStore["Service"]["isInChats"] = (projectId) =>
+    sql`SELECT 1 FROM chat_channel_links WHERE project_id = ${projectId} LIMIT 1`.pipe(
+      Effect.mapError(fail),
+      Effect.map((rows) => rows.length > 0),
+      Effect.withSpan("ChatThreadStore.isInChats"),
+    );
+
+  return ChatThreadStore.of({ chatOf, threadFor, isInChats, record });
 });
 
 export const layer = Layer.effect(ChatThreadStore, make);
@@ -107,6 +116,9 @@ export const layerNone = Layer.succeed(
     }),
     threadFor: Effect.fn("ChatThreadStore.none.threadFor")(function* () {
       return Option.none();
+    }),
+    isInChats: Effect.fn("ChatThreadStore.none.isInChats")(function* () {
+      return false;
     }),
     record: Effect.fn("ChatThreadStore.none.record")(function* () {}),
   }),

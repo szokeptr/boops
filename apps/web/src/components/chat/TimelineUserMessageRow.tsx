@@ -17,6 +17,7 @@ import { Link } from "@tanstack/react-router";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { useProject, useQuietThreadShell } from "../../state/entities";
 import { BotAvatar } from "../bots/BotAvatar";
+import { splitMessageArtifact } from "@t3tools/shared/artifactAsk";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { memo, use, useState, type CSSProperties, type ReactNode } from "react";
 import {
@@ -114,6 +115,7 @@ import {
 import { WorkflowOpeningBlock } from "./WorkflowOpeningBlock";
 import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
 import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
+import { MessageArtifactLine } from "./MessageArtifactLine";
 import { UserMessageContextReferenceChip } from "./UserMessageContextChips";
 import {
   resolvePreviewAnnotationImage,
@@ -675,7 +677,10 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
   const senderBot = useProject(
     senderBotProjectId === null
       ? null
-      : scopeProjectRef(ctx.activeThreadEnvironmentId, senderBotProjectId),
+      : scopeProjectRef(
+          userMessage.bot?.environmentId ?? ctx.activeThreadEnvironmentId,
+          senderBotProjectId,
+        ),
   );
   // A background thread's note names the thread; a family bot shows its current name.
   const senderBotName = userMessage.bot?.background
@@ -683,7 +688,8 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
     : (senderBot?.title ?? userMessage.bot?.name);
   const messageContext = resolveUserMessageContext({ ...row.message, text: userMessage.text });
   // The quotes a reply opens with are drawn as blocks, so the text below is only what was typed.
-  const { quotes, text: typedText } = splitLeadingQuotes(messageContext.text);
+  const { quotes, text: unquotedText } = splitLeadingQuotes(messageContext.text);
+  const { about, text: typedText } = splitMessageArtifact(unquotedText, messageContext.records);
   const resolvedContext = { ...messageContext, text: typedText };
   const onEditMessage = ctx.onEditMessage;
   const editable =
@@ -1232,6 +1238,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
                 folded && !ctx.findActive && "max-h-96 overflow-auto",
               )}
             >
+              {about !== null ? <MessageArtifactLine about={about} /> : null}
               {quotes.length > 0 ? (
                 <div className="mb-1.5 flex flex-col gap-1.5" onCopyCapture={onBodyCopyCapture}>
                   {quotes.map(({ citation, source }) => (
@@ -1357,7 +1364,11 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
                   onSend={(text) =>
                     onEditMessage(
                       row.message.id,
-                      [...quotes.map((quote) => quote.source), text].join("\n"),
+                      [
+                        ...quotes.map((quote) => quote.source),
+                        ...(about === null ? [] : [about.source]),
+                        text,
+                      ].join("\n"),
                     )
                   }
                 />

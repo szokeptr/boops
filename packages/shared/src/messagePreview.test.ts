@@ -14,6 +14,10 @@ describe("messagePreview", () => {
     ["```ts\nconst a = 1;\n```\n---\ndone", "const a = 1; done"],
     ["| day | km |\n| --- | --- |\n| Mon | 5 |", "day km Mon 5"],
     ["snake_case_name and 2 * 3 * 4 stay", "snake_case_name and 2 * 3 * 4 stay"],
+    [
+      "[Trip budget](t3-context://v1/artifact/artifact_a1)\nmake the header smaller",
+      "make the header smaller",
+    ],
     ["**", "**"],
     ["  \n\n ", null],
   ])("turns %j into plain text", (markdown, preview) => {

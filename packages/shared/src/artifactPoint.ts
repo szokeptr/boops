@@ -1,11 +1,8 @@
-import {
-  type ComposerContextId,
-  type ElementContextRecord,
-  isBotConversationThread,
-  type ThreadId,
+import type {
+  ArtifactReference,
+  ComposerContextId,
+  ElementContextRecord,
 } from "@t3tools/contracts";
-
-import { formatComposerContextReference } from "./composerContextReferences.ts";
 
 /** Host → page: `{ enabled }`. Every call also clears the picked highlight. */
 export const ARTIFACT_POINT_MODE_METHOD = "t3/notifications/point-mode";
@@ -13,6 +10,10 @@ export const ARTIFACT_POINT_MODE_METHOD = "t3/notifications/point-mode";
 export const ARTIFACT_POINT_READY_METHOD = "t3/notifications/point-ready";
 /** Page → host with an {@link ArtifactPointPick} for the tapped element. */
 export const ARTIFACT_POINT_PICKED_METHOD = "t3/notifications/point-picked";
+/** Page → host, `{ y }` whenever the page comes to rest. */
+export const ARTIFACT_SCROLLED_METHOD = "t3/notifications/scrolled";
+/** Host → page: `{ y }`, so a new version opens where the one before it was read. */
+export const ARTIFACT_SCROLL_TO_METHOD = "t3/notifications/scroll-to";
 
 const HTML_MAX_CHARS = 4_000;
 const STYLES_MAX_CHARS = 2_000;
@@ -25,7 +26,7 @@ export const ARTIFACT_POINT_SCRIPT = `(function(){
 if(window.__boopsPointMode)return;
 var framed=window.parent!==window,native=!framed&&window.ReactNativeWebView;
 if(!framed&&!native)return;
-var on=false,hover=null,picked=null,root=document.documentElement;
+var on=false,hover=null,picked=null,chosen=null,root=document.documentElement;
 function post(method,params){if(framed)window.parent.postMessage({jsonrpc:"2.0",method:method,params:params},"*");else window.ReactNativeWebView.postMessage(JSON.stringify({type:method,params:params}));}
 function box(fill){var b=document.createElement("div");b.setAttribute("aria-hidden","true");b.style.cssText="position:absolute;pointer-events:none;z-index:2147483647;box-sizing:border-box;border-radius:4px;border:2px solid var(--ring,#3b82f6);margin:0;padding:0;"+(fill?"background:color-mix(in srgb,var(--ring,#3b82f6) 14%,transparent);":"border-style:dashed;");return b;}
 function place(b,el){var r=el.getBoundingClientRect();b.style.left=r.left+window.scrollX+"px";b.style.top=r.top+window.scrollY+"px";b.style.width=r.width+"px";b.style.height=r.height+"px";if(!b.parentNode)root.appendChild(b);}
@@ -38,16 +39,20 @@ function target(e){var t=e.composedPath?e.composedPath()[0]:e.target;while(t&&t.
 function block(e){if(!on||!e.isTrusted)return;e.preventDefault();e.stopImmediatePropagation();}
 var down=null;
 function press(e){if(!on||!e.isTrusted||!e.isPrimary)return;block(e);down={x:e.clientX,y:e.clientY};}
-function pick(e){if(!on||!e.isTrusted||!e.isPrimary)return;block(e);var d=down;down=null;if(!d||Math.abs(e.clientX-d.x)>10||Math.abs(e.clientY-d.y)>10)return;var el=target(e);if(!el)return;var a=document.activeElement;if(a&&a!==document.body&&a.blur)a.blur();drop(hover);picked=picked||box(true);place(picked,el);var html=el.outerHTML||"";post(${JSON.stringify(ARTIFACT_POINT_PICKED_METHOD)},{tagName:el.tagName.toLowerCase(),selector:selector(el),text:(el.innerText||el.getAttribute("aria-label")||el.getAttribute("title")||el.getAttribute("alt")||el.getAttribute("placeholder")||"").replace(/\\s+/g," ").trim().slice(0,${TEXT_MAX_CHARS}),htmlPreview:html.length>${HTML_MAX_CHARS}?html.slice(0,${HTML_MAX_CHARS})+"…":html,styles:styles(el)});}
+function pick(e){if(!on||!e.isTrusted||!e.isPrimary)return;block(e);var d=down;down=null;if(!d||Math.abs(e.clientX-d.x)>10||Math.abs(e.clientY-d.y)>10)return;var el=target(e);if(!el)return;var a=document.activeElement;if(a&&a!==document.body&&a.blur)a.blur();drop(hover);picked=picked||box(true);chosen=el;place(picked,el);var html=el.outerHTML||"";post(${JSON.stringify(ARTIFACT_POINT_PICKED_METHOD)},{tagName:el.tagName.toLowerCase(),selector:selector(el),text:(el.innerText||el.getAttribute("aria-label")||el.getAttribute("title")||el.getAttribute("alt")||el.getAttribute("placeholder")||"").replace(/\\s+/g," ").trim().slice(0,${TEXT_MAX_CHARS}),htmlPreview:html.length>${HTML_MAX_CHARS}?html.slice(0,${HTML_MAX_CHARS})+"…":html,styles:styles(el)});}
 function move(e){if(!on||e.pointerType!=="mouse")return;var el=target(e);if(!el)return;hover=hover||box(false);place(hover,el);}
 ["click","mousedown","mouseup","dblclick","contextmenu","auxclick","submit","keydown"].forEach(function(t){window.addEventListener(t,block,true);});
 window.addEventListener("pointerdown",press,true);
 window.addEventListener("pointerup",pick,true);
 window.addEventListener("pointercancel",function(){down=null;},true);
 window.addEventListener("pointermove",move,true);
-function mode(enabled){on=!!enabled;drop(hover);drop(picked);hover=picked=null;root.style.cursor=on?"crosshair":"";}
+function mode(enabled){on=!!enabled;drop(hover);drop(picked);hover=picked=chosen=null;root.style.cursor=on?"crosshair":"";}
 window.__boopsPointMode=mode;
-if(framed)window.addEventListener("message",function(e){var d=e.data;if(e.source===window.parent&&d&&d.jsonrpc==="2.0"&&d.method===${JSON.stringify(ARTIFACT_POINT_MODE_METHOD)}&&d.params)mode(d.params.enabled);});
+window.addEventListener("resize",function(){if(!chosen||!chosen.isConnected)return;chosen.scrollIntoView({block:"nearest",behavior:"instant"});place(picked,chosen);});
+function scrollTo(y){window.scrollTo({top:y,behavior:"instant"});}
+window.__boopsScrollTo=scrollTo;
+var rest;window.addEventListener("scroll",function(){clearTimeout(rest);rest=setTimeout(function(){post(${JSON.stringify(ARTIFACT_SCROLLED_METHOD)},{y:window.scrollY});},120);},{passive:true});
+if(framed)window.addEventListener("message",function(e){var d=e.data;if(e.source!==window.parent||!d||d.jsonrpc!=="2.0"||!d.params)return;if(d.method===${JSON.stringify(ARTIFACT_POINT_MODE_METHOD)})mode(d.params.enabled);if(d.method===${JSON.stringify(ARTIFACT_SCROLL_TO_METHOD)})scrollTo(d.params.y);});
 post(${JSON.stringify(ARTIFACT_POINT_READY_METHOD)},{});
 })();`;
 
@@ -77,41 +82,30 @@ export function readArtifactPointPick(params: unknown): ArtifactPointPick | null
   };
 }
 
-/** React Native WebViews post strings; this returns the method and params of a point message. */
+/** Where the page says it rests, or null for anything but a place down the page. */
+export function readArtifactScroll(params: unknown): number | null {
+  const y = typeof params === "object" && params !== null && "y" in params ? params.y : null;
+  return typeof y === "number" && Number.isFinite(y) ? Math.max(0, Math.round(y)) : null;
+}
+
+/** React Native WebViews post strings; this returns the method and params of a page's message. */
 export function readArtifactPointNativeMessage(
   data: string,
 ): { readonly method: string; readonly params: unknown } | null {
-  if (!data.includes("t3/notifications/point-")) return null;
+  if (!data.includes("t3/notifications/")) return null;
   try {
     const message: unknown = JSON.parse(data);
     return typeof message === "object" &&
       message !== null &&
       "type" in message &&
       (message.type === ARTIFACT_POINT_READY_METHOD ||
-        message.type === ARTIFACT_POINT_PICKED_METHOD)
+        message.type === ARTIFACT_POINT_PICKED_METHOD ||
+        message.type === ARTIFACT_SCROLLED_METHOD)
       ? { method: message.type, params: "params" in message ? message.params : undefined }
       : null;
   } catch {
     return null;
   }
-}
-
-/**
- * Comments go to the conversation that saved the version, so the agent has its history. A routine
- * or helper thread, or one that is gone or archived, hands over to the bot's main thread.
- */
-export function artifactPointThreadId(input: {
-  readonly versionThread:
-    | (Parameters<typeof isBotConversationThread>[0] & { readonly archivedAt: string | null })
-    | null;
-  readonly mainThreadId: ThreadId | null;
-}): ThreadId | null {
-  const thread = input.versionThread;
-  return thread !== null &&
-    thread.archivedAt === null &&
-    isBotConversationThread(thread, input.mainThreadId)
-    ? thread.id
-    : input.mainThreadId;
 }
 
 export function artifactPointLabel(pick: ArtifactPointPick): string {
@@ -120,19 +114,18 @@ export function artifactPointLabel(pick: ArtifactPointPick): string {
 
 export function artifactPointContextRecord(input: {
   readonly contextId: ComposerContextId;
-  readonly artifactId: string;
-  readonly title: string;
-  readonly version: number;
+  readonly artifact: ArtifactReference;
   readonly pick: ArtifactPointPick;
 }): ElementContextRecord {
+  const { artifactId, title, version } = input.artifact;
   return {
     version: 1,
     contextId: input.contextId,
     kind: "element",
     label: artifactPointLabel(input.pick),
     // The artifact tool's `read` action takes this id; the version says which one the person saw.
-    pageUrl: `artifact://${input.artifactId}?version=${input.version}`,
-    pageTitle: `${input.title} (artifact version ${input.version})`.slice(0, 2_048),
+    pageUrl: `artifact://${artifactId}?version=${version}`,
+    pageTitle: `${title} (artifact version ${version})`.slice(0, 2_048),
     tagName: input.pick.tagName,
     selector: input.pick.selector,
     htmlPreview: input.pick.htmlPreview,
@@ -140,9 +133,4 @@ export function artifactPointContextRecord(input: {
     source: null,
     styles: input.pick.styles,
   };
-}
-
-/** The pointed-at element leads, so the comment reads as being about it. */
-export function artifactPointMessageText(record: ElementContextRecord, comment: string): string {
-  return `${formatComposerContextReference(record)} ${comment.trim()}`;
 }

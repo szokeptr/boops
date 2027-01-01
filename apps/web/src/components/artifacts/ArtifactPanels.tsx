@@ -1,10 +1,5 @@
-import type {
-  ArtifactId,
-  ArtifactVersion,
-  EnvironmentId,
-  ProjectId,
-  ScopedThreadRef,
-} from "@t3tools/contracts";
+import type { ArtifactId, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import { type ArtifactAskPick, artifactVersionOnScreen } from "@t3tools/shared/artifactAsk";
 import type { ArtifactPointPick } from "@t3tools/shared/artifactPoint";
 import { htmlRenderFileName } from "@t3tools/shared/htmlRender";
 import {
@@ -15,18 +10,20 @@ import {
   PinOffIcon,
   Trash2Icon,
 } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 
-import { useAssetUrlRefresh } from "~/assets/assetUrls";
 import { useBotRows } from "~/hooks/useBotRows";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
 import { cn } from "~/lib/utils";
 import { ensureLocalApi } from "~/localApi";
-import { useRightPanelStore } from "~/rightPanelStore";
+import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "~/rightPanelLayout";
+import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 import { useArtifact, useArtifactCommands, useArtifacts } from "~/state/artifacts";
 import { useQuietThreadShell } from "~/state/entities";
 
 import { isElectron } from "../../env";
+import { useOpenBot } from "../bots/useBotRoster";
 import { HtmlRenderDialog } from "../chat/HtmlRenderDialog";
 import { HtmlRenderDocument } from "../files/BrowserDocumentFrame";
 import { Button } from "../ui/button";
@@ -34,20 +31,18 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "..
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
-import { toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { RelativeTime } from "../RelativeTime";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import {
-  ArtifactPointPanel,
-  ArtifactPointToggle,
-  useArtifactPointThread,
-} from "./ArtifactPointPanel";
+  ArtifactAskBar,
+  isBesideTarget,
+  useArtifactAsk,
+  useArtifactAskTarget,
+} from "./ArtifactAskBar";
 import { ArtifactSharePopover } from "./ArtifactSharePopover";
 import { compareArtifacts } from "./artifactThumbnails";
 import { ArtifactTile } from "./ArtifactTile";
-
-const MIN_URL_LIFE_MS = 5 * 60_000;
 
 export function ArtifactsEmpty(props: { readonly title: string; readonly description: string }) {
   return (
@@ -148,6 +143,11 @@ function ViewerBar(props: {
   );
 }
 
+interface ArtifactPagePick extends ArtifactAskPick {
+  /** The page it was made on. */
+  readonly on: string;
+}
+
 /** One artifact, filling the pane. A null version follows the newest. */
 export function ArtifactViewerPanel(props: {
   readonly environmentId: EnvironmentId;
@@ -166,7 +166,24 @@ export function ArtifactViewerPanel(props: {
   const { allowed, artifact, loaded, error } = useArtifact(environmentId, props.artifactId);
   const { remove, setPinned } = useArtifactCommands();
   const [pickedVersion, setPickedVersion] = useState<number | null>(props.version ?? null);
+  // The newest version when the reader last asked for a change, whose answer ends an earlier pick.
+  const [askedAt, setAskedAt] = useState<number | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const ask = useArtifactAsk();
+  const askTarget = useArtifactAskTarget(environmentId, artifact?.projectId ?? null);
+  const openBot = useOpenBot();
+  const maximized = useRightPanelStore(
+    (store) => selectThreadRightPanelState(store.byThreadKey, props.threadRef ?? null).maximized,
+  );
+  // Too narrow for both, the panel is a sheet over the conversation.
+  const sheet = useMediaQuery(RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY);
+  // Only pages served with the point script report ready.
+  const [pointReady, setPointReady] = useState<string | null>(null);
+  const [pointing, setPointing] = useState(false);
+  const [pick, setPick] = useState<ArtifactPagePick | null>(null);
+  const scroll = useRef(0);
+  const askInputRef = useRef<HTMLTextAreaElement>(null);
 
   if (artifact === null) {
     return (
@@ -193,8 +210,9 @@ export function ArtifactViewerPanel(props: {
   }
 
   const latest = artifact.versions.at(-1);
-  const version =
-    artifact.versions.find((entry) => entry.version === pickedVersion) ?? latest ?? null;
+  // Opened at what was the newest version, so it goes on following it.
+  if (latest !== undefined && pickedVersion === latest.version) setPickedVersion(null);
+  const version = artifactVersionOnScreen(artifact.versions, pickedVersion, askedAt);
   const pinned = artifact.pinnedAt != null;
   const deleteArtifact = async () => {
     const confirmed = await ensureLocalApi()
@@ -218,7 +236,8 @@ export function ArtifactViewerPanel(props: {
         <Select
           value={version.version}
           onValueChange={(value) => {
-            if (value !== null) setPickedVersion(value === latest?.version ? null : value);
+            setPickedVersion(value);
+            setAskedAt(null);
           }}
         >
           <SelectTrigger size="xs" variant="ghost" aria-label="Version">
@@ -259,115 +278,81 @@ export function ArtifactViewerPanel(props: {
       </Menu>
     </>
   );
-  return (
-    <ArtifactPage
-      key={version?.attachmentId ?? "none"}
-      artifactId={artifact.id}
-      environmentId={environmentId}
-      projectId={artifact.projectId}
-      version={version}
-      attachmentId={version?.attachmentId ?? null}
-      title={artifact.title}
-      threadRef={props.threadRef}
-      leading={props.leading}
-      maker={props.maker}
-      actions={actions}
-      page={page}
-    />
-  );
-}
-
-function ArtifactPage(props: {
-  readonly artifactId: ArtifactId;
-  readonly environmentId: EnvironmentId;
-  readonly projectId: ProjectId;
-  readonly version: ArtifactVersion | null;
-  readonly attachmentId: string | null;
-  readonly title: string;
-  readonly threadRef: ScopedThreadRef | undefined;
-  readonly leading: ReactNode;
-  readonly maker: ReactNode;
-  readonly actions: ReactNode;
-  readonly page: boolean;
-}) {
-  const resource = {
-    _tag: "attachment" as const,
-    attachmentId: props.attachmentId ?? "",
-    fileName: htmlRenderFileName(props.title),
-    mimeType: "text/html",
-    disposition: "inline" as const,
-  };
-  // The frame keeps the first URL it loads, so later mints do not reload the page.
-  const [loaded, setLoaded] = useState<{ src: string; expiresAt: number } | null>(null);
-  const assetUrl = useLongLivedAssetUrl(
-    loaded === null && props.attachmentId !== null ? props.environmentId : null,
-    resource,
-  );
-  if (loaded === null && assetUrl._tag === "Success") {
-    setLoaded({ src: assetUrl.url, expiresAt: assetUrl.expiresAt });
-  }
-  const refresh = useAssetUrlRefresh(props.environmentId, resource);
-  const [expandedSrc, setExpandedSrc] = useState<string | null>(null);
-  // Only pages served with the point script report ready; the frame remounts with each version.
-  const [pointReady, setPointReady] = useState(false);
-  const [pointing, setPointing] = useState(false);
-  const [pick, setPick] = useState<ArtifactPointPick | null>(null);
-  const pointInputRef = useRef<HTMLTextAreaElement>(null);
-  const pointThread = useArtifactPointThread({
-    environmentId: props.environmentId,
-    projectId: props.projectId,
-    threadId: props.version?.threadId ?? null,
-  });
-  const canPoint = pointReady && pointThread !== null && props.version !== null;
+  const attachmentId = version?.attachmentId ?? null;
+  const canPoint = attachmentId !== null && pointReady === attachmentId && askTarget !== null;
+  // The page shows the pick only where it was made; the message keeps it through a new version.
+  const pickShown = pick !== null && pick.on === attachmentId;
   const setPointMode = (enabled: boolean) => {
     setPointing(enabled);
     setPick(null);
   };
-
-  const dataTarget =
-    props.attachmentId === null
-      ? undefined
-      : {
-          environmentId: props.environmentId,
-          artifactId: props.artifactId,
-          attachmentId: props.attachmentId,
-        };
-  const openFullScreen = async () => {
-    if (loaded === null) return;
-    const url =
-      loaded.expiresAt - Date.now() > MIN_URL_LIFE_MS
-        ? loaded.src
-        : await refresh().catch(() => null);
-    if (url !== null) setExpandedSrc(url);
-    else
-      toastManager.add({
-        type: "error",
-        title: "Page unavailable",
-        description: "Reconnect to the environment and try again.",
-      });
-  };
+  const frames =
+    attachmentId === null ? null : (
+      <ArtifactFrames
+        artifactId={artifact.id}
+        environmentId={environmentId}
+        attachmentId={attachmentId}
+        title={artifact.title}
+        threadRef={props.threadRef}
+        point={!canPoint || !pointing ? "off" : pickShown ? "picked" : "picking"}
+        scroll={scroll}
+        onPointReady={setPointReady}
+        onPointPick={(on, next) => {
+          setPick({ on, version: version?.version ?? 1, element: next });
+          askInputRef.current?.focus();
+        }}
+      />
+    );
+  const besideTarget = askTarget !== null && isBesideTarget(askTarget, props.threadRef);
+  const askBar =
+    askTarget === null || version === null ? null : (
+      <ArtifactAskBar
+        target={askTarget}
+        ask={ask}
+        artifact={{
+          artifactId: artifact.id,
+          title: artifact.title,
+          version: version.version,
+        }}
+        beside={!expanded && maximized !== true && !sheet && besideTarget}
+        canPoint={canPoint}
+        pointing={pointing}
+        onPointingChange={setPointMode}
+        pick={pick}
+        onClearPick={() => setPick(null)}
+        onSent={() => {
+          setPointMode(false);
+          setAskedAt(latest?.version ?? null);
+        }}
+        onOpenConversation={() => {
+          setExpanded(false);
+          if (!besideTarget || props.threadRef === undefined) return void openBot(askTarget.bot);
+          const panels = useRightPanelStore.getState();
+          if (sheet) panels.close(props.threadRef);
+          else panels.setMaximized(props.threadRef, false);
+        }}
+        inputRef={askInputRef}
+      />
+    );
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <ViewerBar page={props.page} indent={props.leading === undefined}>
+      <ViewerBar page={page} indent={props.leading === undefined}>
         {props.leading}
         <div className="flex min-w-0 flex-1 items-center gap-3">
           {/* In the side panel its tab already carries the title. */}
-          {props.page ? (
-            <span className="truncate font-semibold text-sm">{props.title}</span>
-          ) : props.version !== null ? (
+          {page ? (
+            <span className="truncate font-semibold text-sm">{artifact.title}</span>
+          ) : version !== null ? (
             <span className="truncate text-muted-foreground text-xs">
-              Updated <RelativeTime timestamp={props.version.createdAt} />
+              Updated <RelativeTime timestamp={version.createdAt} />
             </span>
           ) : null}
           {props.maker}
         </div>
-        {canPoint ? (
-          <ArtifactPointToggle pressed={pointing} onPressedChange={setPointMode} />
-        ) : null}
-        {props.actions}
+        {actions}
         {/* The side panel has its own way to grow. */}
-        {props.page ? (
+        {page ? (
           <Tooltip>
             <TooltipTrigger
               render={
@@ -375,8 +360,8 @@ function ArtifactPage(props: {
                   variant="ghost"
                   size="icon-xs"
                   aria-label="Open full screen"
-                  disabled={loaded === null}
-                  onClick={() => void openFullScreen()}
+                  disabled={frames === null}
+                  onClick={() => setExpanded(true)}
                 />
               }
             >
@@ -386,53 +371,98 @@ function ArtifactPage(props: {
           </Tooltip>
         ) : null}
       </ViewerBar>
-      {loaded !== null ? (
-        <div
-          className={cn(
-            "relative flex min-h-0 flex-1 flex-col",
-            props.page && "border-border/60 border-t",
-          )}
-        >
-          <HtmlRenderDocument
-            src={loaded.src}
-            title={props.title}
-            dataTarget={dataTarget}
-            threadRef={props.threadRef}
-            className="block min-h-0 w-full flex-1"
-            point={!canPoint || !pointing ? "off" : pick === null ? "picking" : "picked"}
-            onPointReady={() => setPointReady(true)}
-            onPointPick={(next) => {
-              setPick(next);
-              pointInputRef.current?.focus();
-            }}
-          />
-          {canPoint && pointing && pick !== null ? (
-            <ArtifactPointPanel
-              thread={pointThread}
-              artifactId={props.artifactId}
-              title={props.title}
-              version={props.version.version}
-              pick={pick}
-              besideThreadId={props.threadRef?.threadId}
-              inputRef={pointInputRef}
-              onClose={() => setPick(null)}
-              onSent={() => setPointMode(false)}
-            />
-          ) : null}
-        </div>
-      ) : assetUrl._tag === "Failure" ? (
-        <p className="flex min-h-0 flex-1 items-center justify-center text-muted-foreground text-xs">
-          Unable to load {props.title}
-        </p>
-      ) : null}
-      {expandedSrc !== null ? (
-        <HtmlRenderDialog
-          src={expandedSrc}
-          title={props.title}
-          dataTarget={dataTarget}
+      <div className={cn("relative min-h-0 flex-1", page && "border-border/60 border-t")}>
+        {frames}
+      </div>
+      {expanded ? (
+        <HtmlRenderDialog title={artifact.title} footer={askBar} onClose={() => setExpanded(false)}>
+          <div className="relative size-full">{frames}</div>
+        </HtmlRenderDialog>
+      ) : (
+        askBar
+      )}
+    </div>
+  );
+}
+
+/** The artifact's page, where a new version takes over once it has loaded, not before. */
+function ArtifactFrames({
+  scroll,
+  ...props
+}: Omit<ArtifactFrameProps, "shown" | "onSettled" | "onScrolled"> & {
+  readonly attachmentId: string;
+}) {
+  const { attachmentId } = props;
+  const [shown, setShown] = useState(attachmentId);
+  return (shown === attachmentId ? [shown] : [shown, attachmentId]).map((id) => (
+    <ArtifactFrame
+      {...props}
+      scroll={scroll}
+      key={id}
+      attachmentId={id}
+      shown={id === shown}
+      onScrolled={(y) => {
+        if (id === shown) scroll.current = y;
+      }}
+      onSettled={() => {
+        if (id === attachmentId) setShown(id);
+      }}
+    />
+  ));
+}
+
+interface ArtifactFrameProps {
+  readonly artifactId: ArtifactId;
+  readonly environmentId: EnvironmentId;
+  readonly attachmentId: string;
+  readonly title: string;
+  readonly threadRef: ScopedThreadRef | undefined;
+  readonly shown: boolean;
+  readonly point: "off" | "picking" | "picked";
+  readonly onPointReady: (attachmentId: string) => void;
+  readonly onPointPick: (attachmentId: string, pick: ArtifactPointPick) => void;
+  readonly scroll: RefObject<number>;
+  readonly onScrolled: (y: number) => void;
+  /** The page is up, or never will be. */
+  readonly onSettled: () => void;
+}
+
+function ArtifactFrame(props: ArtifactFrameProps) {
+  const { artifactId, attachmentId, environmentId, title } = props;
+  // The frame keeps the first URL it loads, so later mints do not reload the page.
+  const [src, setSrc] = useState<string | null>(null);
+  const assetUrl = useLongLivedAssetUrl(src === null ? environmentId : null, {
+    _tag: "attachment" as const,
+    attachmentId,
+    fileName: htmlRenderFileName(title),
+    mimeType: "text/html",
+    disposition: "inline" as const,
+  });
+  if (src === null && assetUrl._tag === "Success") setSrc(assetUrl.url);
+  const failed = src === null && assetUrl._tag === "Failure";
+  const onFailed = useEffectEvent(props.onSettled);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a URL that cannot be minted has no load event to end the wait
+  useEffect(() => {
+    if (failed) onFailed();
+  }, [failed]);
+  return (
+    <div className={cn("absolute inset-0 flex", !props.shown && "invisible")}>
+      {src !== null ? (
+        <HtmlRenderDocument
+          src={src}
+          title={title}
+          dataTarget={{ environmentId, artifactId, attachmentId }}
           threadRef={props.threadRef}
-          onClose={() => setExpandedSrc(null)}
+          className="block size-full"
+          point={props.point}
+          onPointReady={() => props.onPointReady(attachmentId)}
+          onPointPick={(pick) => props.onPointPick(attachmentId, pick)}
+          scroll={props.scroll}
+          onScrolled={props.onScrolled}
+          onLoad={props.onSettled}
         />
+      ) : failed ? (
+        <p className="m-auto text-muted-foreground text-xs">Unable to load {title}</p>
       ) : null}
     </div>
   );
