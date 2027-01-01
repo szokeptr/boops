@@ -2721,13 +2721,17 @@ describe("v2 run and attempt history", () => {
     const sentAt = timelineEntries.findIndex((entry) => entry.id === "assistant-final-entry");
     expect(
       deriveMessagesTimelineRows({
-        timelineEntries: timelineEntries.toSpliced(sentAt, 0, {
-          id: "sent-entry",
-          kind: "sent-message",
-          createdAt: "2026-01-01T00:00:21Z",
-          runId: "turn-1" as never,
-          text: "- one\n- two",
-        }),
+        timelineEntries: [
+          ...timelineEntries.slice(0, sentAt),
+          {
+            id: "sent-entry",
+            kind: "sent-message",
+            createdAt: "2026-01-01T00:00:21Z",
+            runId: "turn-1" as never,
+            text: "- one\n- two",
+          },
+          ...timelineEntries.slice(sentAt),
+        ],
         isWorking: false,
         turnDiffSummaries: [],
         supportsConversationRollback: false,
