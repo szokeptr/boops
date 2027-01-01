@@ -258,7 +258,7 @@ function claudeSdkFrame(frame: unknown): SDKMessage {
   return frame as SDKMessage;
 }
 
-/** Claude begins to answer the latest prompt, after which a steer may stop it. */
+/** Claude begins to answer the latest prompt. */
 const answerStarted = (sessionId: string, answerId: string = "answer-started") =>
   claudeSdkFrame({
     type: "stream_event",
@@ -2603,7 +2603,7 @@ describe("ClaudeAdapterV2 attachments", () => {
             },
           });
 
-          assert.equal(offeredMessages[1]?.priority, "now");
+          assert.equal(offeredMessages[1]?.priority, "next");
           assert.deepEqual(offeredMessages[1]?.message.content, expectedContent);
           const documentPath = path.join(attachmentsDir, attachmentRelativePath(document)!);
           for (const scenario of [
@@ -5256,7 +5256,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           },
         });
         const attachmentNote = `\n\n[Attached file "requirements.pdf" is saved at: ${path.join(harness.attachmentsDir, attachmentRelativePath(attachment)!)}]`;
-        assert.equal(harness.offeredMessages[1]?.priority, "now");
+        assert.equal(harness.offeredMessages[1]?.priority, "next");
         assert.deepEqual(harness.offeredMessages[1]?.message.content, [
           { type: "text", text: `${leadingText}${attachmentNote}` },
           { type: "text", text: `/implement the fixes${attachmentNote}` },
@@ -6341,7 +6341,187 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       ),
   );
 
-  it.effect("steers only after Claude begins to answer the message before", () =>
+  const startedCommand = (toolUseId: string) =>
+    claudeSdkFrame({
+      type: "system",
+      subtype: "task_started",
+      task_id: `task-${toolUseId}`,
+      tool_use_id: toolUseId,
+      description: "Slow export",
+      is_backgrounded: false,
+      task_type: "local_bash",
+      uuid: "00000000-0000-4000-8000-000000000a10",
+      session_id: WAKE_NATIVE_SESSION,
+    });
+
+  it.effect.each([
+    { command: "already running", startsAfterSteer: false },
+    { command: "starting as the message lands", startsAfterSteer: true },
+  ])("a message keeps a command that is $command", ({ startsAfterSteer }) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const moved = yield* Queue.unbounded<string>();
+        const harness = yield* makeWakeHarnessWithOptions({
+          backgroundTasks: (toolUseId) => Queue.offer(moved, toolUseId),
+        });
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const input = makeClaudeTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("attempt-steer-command"),
+          text: "Export the videos.",
+          attachments: [],
+        });
+        yield* harness.runtime.startTurn(input);
+        yield* harness.offerAndWait(answerStarted(WAKE_NATIVE_SESSION));
+        // A command that ended has nothing left to move.
+        yield* harness.offerAndWait(startedCommand("finished"));
+        yield* harness.offerAndWait(
+          claudeSdkFrame({
+            type: "system",
+            subtype: "task_notification",
+            task_id: "task-finished",
+            tool_use_id: "finished",
+            status: "completed",
+            output_file: "",
+            summary: "",
+            uuid: "00000000-0000-4000-8000-000000000a11",
+            session_id: WAKE_NATIVE_SESSION,
+          }),
+        );
+        if (!startsAfterSteer) yield* harness.offerAndWait(startedCommand("export"));
+        yield* harness.runtime.steerTurn({
+          threadId: harness.threadId,
+          runId: input.runId,
+          providerThread: harness.providerThread,
+          providerTurnId: idAllocator.derive.providerTurn({
+            driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+            nativeTurnId: `turn:${input.attemptId}`,
+          }),
+          message: {
+            createdBy: "user",
+            creationSource: "web",
+            messageId: MessageId.make("steer-command"),
+            text: "What time is dinner?",
+            attachments: [],
+          },
+        });
+        if (startsAfterSteer) yield* harness.offerAndWait(startedCommand("export"));
+        assert.equal(yield* Queue.take(moved), "export");
+        assert.equal(yield* Queue.size(moved), 0);
+        // "now" would cancel whatever tool is running.
+        assert.equal(harness.offeredMessages[1]?.priority, "next");
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
+        ),
+      ),
+    ),
+  );
+
+  it.effect("keeps the turn open for a message Claude had not read when its answer ended", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const harness = yield* makeWakeHarness;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const input = makeClaudeTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("attempt-steer-late"),
+          text: "Tell me a story.",
+          attachments: [],
+        });
+        yield* harness.runtime.startTurn(input);
+        const answers = (frame: SDKMessage, message: number) =>
+          ({
+            ...frame,
+            user_message_uuids: [harness.offeredMessages[message]?.uuid],
+          }) as SDKMessage;
+        yield* harness.offerAndWait(answers(answerStarted(WAKE_NATIVE_SESSION), 0));
+        yield* harness.runtime.steerTurn({
+          threadId: harness.threadId,
+          runId: input.runId,
+          providerThread: harness.providerThread,
+          providerTurnId: idAllocator.derive.providerTurn({
+            driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+            nativeTurnId: `turn:${input.attemptId}`,
+          }),
+          message: {
+            createdBy: "user",
+            creationSource: "web",
+            messageId: MessageId.make("steer-late"),
+            text: "What time is dinner?",
+            attachments: [],
+          },
+        });
+        yield* harness.offerAndWait(
+          answers(
+            makeAssistantTextFrame({
+              uuid: "00000000-0000-4000-8000-000000000a1e",
+              text: "The end.",
+            }),
+            0,
+          ),
+        );
+        yield* harness.offerAndWait(
+          answers(
+            makeResultFrame({ uuid: "00000000-0000-4000-8000-000000000a20", result: "The end." }),
+            0,
+          ),
+        );
+        assert.lengthOf(harness.terminalEvents(), 0);
+        yield* harness.offerAndWait(
+          answers(
+            makeAssistantTextFrame({
+              uuid: "00000000-0000-4000-8000-000000000a1f",
+              text: "At seven.",
+            }),
+            1,
+          ),
+        );
+        yield* harness.offerAndWait(
+          answers(
+            makeResultFrame({ uuid: "00000000-0000-4000-8000-000000000a21", result: "At seven." }),
+            1,
+          ),
+        );
+        assert.equal((yield* Queue.take(harness.terminalReceipts)).status, "completed");
+        // The one end of the turn comes after the answer to the message, not before it.
+        const reply = harness.events.findIndex(
+          (event) =>
+            event.type === "turn_item.updated" &&
+            event.turnItem.type === "assistant_message" &&
+            event.turnItem.text === "At seven.",
+        );
+        assert.isAbove(reply, -1);
+        assert.deepEqual(
+          harness.events.flatMap((event, index) => (event.type === "turn.terminal" ? [index] : [])),
+          harness.events.flatMap((event, index) =>
+            event.type === "turn.terminal" && index > reply ? [index] : [],
+          ),
+        );
+        assert.lengthOf(harness.terminalEvents(), 1);
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
+        ),
+      ),
+    ),
+  );
+
+  it.effect("sends messages in order without waiting for an answer", () =>
     Effect.scoped(
       Effect.gen(function* () {
         const harness = yield* makeWakeHarness;
@@ -6380,31 +6560,11 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           ]);
 
         yield* harness.runtime.startTurn(input);
-        const second = yield* steer("second");
-        yield* TestClock.adjust("1 second");
-        assert.deepEqual(offered(), [["first", undefined]]);
-        yield* harness.offerAndWait(answerStarted(WAKE_NATIVE_SESSION));
-        yield* Fiber.join(second);
-
-        // Claude has not taken "second" yet, only sent the rest of the answer it stopped, so a
-        // steer that stops it now would overtake it.
-        const third = yield* steer("third");
-        yield* harness.offerAndWait(
-          claudeSdkFrame({
-            type: "assistant",
-            message: { id: "answer-started", role: "assistant", content: [] },
-            parent_tool_use_id: null,
-            uuid: "00000000-0000-4000-8000-000000000aab",
-            session_id: WAKE_NATIVE_SESSION,
-          }),
-        );
-        yield* TestClock.adjust("1 second");
-        assert.lengthOf(offered(), 2);
-        yield* TestClock.adjust("5 seconds");
-        yield* Fiber.join(third);
+        yield* Fiber.join(yield* steer("second"));
+        yield* Fiber.join(yield* steer("third"));
         assert.deepEqual(offered(), [
           ["first", undefined],
-          ["second", "now"],
+          ["second", "next"],
           ["third", "next"],
         ]);
       }),
@@ -7078,7 +7238,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
               attachments: [],
             },
           });
-          assert.equal(harness.offeredMessages[1]?.priority, "now");
+          assert.equal(harness.offeredMessages[1]?.priority, "next");
         }
         const partialText = "The audit covers the `integ";
         if (!queryExits)
