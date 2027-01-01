@@ -434,6 +434,22 @@ async function waitForReplayDelay(afterMs: number, signal: AbortSignal): Promise
   }
 }
 
+/** The secrets folder a home-folder bot may not read differs per run, so recordings name it once. */
+function stableSettings(
+  settings: NonNullable<ClaudeAdapterV2.ClaudeAgentSdkQueryOptions["settings"]>,
+) {
+  if (typeof settings === "string" || settings.permissions?.deny === undefined) return settings;
+  return {
+    ...settings,
+    permissions: {
+      ...settings.permissions,
+      deny: settings.permissions.deny.map((rule) =>
+        rule.replace(/^Read\(\/\/.*\/secrets\/\*\*\)$/u, "Read(//<secrets>/**)"),
+      ),
+    },
+  };
+}
+
 function stableClaudeQueryOptions(
   options: ClaudeAdapterV2.ClaudeAgentSdkQueryOptions,
 ): ClaudeAdapterV2.ClaudeAgentSdkQueryOptions {
@@ -443,7 +459,7 @@ function stableClaudeQueryOptions(
     permissionMode: options.permissionMode,
     ...(options.allowedTools === undefined ? {} : { allowedTools: options.allowedTools }),
     ...(options.disallowedTools === undefined ? {} : { disallowedTools: options.disallowedTools }),
-    ...(options.settings === undefined ? {} : { settings: options.settings }),
+    ...(options.settings === undefined ? {} : { settings: stableSettings(options.settings) }),
     ...(options.allowDangerouslySkipPermissions === true
       ? { allowDangerouslySkipPermissions: true }
       : {}),
