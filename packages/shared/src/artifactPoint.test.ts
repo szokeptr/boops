@@ -4,6 +4,7 @@ import {
   ARTIFACT_POINT_PICKED_METHOD,
   readArtifactPointNativeMessage,
   readArtifactPointPick,
+  readArtifactScroll,
 } from "./artifactPoint.ts";
 
 describe("readArtifactPointPick", () => {
@@ -40,4 +41,14 @@ describe("readArtifactPointPick", () => {
     ).toBeNull();
     expect(readArtifactPointNativeMessage("t3/notifications/point-{")).toBeNull();
   });
+});
+
+it.each([
+  [{ y: 412.4 }, 412],
+  [{ y: -47 }, 0],
+  [{ y: Number.NaN }, null],
+  [{ y: "0);alert(1" }, null],
+  [null, null],
+])("reads a page's scroll position from %j as %j", (params, y) => {
+  expect(readArtifactScroll(params)).toBe(y);
 });

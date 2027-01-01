@@ -15,7 +15,7 @@ import { type ArtifactPointPick, artifactPointLabel } from "@t3tools/shared/arti
 import * as Haptics from "expo-haptics";
 import * as Option from "effect/Option";
 import { type Ref, useEffect, useEffectEvent, useState } from "react";
-import { Pressable, type TextInputInstance, View } from "react-native";
+import { Keyboard, Pressable, type TextInputInstance, View } from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import Animated, { FadeIn, FadeInDown, FadeOut, ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -233,6 +233,8 @@ export function ArtifactAskBar({
     try {
       setAsked(await queueAsk(target, props.artifact, pick, text));
       setText("");
+      // The page that is about to change is behind the keyboard.
+      Keyboard.dismiss();
       props.onSent();
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (error) {

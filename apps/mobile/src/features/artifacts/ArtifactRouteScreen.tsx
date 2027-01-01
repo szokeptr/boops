@@ -43,6 +43,7 @@ function ArtifactPages(props: {
 }) {
   const { attachmentId } = props;
   const [shown, setShown] = useState(attachmentId);
+  const scroll = useRef(0);
   const pages = shown === attachmentId ? [shown] : [shown, attachmentId];
   return (
     // Its own stacking context: the pages' order must not lift them over the bar on the keyboard.
@@ -68,6 +69,10 @@ function ArtifactPages(props: {
               picked: props.picked,
               onReady: (ready) => props.onPointReady(id, ready),
               onPick: (pick) => props.onPointPick(id, pick),
+              scroll,
+              onScrolled: (y) => {
+                if (id === shown) scroll.current = y;
+              },
             }}
           />
         </View>

@@ -10,7 +10,7 @@ import {
   PinOffIcon,
   Trash2Icon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { useBotRows } from "~/hooks/useBotRows";
 import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
@@ -362,18 +362,23 @@ export function ArtifactViewerPanel(props: {
 
 /** The artifact's page, where a new version takes over once it has loaded, not before. */
 function ArtifactFrames(
-  props: Omit<ArtifactFrameProps, "shown" | "onSettled"> & {
+  props: Omit<ArtifactFrameProps, "shown" | "onSettled" | "scroll" | "onScrolled"> & {
     readonly attachmentId: string;
   },
 ) {
   const { attachmentId } = props;
   const [shown, setShown] = useState(attachmentId);
+  const scroll = useRef(0);
   return (shown === attachmentId ? [shown] : [shown, attachmentId]).map((id) => (
     <ArtifactFrame
       {...props}
       key={id}
       attachmentId={id}
       shown={id === shown}
+      scroll={scroll}
+      onScrolled={(y) => {
+        if (id === shown) scroll.current = y;
+      }}
       onSettled={() => {
         if (id === attachmentId) setShown(id);
       }}
@@ -391,6 +396,8 @@ interface ArtifactFrameProps {
   readonly point: "off" | "picking" | "picked";
   readonly onPointReady: (attachmentId: string) => void;
   readonly onPointPick: (attachmentId: string, pick: ArtifactPointPick) => void;
+  readonly scroll: RefObject<number>;
+  readonly onScrolled: (y: number) => void;
   /** The page is up, or never will be. */
   readonly onSettled: () => void;
 }
@@ -425,6 +432,8 @@ function ArtifactFrame(props: ArtifactFrameProps) {
           point={props.point}
           onPointReady={() => props.onPointReady(attachmentId)}
           onPointPick={(pick) => props.onPointPick(attachmentId, pick)}
+          scroll={props.scroll}
+          onScrolled={props.onScrolled}
           onLoad={props.onSettled}
         />
       ) : failed ? (

@@ -10,6 +10,10 @@ export const ARTIFACT_POINT_MODE_METHOD = "t3/notifications/point-mode";
 export const ARTIFACT_POINT_READY_METHOD = "t3/notifications/point-ready";
 /** Page → host with an {@link ArtifactPointPick} for the tapped element. */
 export const ARTIFACT_POINT_PICKED_METHOD = "t3/notifications/point-picked";
+/** Page → host, `{ y }` whenever the page comes to rest. */
+export const ARTIFACT_SCROLLED_METHOD = "t3/notifications/scrolled";
+/** Host → page: `{ y }`, so a new version opens where the one before it was read. */
+export const ARTIFACT_SCROLL_TO_METHOD = "t3/notifications/scroll-to";
 
 const HTML_MAX_CHARS = 4_000;
 const STYLES_MAX_CHARS = 2_000;
@@ -44,7 +48,10 @@ window.addEventListener("pointercancel",function(){down=null;},true);
 window.addEventListener("pointermove",move,true);
 function mode(enabled){on=!!enabled;drop(hover);drop(picked);hover=picked=null;root.style.cursor=on?"crosshair":"";}
 window.__boopsPointMode=mode;
-if(framed)window.addEventListener("message",function(e){var d=e.data;if(e.source===window.parent&&d&&d.jsonrpc==="2.0"&&d.method===${JSON.stringify(ARTIFACT_POINT_MODE_METHOD)}&&d.params)mode(d.params.enabled);});
+function scrollTo(y){window.scrollTo({top:y,behavior:"instant"});}
+window.__boopsScrollTo=scrollTo;
+var rest;window.addEventListener("scroll",function(){clearTimeout(rest);rest=setTimeout(function(){post(${JSON.stringify(ARTIFACT_SCROLLED_METHOD)},{y:window.scrollY});},120);},{passive:true});
+if(framed)window.addEventListener("message",function(e){var d=e.data;if(e.source!==window.parent||!d||d.jsonrpc!=="2.0"||!d.params)return;if(d.method===${JSON.stringify(ARTIFACT_POINT_MODE_METHOD)})mode(d.params.enabled);if(d.method===${JSON.stringify(ARTIFACT_SCROLL_TO_METHOD)})scrollTo(d.params.y);});
 post(${JSON.stringify(ARTIFACT_POINT_READY_METHOD)},{});
 })();`;
 
@@ -74,18 +81,25 @@ export function readArtifactPointPick(params: unknown): ArtifactPointPick | null
   };
 }
 
-/** React Native WebViews post strings; this returns the method and params of a point message. */
+/** Where the page says it rests, or null for anything but a place down the page. */
+export function readArtifactScroll(params: unknown): number | null {
+  const y = typeof params === "object" && params !== null && "y" in params ? params.y : null;
+  return typeof y === "number" && Number.isFinite(y) ? Math.max(0, Math.round(y)) : null;
+}
+
+/** React Native WebViews post strings; this returns the method and params of a page's message. */
 export function readArtifactPointNativeMessage(
   data: string,
 ): { readonly method: string; readonly params: unknown } | null {
-  if (!data.includes("t3/notifications/point-")) return null;
+  if (!data.includes("t3/notifications/")) return null;
   try {
     const message: unknown = JSON.parse(data);
     return typeof message === "object" &&
       message !== null &&
       "type" in message &&
       (message.type === ARTIFACT_POINT_READY_METHOD ||
-        message.type === ARTIFACT_POINT_PICKED_METHOD)
+        message.type === ARTIFACT_POINT_PICKED_METHOD ||
+        message.type === ARTIFACT_SCROLLED_METHOD)
       ? { method: message.type, params: "params" in message ? message.params : undefined }
       : null;
   } catch {
