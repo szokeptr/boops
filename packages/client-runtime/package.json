@@ -63,6 +63,10 @@
       "types": "./src/messageReactions.ts",
       "default": "./src/messageReactions.ts"
     },
+    "./bot-exchange": {
+      "types": "./src/botExchange.ts",
+      "default": "./src/botExchange.ts"
+    },
     "./user-message": {
       "types": "./src/userMessage.ts",
       "default": "./src/userMessage.ts"

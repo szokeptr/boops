@@ -1,7 +1,7 @@
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 
-import { ProjectId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { EnvironmentId, ProjectId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import {
   isListedThreadLineage,
@@ -31,7 +31,7 @@ export const BotChildStart = Schema.Literals(["interview", "brief"]);
 export type BotChildStart = typeof BotChildStart.Type;
 
 const ChildBotProject = ProjectId.annotate({ description: "The child's projectId." });
-const BotMessageText = TrimmedNonEmptyString.check(Schema.isMaxLength(20_000));
+export const BotMessageText = TrimmedNonEmptyString.check(Schema.isMaxLength(20_000));
 
 export const BotMcpCreateChildInput = Schema.Struct({
   name: BotCreateInput.fields.name,
@@ -55,10 +55,18 @@ export const BotMcpReachableBot = Schema.Struct({
   name: Schema.String,
   relation: BotRelation,
   archived: Schema.Boolean,
+  /** Set for a bot on another of the user's machines. */
+  machine: Schema.optional(
+    Schema.Struct({ environmentId: EnvironmentId, name: Schema.String, online: Schema.Boolean }),
+  ),
 });
 export type BotMcpReachableBot = typeof BotMcpReachableBot.Type;
 
-export const BotMcpListBotsResult = Schema.Struct({ bots: Schema.Array(BotMcpReachableBot) });
+export const BotMcpListBotsResult = Schema.Struct({
+  bots: Schema.Array(BotMcpReachableBot),
+  /** Why bots on the user's other machines may be missing. */
+  note: Schema.optional(Schema.String),
+});
 export type BotMcpListBotsResult = typeof BotMcpListBotsResult.Type;
 
 export const BotMcpReadChildInput = Schema.Struct({
@@ -90,6 +98,11 @@ export type BotMcpMessageChildInput = typeof BotMcpMessageChildInput.Type;
 
 export const BotMcpMessageBotInput = Schema.Struct({
   projectId: ProjectId.annotate({ description: "The bot's projectId, from list_bots." }),
+  environmentId: Schema.optional(
+    EnvironmentId.annotate({
+      description: "For a bot on another machine: its environmentId, from list_bots.",
+    }),
+  ),
   message: BotMessageText,
 });
 export type BotMcpMessageBotInput = typeof BotMcpMessageBotInput.Type;
@@ -117,6 +130,17 @@ export const BotMcpDelivery = Schema.Struct({
   delivery: Schema.Literals(["started", "queued", "steered", "restarted"]),
 });
 export type BotMcpDelivery = typeof BotMcpDelivery.Type;
+
+/** `waiting`: the other machine did not take it yet. It is kept and sent once that machine can. */
+export const BotMcpMessageBotResult = Schema.Struct({
+  delivery: Schema.Literals([...BotMcpDelivery.fields.delivery.literals, "waiting"]),
+  /** The bot, when it is on another machine. */
+  to: Schema.optional(
+    Schema.Struct({ name: Schema.String, environmentId: EnvironmentId, machine: Schema.String }),
+  ),
+  note: Schema.optional(Schema.String),
+});
+export type BotMcpMessageBotResult = typeof BotMcpMessageBotResult.Type;
 
 /** `ended: false` when no call with this conversation was live. */
 export const BotMcpEndCallResult = Schema.Struct({ ended: Schema.Boolean });

@@ -550,11 +550,13 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
       cwd: "/workspace",
       permissionMode: "bypassPermissions",
       confineToCwd: true,
+      secretsDir: "/home/user/.boops/userdata/secrets",
     });
     assert.deepEqual(options.sandbox, {
       enabled: true,
       autoAllowBashIfSandboxed: true,
       allowUnsandboxedCommands: false,
+      filesystem: { denyRead: ["/home/user/.boops/userdata/secrets"] },
     });
     assert.deepInclude(
       typeof options.settings === "object" ? options.settings.permissions : undefined,

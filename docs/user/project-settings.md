@@ -53,6 +53,23 @@ avatar. Pick a shape, eyes, extras and colors, or shuffle the lot. Drag the bot 
 is saved until you tap **Done**, and then the new look shows on all your devices. The bot's other
 settings are under **Bot settings** at the bottom of its profile.
 
+## Let bots talk to each other
+
+A bot can always message the bot that created it, the bots it created, and its siblings. Turn on
+**Talks with any bot** in a bot's settings to let it and every other bot message each other. That
+covers your other machines too, when they use the same Boops Connect account and run a current
+version of Boops. Just ask one bot to check something with another.
+
+If the other machine is offline, the message is saved and sent once it is back. After three days
+the bot is told that it did not arrive.
+
+A bot that is connected to Telegram, or that stays in its home folder, cannot start a talk with a
+bot on another machine, even when you ask it to. Other people or files it reads could steer it. It
+can answer a bot that writes to it, once per message.
+
+A machine you linked from an app may not see your other machines yet. Run `boops connect login` on
+it to fix that.
+
 ## Pin and archive projects
 
 Pinned projects come first in the project pickers: the project picker on a new thread, the

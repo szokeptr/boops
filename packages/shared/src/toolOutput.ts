@@ -51,6 +51,9 @@ interface ResultEnvelope {
 }
 
 interface CompactToolOutput {
+  /** A bot's message that another machine did not take yet, and the bot there it was for. */
+  delivery?: "waiting";
+  to?: { name: string; environmentId: string };
   isError?: true;
   threadId?: string;
   messageId?: string;
@@ -146,6 +149,12 @@ export function compactDynamicToolOutput(value: unknown): CompactToolOutput | un
       if (id !== undefined) output[key] = id;
     }
     if (data.status === "rolled_back") output.status = "rolled_back";
+    if (data.delivery === "waiting") output.delivery = "waiting";
+    if (Predicate.isObject(data.to)) {
+      const name = boundedId(data.to.name);
+      const environmentId = boundedId(data.to.environmentId);
+      if (name !== undefined && environmentId !== undefined) output.to = { name, environmentId };
+    }
     for (const key of ["linkedCount", "unlinkedCount"] as const) {
       const count = data[key];
       if (typeof count === "number" && Number.isSafeInteger(count)) output[key] = count;

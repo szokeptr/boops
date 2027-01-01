@@ -71,6 +71,7 @@ import {
   RelayEnvironmentMintResponse,
   RelayLinkProofRequest,
 } from "./relay.ts";
+import { PeerBotAnswer, PeerBotCall, PeerBotIdentity } from "./peerBots.ts";
 
 const OptionalBearerHeaders = Schema.Struct({
   authorization: Schema.optionalKey(Schema.String),
@@ -837,6 +838,21 @@ class EnvironmentWebhooksHttpApi extends HttpApiGroup.make("webhooks")
   .add(HttpApiEndpoint.patch("webhookPatch", WEBHOOK_PATH, webhookEndpoint))
   .add(HttpApiEndpoint.get("webhookGet", WEBHOOK_PATH, webhookEndpoint)) {}
 
+// The signed proof in the payload authenticates these: no session, cookie or bearer applies.
+class EnvironmentPeerBotsHttpApi extends HttpApiGroup.make("peerBots")
+  .add(
+    HttpApiEndpoint.get("identity", "/api/peer-bots/identity", {
+      success: PeerBotIdentity,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("call", "/api/peer-bots", {
+      payload: PeerBotCall,
+      success: PeerBotAnswer,
+      error: [EnvironmentHttpUnauthorizedError, EnvironmentHttpInternalServerError],
+    }),
+  ) {}
+
 export class EnvironmentHttpApi extends HttpApi.make("environment")
   .add(EnvironmentMetadataHttpApi)
   .add(EnvironmentAuthHttpApi)
@@ -845,4 +861,5 @@ export class EnvironmentHttpApi extends HttpApi.make("environment")
   .add(EnvironmentPullRequestsHttpApi)
   .add(EnvironmentProjectsHttpApi)
   .add(EnvironmentConnectHttpApi)
-  .add(EnvironmentWebhooksHttpApi) {}
+  .add(EnvironmentWebhooksHttpApi)
+  .add(EnvironmentPeerBotsHttpApi) {}

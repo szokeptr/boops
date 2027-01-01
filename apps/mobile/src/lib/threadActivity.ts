@@ -1,4 +1,10 @@
 import { type BotCallWorkEntry, foldBotCallMessages } from "@t3tools/client-runtime/bot-call";
+import {
+  type BotExchangePeer,
+  resolveSentBotMessage,
+  type SentBotMessageStatus,
+  withBotExchangePeer,
+} from "@t3tools/client-runtime/bot-exchange";
 import type {
   ThreadPendingApproval,
   ThreadPendingUserInput,
@@ -33,7 +39,6 @@ import {
   type WorkLogToolLifecycleStatus,
 } from "@t3tools/client-runtime/work-log/presentation";
 import {
-  resolveBotMessageToolCall,
   resolveT3McpToolDefinition,
   resolveT3McpToolPresentation,
   type T3McpToolLogo,
@@ -335,10 +340,7 @@ export interface ThreadFeedBotExchange {
   readonly id: string;
   readonly createdAt: string;
   /** A null name is a bot the client names from its project. */
-  readonly peers: ReadonlyArray<{
-    readonly name: string | null;
-    readonly projectId: ProjectId | null;
-  }>;
+  readonly peers: ReadonlyArray<BotExchangePeer>;
   readonly entries: ReadonlyArray<ThreadFeedBotExchangeEntry>;
 }
 
@@ -351,9 +353,9 @@ interface ThreadFeedSentBotMessage {
   readonly kind: "sent";
   readonly id: string;
   readonly createdAt: string;
-  readonly to: ProjectId | null;
+  readonly to: BotExchangePeer;
   readonly text: string;
-  readonly status: "sending" | "sent" | "failed";
+  readonly status: SentBotMessageStatus;
 }
 
 export interface ThreadFeedLatestRun {
@@ -2065,25 +2067,15 @@ function sentBotMessages(
       : entry.activities.flatMap((activity): ThreadFeedSentBotMessage[] => {
           const item = activity.projectedItem.item;
           if (item.type !== "dynamic_tool") return [];
-          const call = resolveBotMessageToolCall(item.toolName, item.input);
-          if (call === null) return [];
-          const to = (call.to ?? parentProjectId) as ProjectId | null;
+          const message = resolveSentBotMessage(item, parentProjectId);
+          if (message === null) return [];
           const cached = sentBotMessageCache.get(activity);
-          if (cached?.to === to) return [cached];
+          if (cached?.to.projectId === message.to.projectId) return [cached];
           const sent: ThreadFeedSentBotMessage = {
             kind: "sent",
             id: activity.id,
             createdAt: activity.createdAt,
-            to,
-            text: call.text,
-            status:
-              item.status === "completed"
-                ? "sent"
-                : item.status === "failed" ||
-                    item.status === "cancelled" ||
-                    item.status === "interrupted"
-                  ? "failed"
-                  : "sending",
+            ...message,
           };
           sentBotMessageCache.set(activity, sent);
           return [sent];
@@ -2094,7 +2086,7 @@ function sentBotMessages(
 interface OpenBotExchange {
   /** Stable source object the exchange starts at; keys the row cache. */
   readonly first: ThreadFeedEntry | ThreadFeedSentBotMessage;
-  readonly peers: Array<ThreadFeedBotExchange["peers"][number]>;
+  peers: ReadonlyArray<BotExchangePeer>;
   readonly entries: ThreadFeedBotExchangeEntry[];
 }
 
@@ -2131,7 +2123,10 @@ function botExchangeRow({ first, peers, entries }: OpenBotExchange): ThreadFeedB
   const row =
     previous !== undefined &&
     previous.peers.length === peers.length &&
-    previous.peers.every((peer, index) => peer.projectId === peers[index]?.projectId) &&
+    previous.peers.every(
+      (peer, index) =>
+        peer.projectId === peers[index]?.projectId && peer.name === peers[index]?.name,
+    ) &&
     previous.entries.length === entries.length &&
     previous.entries.every((entry, index) => {
       const other = entries[index];
@@ -2193,27 +2188,18 @@ function foldBotExchanges(
   const add = (
     first: OpenBotExchange["first"],
     entry: ThreadFeedBotExchangeEntry,
-    peer: OpenBotExchange["peers"][number] | null,
+    peer: BotExchangePeer | null,
   ) => {
     if (open === null) {
       open = { first, peers: [], entries: [] };
       result.push(open);
     }
-    if (
-      peer !== null &&
-      !open.peers.some((existing) =>
-        peer.projectId !== null
-          ? existing.projectId === peer.projectId
-          : existing.name === peer.name,
-      )
-    ) {
-      open.peers.push(peer);
-    }
+    if (peer !== null) open.peers = withBotExchangePeer(open.peers, peer);
     open.entries.push(entry);
   };
   for (const unit of units) {
     if ("kind" in unit) {
-      add(unit, unit, { name: null, projectId: unit.to });
+      add(unit, unit, unit.to);
     } else if (unit.type !== "message") {
       result.push(unit);
     } else if (
@@ -2235,11 +2221,7 @@ function foldBotExchanges(
         if (unit.message.runId !== null && !toldUser.has(unit.message.runId)) {
           backgroundRuns.add(unit.message.runId);
         }
-        add(
-          unit,
-          { kind: "message", message: unit.message },
-          { name: bot.name, projectId: bot.projectId },
-        );
+        add(unit, { kind: "message", message: unit.message }, bot);
       }
     }
   }

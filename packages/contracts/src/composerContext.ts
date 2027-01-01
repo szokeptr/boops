@@ -320,6 +320,20 @@ export const BotMessageOrigin = Schema.Struct({
   name: TrimmedNonEmptyString,
   /** What the sender is to the bot that receives the message; "peer" is any other bot. */
   relation: Schema.Literals(["parent", "child", "peer", "background"]),
+  /** The machine the sending bot lives on, when it is another of the user's. */
+  machine: Schema.optional(
+    Schema.Struct({ environmentId: EnvironmentId, name: TrimmedNonEmptyString }),
+  ),
+  /**
+   * The sending turn may act for someone other than the user: an outside chat, or a bot kept in its
+   * home folder. The turn this message starts is held to the same limits across machines.
+   */
+  confined: Schema.optional(Schema.Boolean),
+  /**
+   * Not from `name` but about them: this bot's message to them could not be delivered. `text` says
+   * why.
+   */
+  undelivered: Schema.optional(Schema.Boolean),
 });
 export type BotMessageOrigin = typeof BotMessageOrigin.Type;
 

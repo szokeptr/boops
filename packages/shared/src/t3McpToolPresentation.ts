@@ -518,17 +518,26 @@ export function resolveT3McpToolId(toolName: string | null | undefined): string 
   return name !== null && Object.hasOwn(T3_MCP_TOOLS, name) ? name : null;
 }
 
-/** A bot writing to another bot; `to` is that bot's project id, null for the parent. */
+/**
+ * A bot writing to another bot; `to` is that bot's project id, null for the parent, and
+ * `environmentId` its machine when the call names one.
+ */
 export function resolveBotMessageToolCall(
   toolName: string | null | undefined,
   input: unknown,
-): { readonly to: string | null; readonly text: string } | null {
+): {
+  readonly to: string | null;
+  readonly environmentId: string | null;
+  readonly text: string;
+} | null {
   const id = resolveT3McpToolId(toolName);
   if (id !== "message_child_bot" && id !== "message_bot" && id !== "report_to_parent") return null;
   const fields = typeof input === "object" && input !== null ? (input as SummaryInput) : {};
   const text = typeof fields.message === "string" ? fields.message : "";
-  if (id === "report_to_parent") return { to: null, text };
-  return typeof fields.projectId === "string" ? { to: fields.projectId, text } : null;
+  if (id === "report_to_parent") return { to: null, environmentId: null, text };
+  if (typeof fields.projectId !== "string") return null;
+  const environmentId = typeof fields.environmentId === "string" ? fields.environmentId : null;
+  return { to: fields.projectId, environmentId, text };
 }
 
 type SummaryInput = Readonly<Record<string, unknown>>;
