@@ -1320,6 +1320,16 @@ const RelayServerGroup = HttpApiGroup.make("server")
         error: RelayAuthAndInternalErrors,
       },
     ).annotate(OpenApi.Summary, "Update an environment's link preferences"),
+    HttpApiEndpoint.post(
+      "accountEnvironments",
+      "/v1/environments/:environmentId/account-environments",
+      {
+        params: Schema.Struct({ environmentId: EnvironmentId }),
+        payload: RelayAccountEnvironmentsRequest,
+        success: RelayListEnvironmentsResponse,
+        error: RelayAuthAndInternalErrors,
+      },
+    ).annotate(OpenApi.Summary, "List the machines on the account an environment is linked to"),
     HttpApiEndpoint.post("refreshBotWidgets", "/v1/environments/:environmentId/widgets/refresh", {
       params: Schema.Struct({ environmentId: EnvironmentId }),
       success: RelayRefreshBotWidgetsResponse,

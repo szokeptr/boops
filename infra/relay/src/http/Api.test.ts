@@ -42,10 +42,15 @@ import {
   RelayEnvironmentLinkRequest,
 } from "@t3tools/contracts/relay";
 import { relayProtectedErrorMessage } from "@t3tools/client-runtime/relay";
-import { RELAY_MANAGED_TUNNEL_RECOVERY_TYP, signRelayJwt } from "@t3tools/shared/relayJwt";
+import {
+  RELAY_ACCOUNT_ENVIRONMENTS_TYP,
+  RELAY_MANAGED_TUNNEL_RECOVERY_TYP,
+  signRelayJwt,
+} from "@t3tools/shared/relayJwt";
 
 import {
   RELAY_HTTP_ROUTER_CONFIG,
+  listAccountEnvironments,
   recoverEnvironmentTunnelRecord,
   registerEnvironmentTunnelRecovery,
   relayDpopFailureReason,
@@ -1074,6 +1079,80 @@ describe("relay managed tunnel recovery", () => {
       ),
     );
   });
+});
+
+describe("relay account environments", () => {
+  it.effect("lists an account's machines only for one that proves its own link to it", () =>
+    Effect.gen(function* () {
+      const newKeys = () =>
+        NodeCrypto.generateKeyPairSync("ed25519", {
+          privateKeyEncoding: { format: "pem", type: "pkcs8" },
+          publicKeyEncoding: { format: "pem", type: "spki" },
+        });
+      const keyPair = newKeys();
+      let linkedKey = keyPair.publicKey;
+      const issuedAt = Math.floor((yield* DateTime.now).epochMilliseconds / 1_000);
+      const layer = Layer.mergeAll(
+        NodeCryptoLayer.layer,
+        Layer.succeed(RelayConfiguration.RelayConfiguration, relaySettings),
+        Layer.mock(EnvironmentLinks.EnvironmentLinks, {
+          getForUser: ({ userId, environmentId }) =>
+            Effect.sync(() =>
+              userId === "user-1" && environmentId === "environment-1"
+                ? ({ environmentPublicKey: linkedKey } as never)
+                : null,
+            ),
+          listForUser: () => Effect.succeed([{ environmentId: "environment-2" }] as never),
+        }),
+      );
+      const signedAsk = Effect.fnUntraced(function* (
+        claims: Readonly<Record<string, string>>,
+        options: { readonly privateKey?: string; readonly cloudUserId?: string },
+      ) {
+        const cloudUserId = options.cloudUserId ?? "user-1";
+        return yield* listAccountEnvironments({
+          environmentId: "environment-1",
+          environmentPublicKey: keyPair.publicKey,
+          cloudUserId,
+          proof: yield* signRelayJwt({
+            privateKey: options.privateKey ?? keyPair.privateKey,
+            typ: RELAY_ACCOUNT_ENVIRONMENTS_TYP,
+            payload: {
+              iss: "t3-env:environment-1",
+              aud: "https://relay.example.test",
+              sub: "environment-1",
+              jti: "account-environments-proof",
+              iat: issuedAt,
+              exp: issuedAt + 60,
+              environmentId: "environment-1",
+              cloudUserId,
+              ...claims,
+            },
+          }),
+        });
+      });
+      const ask = (
+        claims: Parameters<typeof signedAsk>[0] = {},
+        options: Parameters<typeof signedAsk>[1] = {},
+      ) => signedAsk(claims, options).pipe(Effect.provide(layer));
+      const listed = { environments: [{ environmentId: "environment-2" }] };
+      expect(yield* ask()).toEqual(listed);
+      const refused = [
+        // Linked to user-1, asking about someone else's machines.
+        ask({}, { cloudUserId: "user-2" }),
+        ask({ cloudUserId: "user-2" }),
+        ask({ environmentId: "environment-2" }),
+        ask({ aud: "https://elsewhere.example.test" }),
+        ask({}, { privateKey: newKeys().privateKey }),
+      ];
+      for (const attempt of refused) {
+        expect(yield* Effect.flip(attempt)).toMatchObject({ _tag: "Unauthorized" });
+      }
+      // The link now belongs to a reinstalled machine with another key.
+      linkedKey = newKeys().publicKey;
+      expect(yield* Effect.flip(ask())).toMatchObject({ _tag: "Unauthorized" });
+    }),
+  );
 });
 
 describe("relay environment unlink", () => {

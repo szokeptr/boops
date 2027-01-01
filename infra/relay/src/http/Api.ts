@@ -49,6 +49,8 @@ import {
   RelayEnvironmentPrincipal,
   type RelayEnvironmentConnectRequest,
   type RelayManagedEndpointOrigin,
+  RelayAccountEnvironmentsProofPayload,
+  type RelayAccountEnvironmentsRequest,
   RelayManagedEndpointRecoveryProofPayload,
   type RelayDpopAccessTokenScope,
   RelayInternalError,
@@ -56,6 +58,7 @@ import {
 } from "@t3tools/contracts/relay";
 import {
   normalizeRelayIssuer,
+  RELAY_ACCOUNT_ENVIRONMENTS_TYP,
   RELAY_MANAGED_TUNNEL_RECOVERY_TYP,
   verifyRelayJwt,
 } from "@t3tools/shared/relayJwt";
@@ -616,6 +619,40 @@ export const verifyEnvironmentTunnelRecoveryProof = Effect.fn(
     return yield* new HttpApiError.Unauthorized({});
   }
 });
+
+/** The machines on an account, for an environment that proves it is linked to that account. */
+export const listAccountEnvironments = Effect.fn("relay.api.server.listAccountEnvironments")(
+  function* (
+    input: RelayAccountEnvironmentsRequest & {
+      readonly environmentId: string;
+      readonly environmentPublicKey: string;
+    },
+  ) {
+    const config = yield* RelayConfiguration.RelayConfiguration;
+    const links = yield* EnvironmentLinks.EnvironmentLinks;
+    const verified = yield* verifyRelayJwt(RelayAccountEnvironmentsProofPayload, {
+      publicKey: input.environmentPublicKey,
+      token: input.proof,
+      typ: RELAY_ACCOUNT_ENVIRONMENTS_TYP,
+      issuer: `t3-env:${input.environmentId}`,
+      audience: normalizeRelayIssuer(config.relayIssuer),
+    }).pipe(Effect.mapError(() => new HttpApiError.Unauthorized({})));
+    const link = yield* links.getForUser({
+      userId: input.cloudUserId,
+      environmentId: input.environmentId,
+    });
+    if (
+      verified.environmentId !== input.environmentId ||
+      verified.sub !== input.environmentId ||
+      verified.cloudUserId !== input.cloudUserId ||
+      link === null ||
+      link.environmentPublicKey !== input.environmentPublicKey
+    ) {
+      return yield* new HttpApiError.Unauthorized({});
+    }
+    return { environments: yield* links.listForUser({ userId: input.cloudUserId }) };
+  },
+);
 
 export const registerEnvironmentTunnelRecovery = Effect.fn(
   "relay.api.server.registerEnvironmentTunnelRecovery",
@@ -1393,6 +1430,18 @@ export const layerServerApi = HttpApiBuilder.group(
             holdWebhooksWhileOffline: payload.holdWebhooksWhileOffline,
           });
           return payload;
+        }, mapRelayCommonApiErrors("not_authorized")),
+      )
+      .handle(
+        "accountEnvironments",
+        Effect.fn("relay.api.server.accountEnvironments")(function* ({ params, payload }) {
+          yield* requireOwnEnvironment(params.environmentId);
+          const principal = yield* RelayEnvironmentPrincipal;
+          return yield* listAccountEnvironments({
+            ...payload,
+            environmentId: params.environmentId,
+            environmentPublicKey: principal.environmentPublicKey,
+          });
         }, mapRelayCommonApiErrors("not_authorized")),
       )
       .handle(
