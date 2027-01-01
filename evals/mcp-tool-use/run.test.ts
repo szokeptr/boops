@@ -336,7 +336,7 @@ it("rebuilds the template from this checkout and sends a child Boops' task promp
   assert.equal(base.environment.cwd, "/home/user/app");
   assert.include(system[2], "model named Sonnet 5.5. The exact model ID is claude-sonnet-5-5.");
   const deferred = system[2]?.split("Load them first:\n")[1]?.split("\n\n")[0]?.split("\n") ?? [];
-  assert.includeMembers(deferred, ["Monitor", "mcp__boops__delegate_task"]);
+  assert.includeMembers(deferred, ["Monitor", "mcp__boops__task_status"]);
   assert.notInclude(deferred, "mcp__boops__retired_tool");
   // A delegated child is never offered the tools T3 hides from subagents.
   assert.include(deferred, "mcp__boops__watch_pull_request");

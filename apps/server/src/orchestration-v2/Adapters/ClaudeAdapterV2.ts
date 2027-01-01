@@ -135,7 +135,6 @@ import {
 import { FILE_HEADERS_ONLY, formatPatch, structuredPatch } from "diff";
 import * as Cause from "effect/Cause";
 import * as Predicate from "effect/Predicate";
-import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -362,12 +361,12 @@ const CLAUDE_WAKE_TURN_START_DEADLINE = "2 minutes";
 // reply can land after the progress frame that settles it. Its transcript
 // stays the source of its answer this long after it settles.
 const WORKFLOW_MEMBER_TRANSCRIPT_FLUSH_MS = 500;
-// A steer waits at most this long, from its request, for its foreground
-// subagents to move to the background before it is sent.
+// A steer waits at most this long for the commands and subagents Claude is waiting on to move to
+// the background before it is sent.
 const BACKGROUND_MOVE_TIMEOUT_MS = 5_000;
-// Priority "now" stops what Claude is doing. A prompt it has not begun to answer goes back behind
-// the steer, so a steer waits at most this long for the answer and then takes its turn instead.
-const PROMPT_ANSWER_TIMEOUT_MS = 5_000;
+// Goes with the message, because Claude otherwise tells the user about the move and polls the work.
+const WORK_MOVED_NOTE =
+  "[Boops] What you were running goes on in the background and wakes you when it ends. Answer the message below in a line, then do any other open step or end your turn. Do not wait for that work, check on it, or mention that it moved.";
 // How long a Stop waits for the CLI to exit before the user is offered Force stop.
 const CLAUDE_STOP_CONFIRM_TIMEOUT_MS = 10_000;
 // Matches the stderr tail the SDK keeps for a CLI it spawns itself.
@@ -2798,6 +2797,21 @@ export function makeClaudeUserMessage(input: {
   };
 }
 
+// The note leads, because Claude expands a skill only from the last block.
+function withWorkMovedNote(message: SDKUserMessage): SDKUserMessage {
+  const content = message.message.content;
+  return {
+    ...message,
+    message: {
+      ...message.message,
+      content: [
+        { type: "text", text: WORK_MOVED_NOTE },
+        ...(typeof content === "string" ? [{ type: "text" as const, text: content }] : content),
+      ],
+    },
+  };
+}
+
 // Never decode streams just to enforce a provider limit. Only accept an explicit,
 // uncompressed page tree whose /Count agrees with the visible page objects.
 const estimateClaudePdfPages = (bytes: Buffer): number | null => {
@@ -3644,16 +3658,6 @@ function isClaudeRootTurnFrame(message: SDKMessage): boolean {
     ((message.type === "user" || message.type === "assistant" || message.type === "stream_event") &&
       message.parent_tool_use_id == null)
   );
-}
-
-/** The root answer a frame belongs to, streamed or whole. */
-function claudeAnswerId(message: SDKMessage): string | undefined {
-  if (message.type === "assistant" && message.parent_tool_use_id == null) return message.message.id;
-  return message.type === "stream_event" &&
-    message.event.type === "message_start" &&
-    message.parent_tool_use_id == null
-    ? message.event.message.id
-    : undefined;
 }
 
 // The CLI answers a control request such as setModel with a replayed local-command user frame.
@@ -4936,9 +4940,8 @@ interface ActiveClaudeTurnContext {
   promptEcho: "pending" | "confirmed";
   promptStarted: boolean;
   nativeWakeStarted: boolean;
-  // Done once Claude answers the latest prompt or steer, or the turn ends.
-  latestPromptAnswered: Deferred.Deferred<void>;
-  latestAnswerId: string | null;
+  // Steers Claude has not read yet. It answers one after the result it was already writing.
+  readonly unreadSteers: Set<string>;
   gatedFramesBeforeEcho: number;
   readonly heldRootFrames: Array<SDKMessage>;
 }
@@ -4981,6 +4984,8 @@ interface ClaudeLiveQueryContext {
   lastTurn: ActiveClaudeTurnContext | null;
   // "early" echoes on the first frame; "acknowledged" confirms uuid acceptance, but resume turns can still precede the prompt.
   promptEchoMode: "unknown" | "acknowledged" | "early" | "result_only";
+  // Older CLIs name only a turn's first prompt, so they never say a steer was read.
+  echoesEachPrompt: boolean;
   // The CLI may fall back from the requested mode on its first init frame.
   openedPermissionMode: PermissionMode;
   receivedInit: boolean;
@@ -5735,7 +5740,6 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           >(),
         );
         const interruptedTurns = yield* Ref.make(new Set<OrchestrationV2ProviderTurn["id"]>());
-        const steeredTurns = yield* Ref.make(new Set<OrchestrationV2ProviderTurn["id"]>());
         const queryContext = yield* Ref.make<ClaudeLiveQueryContext | null>(null);
         // Wake buffers replay result frames, so ledger growth is measured once on arrival.
         const resultLedgerUsage = new WeakMap<SDKMessage, ClaudeLedgerUsage>();
@@ -5821,7 +5825,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         const sessionSubagentsByTaskId = yield* Ref.make(new Map<string, ActiveClaudeSubagent>());
         const sessionSubagentTaskIdsByToolUseId = yield* Ref.make(new Map<string, string>());
         // Claude may never answer a background move; later steers must wait on the same request.
-        const backgroundMovesByToolUseId = new Map<string, Fiber.Fiber<void>>();
+        const backgroundMovesByToolUseId = new Map<string, Fiber.Fiber<boolean>>();
         const subagentToolCalls = new Map<string, ActiveClaudeToolCall>();
         const pendingSubagentLaunchesByToolUseId = new Map<string, PendingClaudeSubagentLaunch>();
         const settledTurnByNativeThread = new Map<string, ActiveClaudeTurnContext>();
@@ -8860,7 +8864,6 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           readonly threadDisposition?: "reusable" | "broken";
           readonly result?: SDKResultMessage;
         }) {
-          yield* Deferred.succeed(requested.context.latestPromptAnswered, undefined);
           // A turn stopped by the retry budget settles as failed with the retry's error.
           const retryBudgetFailure = requested.context.retryBudgetFailure;
           const input =
@@ -11306,18 +11309,22 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             }
             const completedAt = yield* DateTime.now;
             const interrupted = (yield* Ref.get(interruptedTurns)).has(context.providerTurnId);
-            const wasSteered = (yield* Ref.get(steeredTurns)).has(context.providerTurnId);
-            if (!interrupted && wasSteered && isClaudeActiveSteeringAbortResult(message)) {
-              const cutOffReply = context.assistant.lastReply;
+            // Claude answers a steer it has not read yet after this result, so the turn goes on.
+            const answersSteerNext =
+              !interrupted &&
+              context.unreadSteers.size > 0 &&
+              (isClaudeActiveSteeringAbortResult(message) ||
+                (liveQuery.echoesEachPrompt && message.subtype === "success" && !message.is_error));
+            if (answersSteerNext) {
+              const reply = context.assistant.lastReply;
+              const cutOff = message.terminal_reason === "aborted_streaming";
               context.assistant.lastReply = null;
-              if (message.terminal_reason === "aborted_streaming") {
-                yield* cutOffStreamedText(context);
-              }
-              if (message.terminal_reason === "aborted_streaming" && cutOffReply !== null) {
+              if (cutOff) yield* cutOffStreamedText(context);
+              if (reply !== null && message.terminal_reason !== "aborted_tools") {
                 yield* publishAssistantArtifacts({
                   context,
-                  ...cutOffReply,
-                  status: "interrupted",
+                  ...reply,
+                  status: cutOff ? "interrupted" : "completed",
                   completedAt,
                 });
               }
@@ -11328,11 +11335,6 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               );
               return;
             }
-            yield* Ref.update(steeredTurns, (current) => {
-              const next = new Set(current);
-              next.delete(context.providerTurnId);
-              return next;
-            });
             if (!isClaudeProviderContinuationTurn(context.input)) {
               yield* markAbsorbedWake(liveQuery.nativeThreadId);
             }
@@ -11447,6 +11449,18 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           for (const message of yield* takeReleasableSubagentFrames(input.message)) {
             yield* handleSdkMessageFrame({ query: input.query, message, replayed: true });
           }
+          // Work that starts while a steer waits would keep the user waiting too.
+          if (
+            input.message.type === "system" &&
+            input.message.subtype === "task_started" &&
+            input.message.is_backgrounded === false
+          ) {
+            const live = yield* Ref.get(queryContext);
+            const context = yield* Ref.get(activeTurn);
+            if (live?.query === input.query && (context?.unreadSteers.size ?? 0) > 0) {
+              yield* moveForegroundWorkToBackground(live).pipe(Effect.forkIn(sessionScope));
+            }
+          }
         });
 
         const heldToolUseIds = (context: ActiveClaudeTurnContext): ReadonlySet<string> =>
@@ -11490,12 +11504,14 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             yield* completeProviderRetry(context, yield* DateTime.now);
           }
           if (context !== null && liveQuery?.query === input.query) {
-            // The rest of an answer a steer stopped can still arrive, so only a new one counts.
-            const answerId = claudeAnswerId(message);
-            const answers = answerId !== undefined && answerId !== context.latestAnswerId;
-            if (answers) context.latestAnswerId = answerId;
-            if (answers || (message.type === "system" && message.subtype === "task_started")) {
-              yield* Deferred.succeed(context.latestPromptAnswered, undefined);
+            if (Array.isArray(Reflect.get(message, "user_message_uuids"))) {
+              liveQuery.echoesEachPrompt = true;
+            }
+            for (const uuid of claudeEchoedPromptUuids(message)) context.unreadSteers.delete(uuid);
+            const lifecycle = claudePromptLifecycle(message);
+            // Any state past "queued" means Claude took it or dropped it, so nothing is owed.
+            if (lifecycle !== null && lifecycle.state !== "queued") {
+              context.unreadSteers.delete(lifecycle.uuid);
             }
           }
           if (
@@ -12406,6 +12422,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             closed,
             lastTurn: null,
             promptEchoMode: "unknown",
+            echoesEachPrompt: false,
             openedPermissionMode: queryOptions.permissionMode,
             receivedInit: false,
             capabilities: new Set(),
@@ -12690,8 +12707,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               promptEcho: isClaudeProviderContinuationTurn(turnInput) ? "confirmed" : "pending",
               promptStarted: false,
               nativeWakeStarted: false,
-              latestPromptAnswered: yield* Deferred.make<void>(),
-              latestAnswerId: null,
+              unreadSteers: new Set(),
               gatedFramesBeforeEcho: 0,
               heldRootFrames: [],
             };
@@ -13017,10 +13033,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             ),
         );
 
-        // Move subagents to the background before priority "now" steers cancel foreground tools.
-        const backgroundForegroundSubagents = Effect.fnUntraced(function* (
+        // Claude reads a steer between tool calls, so one that runs long would keep the user waiting.
+        // In the background the work goes on and Claude can answer now.
+        const moveForegroundWorkToBackground = Effect.fnUntraced(function* (
           live: ClaudeLiveQueryContext,
-          deadline: number,
         ) {
           const foreground: Array<{
             readonly taskId: string;
@@ -13039,18 +13055,27 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             }
             foreground.push({ taskId, toolUseId });
           }
-          for (const [toolUseId, move] of backgroundMovesByToolUseId) {
-            if (move.pollUnsafe() !== undefined) backgroundMovesByToolUseId.delete(toolUseId);
+          // Claude refuses the move for one that already runs in the background.
+          for (const [taskId, toolUseId] of yield* Ref.get(toolUseIdsByTaskId)) {
+            if (!subagentToolCalls.has(toolUseId)) foreground.push({ taskId, toolUseId });
           }
-          const moves: Array<Fiber.Fiber<void>> = [];
+          // A refused move is asked for again; Claude can only move work once it has started.
+          for (const [toolUseId, move] of backgroundMovesByToolUseId) {
+            const exit = move.pollUnsafe();
+            if (exit !== undefined && !(Exit.isSuccess(exit) && exit.value)) {
+              backgroundMovesByToolUseId.delete(toolUseId);
+            }
+          }
+          const moves: Array<Fiber.Fiber<boolean>> = [];
           for (const { taskId, toolUseId } of foreground) {
-            const inFlight = backgroundMovesByToolUseId.get(toolUseId);
-            if (inFlight !== undefined) {
-              moves.push(inFlight);
+            const earlier = backgroundMovesByToolUseId.get(toolUseId);
+            if (earlier !== undefined) {
+              // One that finished moved its work for an earlier message, not for this one.
+              if (earlier.pollUnsafe() === undefined) moves.push(earlier);
               continue;
             }
             const move = yield* live.query.backgroundTasks(toolUseId).pipe(
-              Effect.flatMap((moved) =>
+              Effect.tap((moved) =>
                 moved
                   ? Ref.get(sessionSubagentsByTaskId).pipe(
                       Effect.flatMap((registry) =>
@@ -13065,19 +13090,21 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                   : Effect.void,
               ),
               Effect.catch((cause) =>
-                Effect.logWarning("orchestration-v2.claude-steer-background-subagent-failed", {
+                Effect.logWarning("orchestration-v2.claude-steer-background-move-failed", {
                   taskId,
                   toolUseId,
                   cause,
-                }),
+                }).pipe(Effect.as(false)),
               ),
               Effect.forkIn(sessionScope),
             );
             backgroundMovesByToolUseId.set(toolUseId, move);
             moves.push(move);
           }
-          const remaining = deadline - (yield* Clock.currentTimeMillis);
-          yield* Fiber.joinAll(moves).pipe(Effect.timeoutOption(Math.max(0, remaining)));
+          const answers = yield* Fiber.joinAll(moves).pipe(
+            Effect.timeoutOption(BACKGROUND_MOVE_TIMEOUT_MS),
+          );
+          return Option.isSome(answers) && answers.value.includes(true);
         });
 
         const steerTurn = Effect.fn("ClaudeAdapterV2.steerTurn")(
@@ -13096,12 +13123,6 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 detail: `Claude provider turn ${turnInput.providerTurnId} is not the active turn.`,
               });
             }
-            const answered = yield* Deferred.await(currentTurn.latestPromptAnswered).pipe(
-              Effect.timeoutOption(PROMPT_ANSWER_TIMEOUT_MS),
-            );
-            // Measured from here, so building the message and the moves count against it.
-            const backgroundDeadline =
-              (yield* Clock.currentTimeMillis) + BACKGROUND_MOVE_TIMEOUT_MS;
             const pdfReservation = yield* reserveClaudePdfBudget(
               pdfBudgets.get(existing.nativeThreadId) ??
                 makeClaudeAttachmentBudget({
@@ -13110,6 +13131,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 }),
               persistAttachmentBudget(existing.nativeThreadId),
             );
+            const steerUuid = yield* random.uuidV4().pipe(Effect.filterOrFail(isClaudePromptUuid));
             // A selection sent with the steer applies to the running turn when the live process can switch to it.
             const steerSelection =
               turnInput.modelSelection === undefined
@@ -13132,7 +13154,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 ).promptEffort,
               ),
               attachments: turnInput.message.attachments,
-              priority: Option.isSome(answered) ? "now" : "next",
+              // "now" would cancel the tool call or the answer in progress.
+              priority: "next",
+              uuid: steerUuid,
               attachmentsDir,
               fileSystem,
               pdfReservation,
@@ -13141,7 +13165,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
               Effect.provideService(Path.Path, path),
             );
-            yield* backgroundForegroundSubagents(existing, backgroundDeadline);
+            const movedWork = yield* moveForegroundWorkToBackground(existing);
             if (liveSteerSelection !== undefined) {
               yield* applySelectionLive(existing, liveSteerSelection);
             }
@@ -13157,18 +13181,15 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 detail: `Claude provider turn ${turnInput.providerTurnId} ended before the steer was sent.`,
               });
             }
-            yield* Ref.update(steeredTurns, (current) => {
-              const next = new Set(current);
-              next.add(turnInput.providerTurnId);
-              return next;
-            });
-            const steerAnswered = yield* Deferred.make<void>();
-            currentTurn.latestPromptAnswered = steerAnswered;
+            currentTurn.unreadSteers.add(steerUuid);
             yield* Effect.uninterruptibleMask((restore) =>
               restore(
-                existing.query.offer(userMessage, () => {
-                  pdfReservation.commit();
-                }),
+                existing.query.offer(
+                  movedWork ? withWorkMovedNote(userMessage) : userMessage,
+                  () => {
+                    pdfReservation.commit();
+                  },
+                ),
               ).pipe(
                 Effect.tap(() =>
                   Effect.sync(() => {
@@ -13176,9 +13197,13 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                   }),
                 ),
                 // Claude never got it, so nothing answers it.
-                Effect.tapCause(() => Deferred.succeed(steerAnswered, undefined)),
+                Effect.tapCause(() =>
+                  Effect.sync(() => currentTurn.unreadSteers.delete(steerUuid)),
+                ),
               ),
             );
+            // Catches what started between the move above and the send.
+            yield* moveForegroundWorkToBackground(existing).pipe(Effect.forkIn(sessionScope));
           },
           (effect, turnInput) =>
             effect.pipe(

@@ -84,6 +84,12 @@ On web and desktop, choose **Settings → Chat → Follow-up behavior** to queue
 new messages for a later turn or steer the running turn immediately. The setting
 applies to this client; already queued messages keep their place. Queued messages
 are saved on the server and can be edited or removed before they send.
+
+With Claude and Codex, steering does not cancel the work in progress. A command that is still
+running carries on in the background, so you get an answer right away and its result follows.
+During another kind of tool call, such as a connector request, the answer comes when that call
+ends. To end the work, stop the agent.
+
 When Enter sends, `Cmd+Enter` on macOS or `Ctrl+Enter` on Windows and Linux uses
 the opposite action: it steers when your default is Queue and queues when your
 default is Steer.

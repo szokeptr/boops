@@ -1707,7 +1707,7 @@ async function recordClaudeActiveSteeringQuery(input: {
   };
   const offerSteeringPrompts = () => {
     for (let index = 1; index < input.prompts.length; index += 1) {
-      offerPrompt(index, "now");
+      offerPrompt(index, "next");
     }
   };
 

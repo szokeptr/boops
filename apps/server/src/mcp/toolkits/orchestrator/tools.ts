@@ -102,7 +102,9 @@ const DelegateTaskTool = Tool.make("delegate_task", {
 })
   .annotate(Tool.Title, "Delegate a child task")
   .annotate(Tool.Destructive, true)
-  .annotate(Tool.OpenWorld, true);
+  .annotate(Tool.OpenWorld, true)
+  // Behind ToolSearch, a bot starts long work itself before it finds this.
+  .annotate(Tool.Meta, { "anthropic/alwaysLoad": true });
 
 const TaskStatusTool = Tool.make("task_status", {
   description:

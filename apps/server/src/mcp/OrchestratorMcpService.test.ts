@@ -1693,6 +1693,61 @@ describe("OrchestratorMcpService provider resolution", () => {
     }),
   );
 
+  it.effect("closes a secret card when the user writes instead, not when a helper reports", () =>
+    Effect.gen(function* () {
+      const pending = yield* Deferred.make<void>();
+      const returned = yield* Deferred.make<void>();
+      const parent = parentProjection([]);
+      const runId = parent.runs[0]!.id;
+      const items = yield* Ref.make<ReadonlyArray<unknown>>([]);
+      const write = (createdBy: "user" | "agent", ordinal: number) =>
+        Ref.update(items, (all) => [...all, { type: "user_message", createdBy, runId, ordinal }]);
+      const dependencies = Layer.mergeAll(
+        NodeServices.layer,
+        NodeCrypto.layer,
+        Layer.mock(ThreadManagementService.ThreadManagementService)({
+          getThreadRecords: () =>
+            Ref.get(items).pipe(
+              Effect.map((turnItems) => ({ ...parent, turnItems }) as unknown as typeof parent),
+            ),
+          dispatch: (command) => {
+            if (command.type !== "secret_request.record") return Effect.die("Unexpected command");
+            const { turnItemId: id, secretStatus } = command;
+            return Ref.update(items, (all) => [
+              ...all.filter((item) => (item as { id?: unknown }).id !== id),
+              { type: "secret_request", id, secretStatus, runId, ordinal: 2 },
+            ]).pipe(Effect.andThen(Deferred.succeed(pending, undefined)), Effect.as({} as never));
+          },
+        }),
+        ServerSettings.layerTest(),
+        providerRegistryLayer([]),
+        adapterRegistryLayer([]),
+        Layer.mock(ProjectService.ProjectService)({}),
+        Layer.mock(SecretRequests.SecretRequests)({}),
+        Layer.mock(SecretVaults.SecretVaults)({}),
+        Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+        Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+      );
+      yield* Effect.gen(function* () {
+        const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+        yield* write("user", 1);
+        const waiting = yield* service
+          .requestSecret(scope, { label: "Token", reason: "Connect the account." })
+          .pipe(
+            Effect.tap(() => Deferred.succeed(returned, undefined)),
+            Effect.forkChild,
+          );
+        yield* Deferred.await(pending);
+        yield* write("agent", 3);
+        yield* TestClock.adjust("5 seconds");
+        assert.isFalse(yield* Deferred.isDone(returned));
+        yield* write("user", 4);
+        yield* TestClock.adjust("1 second");
+        assert.include(yield* Fiber.join(waiting), { status: "cancelled" });
+      }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(dependencies))));
+    }),
+  );
+
   it.effect(
     "advertises orchestration capability from registered adapters rather than a driver allowlist",
     () =>
@@ -2973,7 +3028,7 @@ describe("OrchestratorMcpService provider resolution", () => {
             })
             .pipe(Effect.forkChild);
           yield* Deferred.await(waiting);
-          // A steered Claude parent cancels the tools/call, which interrupts this fiber.
+          // A stopped parent cancels the tools/call, which interrupts this fiber.
           yield* Fiber.interrupt(call);
           const parent = yield* orchestrator.getThreadProjection(parentThreadId);
           const task = parent.subagents.find((subagent) => subagent.origin === "app_owned");
