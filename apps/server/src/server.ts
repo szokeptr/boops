@@ -77,6 +77,9 @@ import * as ProjectSettingsOverrideSweep from "./provider/ProjectSettingsOverrid
 import * as RemovedCollaborationSweep from "./orchestration-v2/RemovedCollaborationSweep.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
 import * as McpHttpServer from "./mcp/McpHttpServer.ts";
+import * as AccountPeers from "./peerBots/AccountPeers.ts";
+import * as PeerBotsHttp from "./peerBots/http.ts";
+import * as PeerBots from "./peerBots/PeerBots.ts";
 import * as PeerForwarding from "./peer/PeerForwarding.ts";
 import * as RemoteDelegation from "./peer/RemoteDelegation.ts";
 import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
@@ -848,6 +851,7 @@ const layerMakeRoutes = Layer.mergeAll(
       Layer.provide(PullRequestHttp.layer),
       Layer.provide(ProjectHttp.layer),
       Layer.provide(ServerHttp.layerServerEnvironmentHttpApi),
+      Layer.provide(PeerBotsHttp.layer.pipe(Layer.provide(AccountPeers.layer))),
       Layer.provide(WebhookRoute.layer.pipe(Layer.provide(RelayDeliveryProof.layer))),
       Layer.provide(AuthHttp.layerAuthenticatedAuth),
     ),
@@ -880,6 +884,12 @@ const layerMakeRoutes = Layer.mergeAll(
     // The instance every scheduled source shares, by layer memoization.
     Layer.provide(Scheduler.layer),
   ),
+  // Messages waiting for a machine that was offline.
+  Layer.effectDiscard(
+    PeerBots.PeerBots.pipe(
+      Effect.flatMap((peerBots) => ServerActivation.forkParked(peerBots.deliverWaiting)),
+    ),
+  ),
   // Listens on bots' outside chats once the server is active.
   Layer.effectDiscard(
     ChatChannels.ChatChannels.pipe(
@@ -892,6 +902,8 @@ const layerMakeRoutes = Layer.mergeAll(
   ),
   // delegate_task to a linked environment, from /mcp and the follower above.
   Layer.provide(RemoteDelegation.layer.pipe(Layer.provide(ProjectionStoreV2.layer))),
+  // Bots on the account's other machines: from /mcp (our bots) and HTTP (theirs).
+  Layer.provide(PeerBots.layer.pipe(Layer.provide(AccountPeers.layer))),
   // Links agents ask for: shown in a thread from /mcp, answered over WebSocket.
   Layer.provide(PeerLinkRequests.layer),
   // Looks at work Boops cannot see: once when a bot posts it from /mcp, then by the watcher.

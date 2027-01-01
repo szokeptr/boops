@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as BotCalls from "../../../bots/BotCalls.ts";
 import type { BotFamilyError } from "../../../bots/botFamily.ts";
 import * as Bots from "../../../bots/Bots.ts";
+import * as PeerBots from "../../../peerBots/PeerBots.ts";
 import { assertNotLinked } from "../../linkOrigin.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { loadCaller } from "../../threadAccess.ts";
@@ -12,7 +13,7 @@ import { BotToolkit } from "./tools.ts";
 
 const DEFAULT_READ_LIMIT = 20;
 
-/** The calling thread. Bots reach only bots on their own machine. */
+/** The calling thread. Work another machine started through a link reaches no bots here. */
 const callerThread = Effect.gen(function* () {
   const caller = yield* loadCaller();
   yield* assertNotLinked(caller, "reach bots on this machine");
@@ -59,11 +60,12 @@ const mapBotErrors = <A, R>(
 const handlers = {
   create_child_bot: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
-      const parentProjectId = yield* callerBot;
+      const thread = yield* callerThread;
       const bots = yield* Bots.Bots;
       return yield* bots.createChild(
         {
-          parentProjectId,
+          parentProjectId: thread.projectId,
+          fromThreadId: thread.id,
           name: input.name,
           mode: input.mode,
           ...(input.brief === undefined ? {} : { brief: input.brief }),
@@ -74,17 +76,9 @@ const handlers = {
   ),
   list_bots: McpToolAccess.readsAsCaller(() =>
     Effect.gen(function* () {
-      const projectId = yield* callerBot;
-      const bots = yield* Bots.Bots;
-      const reachable = yield* bots.reachableFrom(projectId);
-      return {
-        bots: reachable.map(({ bot, relation }) => ({
-          projectId: bot.id,
-          name: bot.title,
-          relation,
-          archived: bot.archivedAt != null,
-        })),
-      };
+      const thread = yield* callerThread;
+      const peerBots = yield* PeerBots.PeerBots;
+      return yield* peerBots.reachableFrom({ projectId: thread.projectId, threadId: thread.id });
     }).pipe(mapBotErrors),
   ),
   read_child_bot: McpToolAccess.readsAsCaller((input) =>
@@ -101,10 +95,11 @@ const handlers = {
   ),
   message_child_bot: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
-      const parentProjectId = yield* callerBot;
+      const thread = yield* callerThread;
       const bots = yield* Bots.Bots;
       return yield* bots.messageChild({
-        parentProjectId,
+        parentProjectId: thread.projectId,
+        fromThreadId: thread.id,
         childProjectId: input.projectId,
         text: input.message,
       });
@@ -112,20 +107,26 @@ const handlers = {
   ),
   message_bot: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
-      const fromProjectId = yield* callerBot;
-      const bots = yield* Bots.Bots;
-      return yield* bots.messageBot({
-        fromProjectId,
+      const thread = yield* callerThread;
+      const peerBots = yield* PeerBots.PeerBots;
+      return yield* peerBots.message({
+        fromProjectId: thread.projectId,
+        fromThreadId: thread.id,
         toProjectId: input.projectId,
+        environmentId: input.environmentId,
         text: input.message,
       });
     }).pipe(mapBotErrors),
   ),
   report_to_parent: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
-      const childProjectId = yield* callerBot;
+      const thread = yield* callerThread;
       const bots = yield* Bots.Bots;
-      return yield* bots.reportToParent({ childProjectId, text: input.message });
+      return yield* bots.reportToParent({
+        childProjectId: thread.projectId,
+        fromThreadId: thread.id,
+        text: input.message,
+      });
     }).pipe(mapBotErrors),
   ),
   tell_main_conversation: McpToolAccess.actsAsCaller((input) =>

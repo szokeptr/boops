@@ -1,3 +1,8 @@
+import {
+  type BotExchangePeer,
+  botExchangeVerb,
+  SENT_BOT_MESSAGE_LABELS,
+} from "@t3tools/client-runtime/bot-exchange";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
 import type { EnvironmentId, ProjectAvatar } from "@t3tools/contracts";
@@ -6,16 +11,18 @@ import { Fragment, type ReactNode } from "react";
 import { type ColorValue, Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
-import type { ThreadFeedBotExchange, ThreadFeedBotExchangeEntry } from "../../lib/threadActivity";
+import type { ThreadFeedBotExchange } from "../../lib/threadActivity";
 import { useProject } from "../../state/entities";
 import { BotAvatarSlot } from "../bots/BotAvatarSlot";
 import { ThreadDisclosureChevron } from "./thread-work-log";
 
-type Peer = ThreadFeedBotExchange["peers"][number];
+type Peer = BotExchangePeer;
 
 function usePeerProject(environmentId: EnvironmentId, peer: Peer) {
   return useProject(
-    peer.projectId === null ? null : scopeProjectRef(environmentId, peer.projectId),
+    peer.projectId === null
+      ? null
+      : scopeProjectRef(peer.environmentId ?? environmentId, peer.projectId),
   );
 }
 
@@ -40,21 +47,6 @@ function peerKey(peer: Peer, index: number): string {
   return peer.projectId ?? peer.name ?? String(index);
 }
 
-/** What the pill says: the send in flight until the other bot answers, then the talk. */
-function exchangeVerb(entries: ReadonlyArray<ThreadFeedBotExchangeEntry>): string {
-  if (entries.some((entry) => entry.kind === "message" && entry.message.role === "user")) {
-    return "Talked with";
-  }
-  const last = entries.findLast((entry) => entry.kind === "sent");
-  return last?.kind !== "sent"
-    ? "Talked with"
-    : last.status === "sending"
-      ? "Messaging"
-      : last.status === "failed"
-        ? "Couldn't message"
-        : "Messaged";
-}
-
 /** Talk between this bot and its parent or child bot, folded to a pill that opens a mini thread. */
 export function ThreadBotExchangeRow(props: {
   readonly environmentId: EnvironmentId;
@@ -66,7 +58,7 @@ export function ThreadBotExchangeRow(props: {
   readonly renderMarkdown: (text: string) => ReactNode;
 }) {
   const { entry, expanded } = props;
-  const verb = exchangeVerb(entry.entries);
+  const verb = botExchangeVerb(entry.entries);
   const count = entry.entries.length;
   return (
     <View className="mb-5">
@@ -120,6 +112,11 @@ export function ThreadBotExchangeRow(props: {
               item.kind === "message" && item.message.role === "user"
                 ? presentation?.bot
                 : undefined;
+            const sender = bot?.undelivered ? undefined : bot;
+            const label =
+              SENT_BOT_MESSAGE_LABELS[
+                item.kind === "sent" ? item.status : bot?.undelivered ? "failed" : "sent"
+              ];
             const text = item.kind === "sent" ? item.text : (presentation?.text ?? "");
             return (
               <View
@@ -127,7 +124,7 @@ export function ThreadBotExchangeRow(props: {
                 className="min-w-0 gap-1"
               >
                 <View className="flex-row items-center gap-1.5">
-                  {bot === undefined ? (
+                  {sender === undefined ? (
                     <BotAvatarSlot
                       avatar={props.bot.avatar}
                       name={props.bot.name}
@@ -135,16 +132,14 @@ export function ThreadBotExchangeRow(props: {
                       size={16}
                     />
                   ) : (
-                    <PeerAvatar environmentId={props.environmentId} peer={bot} />
+                    <PeerAvatar environmentId={props.environmentId} peer={sender} />
                   )}
                   <Text numberOfLines={1} className="shrink font-t3-medium text-xs text-foreground">
-                    {bot?.name ?? props.bot.name}
+                    {sender?.name ?? props.bot.name}
                   </Text>
-                  {item.kind === "sent" && item.status !== "sent" ? (
-                    <Text className="text-xs text-foreground-muted">
-                      {item.status === "sending" ? "Sending…" : "Not delivered"}
-                    </Text>
-                  ) : null}
+                  {label === null ? null : (
+                    <Text className="text-xs text-foreground-muted">{label}</Text>
+                  )}
                 </View>
                 <View className="min-w-0 pl-[22px]">{props.renderMarkdown(text)}</View>
               </View>

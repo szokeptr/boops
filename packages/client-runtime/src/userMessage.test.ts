@@ -288,7 +288,13 @@ describe("resolveUserMessagePresentation", () => {
       text: "Dana ran 14 km.",
       attribution: "bot",
       routine: undefined,
-      bot: { name: "Pace", projectId: "pace", background: false },
+      bot: {
+        name: "Pace",
+        projectId: "pace",
+        environmentId: null,
+        undelivered: false,
+        background: false,
+      },
     });
     // The bot's own heartbeat thread is labelled by that thread, not by the bot.
     expect(
@@ -302,7 +308,13 @@ describe("resolveUserMessagePresentation", () => {
     ).toMatchObject({
       text: "The visa form is due Friday.",
       attribution: "bot",
-      bot: { name: "From Heartbeat", projectId: "wren", background: true },
+      bot: {
+        name: "From Heartbeat",
+        projectId: "wren",
+        environmentId: null,
+        undelivered: false,
+        background: true,
+      },
     });
     // Older messages carried the routing line in their text.
     for (const routing of [

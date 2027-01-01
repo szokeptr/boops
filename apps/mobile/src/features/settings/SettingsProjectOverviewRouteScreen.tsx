@@ -525,7 +525,7 @@ function ProjectOverviewContent(props: {
             subtitle={
               offline
                 ? "Connect every machine with this project to change this."
-                : "Lets this bot and every other bot on this machine message each other. Without it, a bot reaches only its parent, the bots it created, and its siblings."
+                : "Lets this bot and every other bot message each other, on this machine and on your other machines in Boops Connect. Without it, a bot reaches only its parent, the bots it created, and its siblings."
             }
             value={allMembers.every((member) => member.talksWithAnyBot === true)}
             disabled={isOrganizing || offline}

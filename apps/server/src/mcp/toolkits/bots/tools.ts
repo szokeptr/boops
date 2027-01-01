@@ -5,6 +5,7 @@ import {
   BotMcpEndCallResult,
   BotMcpListBotsResult,
   BotMcpMessageBotInput,
+  BotMcpMessageBotResult,
   BotMcpMessageChildInput,
   BotMcpReadChildInput,
   BotMcpReadChildResult,
@@ -20,6 +21,7 @@ import { Tool, Toolkit } from "effect/ai";
 import * as BotCalls from "../../../bots/BotCalls.ts";
 import * as Bots from "../../../bots/Bots.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
+import * as PeerBots from "../../../peerBots/PeerBots.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
 const dependencies = [
@@ -27,6 +29,8 @@ const dependencies = [
   ThreadManagementService.ThreadManagementService,
   Bots.Bots,
 ];
+
+const peerDependencies = [...dependencies, PeerBots.PeerBots];
 
 const EndCallTool = Tool.make("end_call", {
   description:
@@ -56,11 +60,11 @@ const CreateChildBotTool = Tool.make("create_child_bot", {
 
 const ListBotsTool = Tool.make("list_bots", {
   description:
-    "List the other bots you can message: your parent, the bots you created, your siblings, and any bot that talks with any bot.",
+    "List the other bots you can message: your parent, the bots you created, your siblings, and any bot that talks with any bot, also on the user's other machines (`machine`).",
   success: BotMcpListBotsResult,
   failure: OrchestratorMcpFailure,
   failureMode: "return",
-  dependencies,
+  dependencies: peerDependencies,
 })
   .annotate(Tool.Title, "List bots")
   .annotate(Tool.Readonly, true)
@@ -95,12 +99,12 @@ const MessageChildBotTool = Tool.make("message_child_bot", {
 
 const MessageBotTool = Tool.make("message_bot", {
   description:
-    "Send a message to another bot from list_bots, into its conversation, as yourself. It is queued behind its current turn, and its answer comes back the same way. Never write into another bot's threads with thread tools.",
+    "Send a message to another bot from list_bots, into its conversation, as yourself. It is queued behind its current turn, and its answer comes back the same way. For a bot with a `machine`, pass its environmentId. `waiting` means that machine could not take it yet and gets it later. Never write into another bot's threads with thread tools.",
   parameters: BotMcpMessageBotInput,
-  success: BotMcpDelivery,
+  success: BotMcpMessageBotResult,
   failure: OrchestratorMcpFailure,
   failureMode: "return",
-  dependencies,
+  dependencies: peerDependencies,
 })
   .annotate(Tool.Title, "Message a bot")
   .annotate(Tool.Destructive, false)

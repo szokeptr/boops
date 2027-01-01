@@ -30,6 +30,8 @@ machine running the bot must stay online; there is nothing else to host.
   providers without their own sandbox, such requests wait for your approval in the thread.
 - The bot sees only connectors you shared with chats. See
   [Share a connection with chats](./connectors.md#share-a-connection-with-chats).
+- While it is connected, the bot cannot start a talk with a bot on
+  [another machine](./project-settings.md#let-bots-talk-to-each-other). It can still answer one.
 - The bot's memory and files are the same in every chat. Only add it to chats you would share them
   with.
 

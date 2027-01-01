@@ -307,6 +307,20 @@ export const RelayCustomAddressResponse = Schema.Union([
 ]);
 export type RelayCustomAddressResponse = typeof RelayCustomAddressResponse.Type;
 
+/** An environment asks which machines are on the account it is linked to. */
+export const RelayAccountEnvironmentsProofPayload = Schema.Struct({
+  ...RelaySignedJwtRegisteredClaims,
+  environmentId: EnvironmentId,
+  cloudUserId: TrimmedNonEmptyString,
+});
+export type RelayAccountEnvironmentsProofPayload = typeof RelayAccountEnvironmentsProofPayload.Type;
+
+export const RelayAccountEnvironmentsRequest = Schema.Struct({
+  cloudUserId: TrimmedNonEmptyString,
+  proof: TrimmedNonEmptyString,
+});
+export type RelayAccountEnvironmentsRequest = typeof RelayAccountEnvironmentsRequest.Type;
+
 export const RelayManagedEndpointRecoveryProofPayload = Schema.Union([
   Schema.Struct({
     ...RelaySignedJwtRegisteredClaims,

@@ -16,6 +16,9 @@ export const RELAY_HEALTH_RESPONSE_TYP = "t3-env-health+jwt";
 export const RELAY_ACTIVITY_PUBLISH_TYP = "t3-env-activity+jwt";
 export const RELAY_MANAGED_TUNNEL_RECOVERY_TYP = "t3-env-managed-tunnel-recovery+jwt";
 export const RELAY_CUSTOM_ADDRESS_TYP = "t3-env-custom-address+jwt";
+export const RELAY_ACCOUNT_ENVIRONMENTS_TYP = "t3-env-account-environments+jwt";
+/** One environment's request to another on the same account; the relay never sees it. */
+export const PEER_BOTS_TYP = "boops-peer-bots+jwt";
 export const RELAY_HOOK_DELIVERY_TYP = "t3-relay-hook-delivery+jwt";
 export const RELAY_HOOK_DELIVERY_HEADER = "x-t3-relay-delivery";
 

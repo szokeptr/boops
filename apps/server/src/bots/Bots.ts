@@ -40,6 +40,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { BotFamilyError, reachableBots } from "./botFamily.ts";
+import * as BotTurnTrust from "./BotTurnTrust.ts";
 import { latestReactableMessage } from "./reactionTarget.ts";
 
 export class BotHomeFolderError extends Schema.TaggedError<BotHomeFolderError>()(
@@ -80,6 +81,8 @@ export class BotCreateError extends Schema.TaggedError<BotCreateError>()("BotCre
 
 export interface BotCreateChildInput {
   readonly parentProjectId: ProjectId;
+  /** The thread the parent creates it from. */
+  readonly fromThreadId: ThreadId;
   readonly name: string;
   /** Defaults to the parent's model. */
   readonly modelSelection?: ModelSelection;
@@ -152,6 +155,7 @@ export class Bots extends Context.Service<
     }) => Effect.Effect<ReadonlyArray<BotFamilyMessage>, BotFamilyError>;
     readonly messageChild: (input: {
       readonly parentProjectId: ProjectId;
+      readonly fromThreadId: ThreadId;
       readonly childProjectId: ProjectId;
       readonly text: string;
     }) => Effect.Effect<BotMcpDelivery, BotFamilyError>;
@@ -165,12 +169,30 @@ export class Bots extends Context.Service<
     /** Posts into another bot's conversation, labelled with the sender and how to answer. */
     readonly messageBot: (input: {
       readonly fromProjectId: ProjectId;
+      readonly fromThreadId: ThreadId;
       readonly toProjectId: ProjectId;
       readonly text: string;
+    }) => Effect.Effect<BotMcpDelivery, BotFamilyError>;
+    /**
+     * Posts a message about a bot on another machine: one that bot sent, or why this bot's own
+     * message to it was not delivered. Posting the same `id` again changes nothing.
+     */
+    readonly postFromMachine: (input: {
+      readonly id: string;
+      readonly toProjectId: ProjectId;
+      readonly from: {
+        readonly projectId: ProjectId;
+        readonly name: string;
+        readonly machine: NonNullable<BotMessageOrigin["machine"]>;
+      };
+      readonly text: string;
+      readonly confined?: boolean;
+      readonly undelivered?: boolean;
     }) => Effect.Effect<BotMcpDelivery, BotFamilyError>;
     /** Posts into the parent's conversation, labelled as from the child. */
     readonly reportToParent: (input: {
       readonly childProjectId: ProjectId;
+      readonly fromThreadId: ThreadId;
       readonly text: string;
     }) => Effect.Effect<BotMcpDelivery, BotFamilyError>;
     /**
@@ -246,7 +268,7 @@ const READ_TEXT_MAX_CHARS = 4_000;
 
 interface Kickoff {
   readonly text: string;
-  /** The parent's conversation, when another bot starts this one. */
+  /** The parent's thread, when another bot starts this one. */
   readonly senderThreadId?: ThreadId;
 }
 
@@ -258,6 +280,7 @@ const make = Effect.gen(function* () {
   const routines = yield* ScheduledTaskService.ScheduledTaskService;
   const random = yield* SecureRandom.SecureRandom;
   const settings = yield* ServerSettings.ServerSettingsService;
+  const trust = yield* BotTurnTrust.BotTurnTrust;
 
   // Non-recursive mkdir atomically claims a slug; a taken one moves on to `<slug>-2`.
   const claimHome = Effect.fn("Bots.claimHome")(function* (name: string) {
@@ -435,32 +458,23 @@ const make = Effect.gen(function* () {
     return child;
   });
 
-  const postInto = Effect.fn("Bots.postInto")(function* (input: {
+  const send = (input: {
+    readonly id: string;
     readonly to: Project;
-    readonly from: Project;
-    readonly relation: BotMessageOrigin["relation"];
+    readonly threadId: ThreadId;
+    readonly bot: BotMessageOrigin;
+    readonly senderThreadId?: ThreadId;
     readonly text: string;
-    /** A background thread's post names that thread; another bot's names the bot. */
-    readonly sender?: { readonly threadId: ThreadId; readonly name: string };
-  }) {
-    const threadId = yield* conversationOf(input.to);
-    const senderThreadId = input.sender?.threadId ?? (yield* conversationOf(input.from));
-    const id = yield* random
-      .uuidV4()
-      .pipe(Effect.mapError(() => familyError("unavailable", "Could not send the message.")));
+  }) =>
     // Queued like a routine run, so it never cuts into a turn in progress.
-    const sent = yield* threads
+    threads
       .sendToThread({
         projectId: input.to.id,
-        threadId,
-        commandId: CommandId.make(`bot-family:${id}`),
-        messageId: MessageId.make(`bot-family:${id}`),
-        senderThreadId,
-        bot: {
-          projectId: input.from.id,
-          name: input.sender?.name ?? input.from.title,
-          relation: input.relation,
-        },
+        threadId: input.threadId,
+        commandId: CommandId.make(input.id),
+        messageId: MessageId.make(input.id),
+        ...(input.senderThreadId === undefined ? {} : { senderThreadId: input.senderThreadId }),
+        bot: input.bot,
         text: input.text,
         attachments: [],
         mode: "queue",
@@ -471,9 +485,59 @@ const make = Effect.gen(function* () {
         Effect.mapError((cause) =>
           familyError("unavailable", `Could not reach ${input.to.title}: ${cause.message}`),
         ),
+        Effect.map((sent) => ({ delivery: sent.delivery }) satisfies BotMcpDelivery),
       );
-    return { delivery: sent.delivery } satisfies BotMcpDelivery;
+
+  const postInto = Effect.fn("Bots.postInto")(function* (input: {
+    readonly to: Project;
+    readonly from: Project;
+    readonly relation: BotMessageOrigin["relation"];
+    readonly text: string;
+    /** The thread the sending turn runs in. */
+    readonly fromThreadId: ThreadId;
+    /** A background thread's post names that thread; another bot's names the bot. */
+    readonly sender?: { readonly threadId: ThreadId; readonly name: string };
+  }) {
+    const threadId = yield* conversationOf(input.to);
+    const senderThreadId = input.sender?.threadId ?? (yield* conversationOf(input.from));
+    const { confinedBy } = yield* trust
+      .currentTurn(input.fromThreadId)
+      .pipe(Effect.mapError((error) => familyError("unavailable", error.message)));
+    const id = yield* random
+      .uuidV4()
+      .pipe(Effect.mapError(() => familyError("unavailable", "Could not send the message.")));
+    return yield* send({
+      id: `bot-family:${id}`,
+      to: input.to,
+      threadId,
+      senderThreadId,
+      bot: {
+        projectId: input.from.id,
+        name: input.sender?.name ?? input.from.title,
+        relation: input.relation,
+        ...(confinedBy === null ? {} : { confined: true }),
+      },
+      text: input.text,
+    });
   });
+
+  const postFromMachine: Bots["Service"]["postFromMachine"] = Effect.fn("Bots.postFromMachine")(
+    function* (input) {
+      const to = yield* requireBot(input.toProjectId);
+      return yield* send({
+        id: input.id,
+        to,
+        threadId: yield* conversationOf(to),
+        bot: {
+          ...input.from,
+          relation: "peer",
+          ...(input.confined === true ? { confined: true } : {}),
+          ...(input.undelivered === true ? { undelivered: true } : {}),
+        },
+        text: input.text,
+      });
+    },
+  );
 
   const reactToLatestMessage: Bots["Service"]["reactToLatestMessage"] = Effect.fn(
     "Bots.reactToLatestMessage",
@@ -504,7 +568,7 @@ const make = Effect.gen(function* () {
     askUser: (approval: BotChildApproval) => Effect.Effect<boolean, E>,
   ) {
     const parent = yield* requireBot(input.parentProjectId);
-    const parentThreadId = yield* conversationOf(parent);
+    yield* conversationOf(parent);
     if (input.mode === "brief" && input.brief === undefined) {
       return yield* familyError("invalid", "A child started from a brief needs `brief`.");
     }
@@ -539,7 +603,7 @@ const make = Effect.gen(function* () {
           input.mode === "brief" && input.brief !== undefined
             ? {
                 text: childBriefKickoffText(parent.title, input.name, input.brief),
-                senderThreadId: parentThreadId,
+                senderThreadId: input.fromThreadId,
               }
             : { text: childHatchKickoffText(parent.title, input.name) },
       },
@@ -591,6 +655,7 @@ const make = Effect.gen(function* () {
         from: parent,
         relation: "parent",
         text: input.text,
+        fromThreadId: input.fromThreadId,
       });
     },
   );
@@ -617,6 +682,7 @@ const make = Effect.gen(function* () {
       relation:
         target.relation === "child" ? "parent" : target.relation === "parent" ? "child" : "peer",
       text: input.text,
+      fromThreadId: input.fromThreadId,
     });
   });
 
@@ -632,6 +698,7 @@ const make = Effect.gen(function* () {
         from: child,
         relation: "child",
         text: input.text,
+        fromThreadId: input.fromThreadId,
       });
     },
   );
@@ -662,6 +729,7 @@ const make = Effect.gen(function* () {
       from: bot,
       relation: "background",
       text: input.text,
+      fromThreadId: from.id,
       sender: { threadId: from.id, name: from.title },
     });
   });
@@ -809,6 +877,7 @@ const make = Effect.gen(function* () {
     messageChild,
     reachableFrom,
     messageBot,
+    postFromMachine,
     reportToParent,
     tellMainConversation,
     tellUser,

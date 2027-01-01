@@ -675,7 +675,10 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
   const senderBot = useProject(
     senderBotProjectId === null
       ? null
-      : scopeProjectRef(ctx.activeThreadEnvironmentId, senderBotProjectId),
+      : scopeProjectRef(
+          userMessage.bot?.environmentId ?? ctx.activeThreadEnvironmentId,
+          senderBotProjectId,
+        ),
   );
   // A background thread's note names the thread; a family bot shows its current name.
   const senderBotName = userMessage.bot?.background
