@@ -361,8 +361,8 @@ const CLAUDE_WAKE_TURN_START_DEADLINE = "2 minutes";
 // reply can land after the progress frame that settles it. Its transcript
 // stays the source of its answer this long after it settles.
 const WORKFLOW_MEMBER_TRANSCRIPT_FLUSH_MS = 500;
-// A steer waits at most this long, from its request, for the commands and subagents
-// Claude is waiting on to move to the background before it is sent.
+// A steer waits at most this long for the commands and subagents Claude is waiting on to move to
+// the background before it is sent.
 const BACKGROUND_MOVE_TIMEOUT_MS = 5_000;
 // Goes with the message, because Claude otherwise tells the user about the move and polls the work.
 const WORK_MOVED_NOTE =
@@ -11487,7 +11487,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             }
             for (const uuid of claudeEchoedPromptUuids(message)) context.unreadSteers.delete(uuid);
             const lifecycle = claudePromptLifecycle(message);
-            if (lifecycle?.state === "started") context.unreadSteers.delete(lifecycle.uuid);
+            // Any state past "queued" means Claude took it or dropped it, so nothing is owed.
+            if (lifecycle !== null && lifecycle.state !== "queued") {
+              context.unreadSteers.delete(lifecycle.uuid);
+            }
           }
           if (
             context?.promptUuid === null &&
@@ -13036,9 +13039,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           }
           const moves: Array<Fiber.Fiber<boolean>> = [];
           for (const { taskId, toolUseId } of foreground) {
-            const inFlight = backgroundMovesByToolUseId.get(toolUseId);
-            if (inFlight !== undefined) {
-              moves.push(inFlight);
+            const earlier = backgroundMovesByToolUseId.get(toolUseId);
+            if (earlier !== undefined) {
+              // One that finished moved its work for an earlier message, not for this one.
+              if (earlier.pollUnsafe() === undefined) moves.push(earlier);
               continue;
             }
             const move = yield* live.query.backgroundTasks(toolUseId).pipe(

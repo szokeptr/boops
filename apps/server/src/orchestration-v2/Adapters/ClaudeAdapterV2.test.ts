@@ -6394,22 +6394,24 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           }),
         );
         if (!startsAfterSteer) yield* harness.offerAndWait(startedCommand("export", subagent));
-        yield* harness.runtime.steerTurn({
-          threadId: harness.threadId,
-          runId: input.runId,
-          providerThread: harness.providerThread,
-          providerTurnId: idAllocator.derive.providerTurn({
-            driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
-            nativeTurnId: `turn:${input.attemptId}`,
-          }),
-          message: {
-            createdBy: "user",
-            creationSource: "web",
-            messageId: MessageId.make("steer-command"),
-            text: "What time is dinner?",
-            attachments: [],
-          },
-        });
+        const send = (text: string) =>
+          harness.runtime.steerTurn({
+            threadId: harness.threadId,
+            runId: input.runId,
+            providerThread: harness.providerThread,
+            providerTurnId: idAllocator.derive.providerTurn({
+              driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+              nativeTurnId: `turn:${input.attemptId}`,
+            }),
+            message: {
+              createdBy: "user",
+              creationSource: "web",
+              messageId: MessageId.make(`steer-${text}`),
+              text,
+              attachments: [],
+            },
+          });
+        yield* send("What time is dinner?");
         if (startsAfterSteer) yield* harness.offerAndWait(startedCommand("export", subagent));
         assert.equal(yield* Queue.take(moved), "export");
         assert.equal(yield* Queue.size(moved), 0);
@@ -6423,6 +6425,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             ? "Ultrathink:\nWhat time is dinner?"
             : [2, { type: "text", text: "Ultrathink:\nWhat time is dinner?" }],
         );
+        // The note is for the message that moved the work, not for later ones.
+        yield* send("How far is it?");
+        assert.equal(harness.offeredMessages[2]?.message.content, "Ultrathink:\nHow far is it?");
       }).pipe(
         Effect.provide(
           Layer.mergeAll(
