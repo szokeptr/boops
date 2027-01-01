@@ -129,7 +129,7 @@ function AskAnswer(props: {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the app-wide notifier that this conversation's reply shows here
   useEffect(() => answerInPlace({ environmentId, threadId }), [environmentId, threadId]);
   return (
-    <div className="flex max-w-full items-start self-start rounded-2xl rounded-bl-md bg-muted text-foreground text-sm transition-[translate,opacity] duration-150 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:transition-none">
+    <div className="flex max-w-full items-start self-start rounded-2xl rounded-bl-md bg-message-reply text-message-foreground text-sm transition-[translate,opacity] duration-150 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:transition-none">
       {state.phase === "replied" ? <ThreadVisitWatermark threadRef={threadRef} /> : null}
       <button
         type="button"
@@ -220,37 +220,39 @@ export function ArtifactAskBar({
               </div>
             ) : null}
             <div className="flex items-end gap-1 p-1">
-              <Textarea
-                ref={inputRef}
-                unstyled
-                size="line"
-                rows={1}
-                value={ask.text}
-                placeholder={
-                  pick !== null
-                    ? "What should change here?"
-                    : pointing
-                      ? "Click the part you mean"
-                      : `Ask ${bot.name} about this page`
-                }
-                aria-label={`Ask ${bot.name} about this page`}
-                onChange={(event) => ask.setText(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Escape" && (pick !== null || pointing)) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    if (pick !== null) props.onClearPick();
-                    else props.onPointingChange(false);
-                  } else if (
-                    event.key === "Enter" &&
-                    !event.shiftKey &&
-                    !event.nativeEvent.isComposing
-                  ) {
-                    event.preventDefault();
-                    void send();
+              <div className="flex min-w-0 flex-1">
+                <Textarea
+                  ref={inputRef}
+                  unstyled
+                  size="line"
+                  rows={1}
+                  value={ask.text}
+                  placeholder={
+                    pick !== null
+                      ? "What should change here?"
+                      : pointing
+                        ? "Click the part you mean"
+                        : `Ask ${bot.name} about this page`
                   }
-                }}
-              />
+                  aria-label={`Ask ${bot.name} about this page`}
+                  onChange={(event) => ask.setText(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape" && (pick !== null || pointing)) {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      if (pick !== null) props.onClearPick();
+                      else props.onPointingChange(false);
+                    } else if (
+                      event.key === "Enter" &&
+                      !event.shiftKey &&
+                      !event.nativeEvent.isComposing
+                    ) {
+                      event.preventDefault();
+                      void send();
+                    }
+                  }}
+                />
+              </div>
               {props.canPoint ? (
                 <Tooltip>
                   <TooltipTrigger
@@ -269,14 +271,16 @@ export function ArtifactAskBar({
                   <TooltipPopup side="top">Point at something</TooltipPopup>
                 </Tooltip>
               ) : null}
-              <Button
-                size="icon"
-                aria-label={`Send to ${bot.name}`}
-                disabled={ask.text.trim() === "" || ask.sending}
-                onClick={() => void send()}
-              >
-                <ArrowUpIcon />
-              </Button>
+              {ask.text.trim() !== "" ? (
+                <Button
+                  size="icon"
+                  aria-label={`Send to ${bot.name}`}
+                  disabled={ask.sending}
+                  onClick={() => void send()}
+                >
+                  <ArrowUpIcon />
+                </Button>
+              ) : null}
             </div>
           </div>
         </div>

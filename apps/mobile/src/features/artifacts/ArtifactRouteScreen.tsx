@@ -45,7 +45,8 @@ function ArtifactPages(props: {
   const [shown, setShown] = useState(attachmentId);
   const pages = shown === attachmentId ? [shown] : [shown, attachmentId];
   return (
-    <View className="flex-1">
+    // Its own stacking context: the pages' order must not lift them over the bar on the keyboard.
+    <View className="flex-1" style={{ zIndex: 0 }}>
       {pages.map((id) => (
         <View
           key={id}

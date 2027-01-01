@@ -126,7 +126,7 @@ function AskAnswer(props: {
     <Animated.View
       entering={FadeInDown.duration(180).reduceMotion(ReduceMotion.System)}
       exiting={FadeOut.duration(120)}
-      className="max-w-full flex-row items-start self-start rounded-[20px] rounded-bl-md bg-subtle-strong"
+      className="max-w-full flex-row items-start self-start rounded-[20px] rounded-bl-md bg-foreground/[0.07]"
     >
       <Pressable
         accessibilityRole="button"
