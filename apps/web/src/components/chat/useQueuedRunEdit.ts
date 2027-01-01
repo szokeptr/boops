@@ -1,3 +1,4 @@
+import { splitLeadingArtifact } from "@t3tools/shared/artifactAsk";
 import { useAtomValue } from "@effect/atom-react";
 import {
   makeQueuedRunEditStore,
@@ -76,6 +77,8 @@ interface EditingQueuedRun {
   readonly runId: RunId;
   readonly messageId: MessageId;
   readonly originalText: string;
+  /** The artifact reference the message opens with, as it is written. */
+  readonly about: string | null;
   readonly existingAttachments: ReadonlyArray<ChatAttachment>;
   readonly context?: OrchestrationMessageContext | undefined;
 }
@@ -169,7 +172,10 @@ async function submitQueuedRunEdit(input: {
       input: {
         threadId: editing.threadId,
         runId: editing.runId,
-        text: restoreAttachmentOnlyBootstrapPrompt(editText, uploads.length > 0),
+        text: [
+          ...(editing.about === null ? [] : [editing.about]),
+          restoreAttachmentOnlyBootstrapPrompt(editText, uploads.length > 0),
+        ].join("\n"),
         edit: {
           messageId: editing.messageId,
           attachments: uploads,
@@ -262,7 +268,11 @@ export function useQueuedRunEdit(input: {
     // A reply shows above the composer while its message is edited, not as a chip in the text.
     // Only the reply the text still points at: a removed or replaced one stays behind as a record.
     const reply = records.find(isResponseContextRecord);
-    const text = reply ? removeInlineContextReference(sentText, reply.contextId).prompt : sentText;
+    const repliedText = reply
+      ? removeInlineContextReference(sentText, reply.contextId).prompt
+      : sentText;
+    // What the message is about stays with it, out of the words being edited.
+    const { about, text } = splitLeadingArtifact(repliedText);
     const store = useComposerDraftStore.getState();
     store.clearComposerContent(target);
     store.setPrompt(target, text);
@@ -283,6 +293,7 @@ export function useQueuedRunEdit(input: {
         runId: request.runId,
         messageId: request.messageId,
         originalText: text,
+        about: about?.source ?? null,
         existingAttachments: request.attachments,
         context: serverProjection?.messages.find((message) => message.id === request.messageId)
           ?.context,

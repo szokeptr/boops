@@ -1,17 +1,15 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { RunId, ScopedThreadRef } from "@t3tools/contracts";
 
-const shown = new Map<string, number>();
+const shown = new Set<string>();
+const keyOf = (ref: ScopedThreadRef, runId: string) => `${scopedThreadKey(ref)}:${runId}`;
 
-/** Holds a conversation's in-app notices while its reply shows somewhere else; returns the release. */
-export function answerInPlace(ref: ScopedThreadRef): () => void {
-  const key = scopedThreadKey(ref);
-  shown.set(key, (shown.get(key) ?? 0) + 1);
-  return () => {
-    const left = (shown.get(key) ?? 1) - 1;
-    if (left > 0) shown.set(key, left);
-    else shown.delete(key);
-  };
+/** Holds the in-app notice of one turn, whose reply shows somewhere else; returns the release. */
+export function answerInPlace(ref: ScopedThreadRef, runId: RunId): () => void {
+  const key = keyOf(ref, runId);
+  shown.add(key);
+  return () => void shown.delete(key);
 }
 
-export const isAnsweredInPlace = (ref: ScopedThreadRef): boolean => shown.has(scopedThreadKey(ref));
+export const isAnsweredInPlace = (ref: ScopedThreadRef, runId: string | undefined): boolean =>
+  runId !== undefined && shown.has(keyOf(ref, runId));

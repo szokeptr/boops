@@ -26,7 +26,7 @@ export const ARTIFACT_POINT_SCRIPT = `(function(){
 if(window.__boopsPointMode)return;
 var framed=window.parent!==window,native=!framed&&window.ReactNativeWebView;
 if(!framed&&!native)return;
-var on=false,hover=null,picked=null,root=document.documentElement;
+var on=false,hover=null,picked=null,chosen=null,root=document.documentElement;
 function post(method,params){if(framed)window.parent.postMessage({jsonrpc:"2.0",method:method,params:params},"*");else window.ReactNativeWebView.postMessage(JSON.stringify({type:method,params:params}));}
 function box(fill){var b=document.createElement("div");b.setAttribute("aria-hidden","true");b.style.cssText="position:absolute;pointer-events:none;z-index:2147483647;box-sizing:border-box;border-radius:4px;border:2px solid var(--ring,#3b82f6);margin:0;padding:0;"+(fill?"background:color-mix(in srgb,var(--ring,#3b82f6) 14%,transparent);":"border-style:dashed;");return b;}
 function place(b,el){var r=el.getBoundingClientRect();b.style.left=r.left+window.scrollX+"px";b.style.top=r.top+window.scrollY+"px";b.style.width=r.width+"px";b.style.height=r.height+"px";if(!b.parentNode)root.appendChild(b);}
@@ -39,15 +39,16 @@ function target(e){var t=e.composedPath?e.composedPath()[0]:e.target;while(t&&t.
 function block(e){if(!on||!e.isTrusted)return;e.preventDefault();e.stopImmediatePropagation();}
 var down=null;
 function press(e){if(!on||!e.isTrusted||!e.isPrimary)return;block(e);down={x:e.clientX,y:e.clientY};}
-function pick(e){if(!on||!e.isTrusted||!e.isPrimary)return;block(e);var d=down;down=null;if(!d||Math.abs(e.clientX-d.x)>10||Math.abs(e.clientY-d.y)>10)return;var el=target(e);if(!el)return;var a=document.activeElement;if(a&&a!==document.body&&a.blur)a.blur();drop(hover);picked=picked||box(true);place(picked,el);var html=el.outerHTML||"";post(${JSON.stringify(ARTIFACT_POINT_PICKED_METHOD)},{tagName:el.tagName.toLowerCase(),selector:selector(el),text:(el.innerText||el.getAttribute("aria-label")||el.getAttribute("title")||el.getAttribute("alt")||el.getAttribute("placeholder")||"").replace(/\\s+/g," ").trim().slice(0,${TEXT_MAX_CHARS}),htmlPreview:html.length>${HTML_MAX_CHARS}?html.slice(0,${HTML_MAX_CHARS})+"…":html,styles:styles(el)});}
+function pick(e){if(!on||!e.isTrusted||!e.isPrimary)return;block(e);var d=down;down=null;if(!d||Math.abs(e.clientX-d.x)>10||Math.abs(e.clientY-d.y)>10)return;var el=target(e);if(!el)return;var a=document.activeElement;if(a&&a!==document.body&&a.blur)a.blur();drop(hover);picked=picked||box(true);chosen=el;place(picked,el);var html=el.outerHTML||"";post(${JSON.stringify(ARTIFACT_POINT_PICKED_METHOD)},{tagName:el.tagName.toLowerCase(),selector:selector(el),text:(el.innerText||el.getAttribute("aria-label")||el.getAttribute("title")||el.getAttribute("alt")||el.getAttribute("placeholder")||"").replace(/\\s+/g," ").trim().slice(0,${TEXT_MAX_CHARS}),htmlPreview:html.length>${HTML_MAX_CHARS}?html.slice(0,${HTML_MAX_CHARS})+"…":html,styles:styles(el)});}
 function move(e){if(!on||e.pointerType!=="mouse")return;var el=target(e);if(!el)return;hover=hover||box(false);place(hover,el);}
 ["click","mousedown","mouseup","dblclick","contextmenu","auxclick","submit","keydown"].forEach(function(t){window.addEventListener(t,block,true);});
 window.addEventListener("pointerdown",press,true);
 window.addEventListener("pointerup",pick,true);
 window.addEventListener("pointercancel",function(){down=null;},true);
 window.addEventListener("pointermove",move,true);
-function mode(enabled){on=!!enabled;drop(hover);drop(picked);hover=picked=null;root.style.cursor=on?"crosshair":"";}
+function mode(enabled){on=!!enabled;drop(hover);drop(picked);hover=picked=chosen=null;root.style.cursor=on?"crosshair":"";}
 window.__boopsPointMode=mode;
+window.addEventListener("resize",function(){if(!chosen||!chosen.isConnected)return;chosen.scrollIntoView({block:"nearest",behavior:"instant"});place(picked,chosen);});
 function scrollTo(y){window.scrollTo({top:y,behavior:"instant"});}
 window.__boopsScrollTo=scrollTo;
 var rest;window.addEventListener("scroll",function(){clearTimeout(rest);rest=setTimeout(function(){post(${JSON.stringify(ARTIFACT_SCROLLED_METHOD)},{y:window.scrollY});},120);},{passive:true});

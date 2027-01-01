@@ -1,62 +1,97 @@
-import type { MessageId, OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+import type { MessageId, OrchestrationV2ThreadProjection, RunId } from "@t3tools/contracts";
 import { messagePreview } from "@t3tools/shared/messagePreview";
+import * as DateTime from "effect/DateTime";
 
 import { deriveTurnWork } from "./pill.ts";
 
 const REPLY_MAX_LENGTH = 600;
 
 /** Where a message sent from an open artifact stands, for the line that answers it there. */
-export type ArtifactAskState =
-  /** Not in the conversation yet. */
-  | { readonly phase: "sending" }
-  /** Behind something the bot is still doing. */
-  | { readonly phase: "queued" }
-  | { readonly phase: "working"; readonly runId: string; readonly step: string | null }
-  | { readonly phase: "needs-you" }
+export type ArtifactAskState = {
+  /** The turn that answers it, once there is one. */
+  readonly runId: RunId | null;
+} & (
+  | {
+      readonly phase:
+        /** Not in the conversation yet. */
+        | "sending"
+        /** Waits on this device for the machine. */
+        | "offline"
+        /** Turned away, and back in the conversation's draft. */
+        | "rejected"
+        /** Behind something the bot is still doing. */
+        | "queued"
+        | "needs-you"
+        | "stopped"
+        | "failed";
+    }
+  | { readonly phase: "working"; readonly step: string | null }
   /** Null when the bot finished without a word. */
-  | { readonly phase: "replied"; readonly text: string | null }
-  | { readonly phase: "stopped" }
-  | { readonly phase: "failed" };
+  | {
+      readonly phase: "replied";
+      readonly text: string | null;
+      readonly completedAt: string | null;
+    }
+);
+
+type AskProjection = Pick<OrchestrationV2ThreadProjection, "runs" | "visibleTurnItems">;
+
+/** The turn a message started, or the one it joined when it was sent ahead of its place in line. */
+function answeringRun({ runs, visibleTurnItems }: AskProjection, messageId: MessageId) {
+  const own = runs.find((run) => run.userMessageId === messageId);
+  if (own !== undefined && own.status !== "cancelled") return own;
+  const joined = visibleTurnItems.findLast(
+    ({ item }) => item.type === "user_message" && item.messageId === messageId,
+  )?.item.runId;
+  return runs.find((run) => run.id === joined) ?? own;
+}
 
 /** Follows one message through its run to the bot's last words in it. */
 export function deriveArtifactAsk(input: {
-  readonly projection: Pick<OrchestrationV2ThreadProjection, "runs" | "visibleTurnItems"> | null;
+  readonly projection: AskProjection | null;
   readonly messageId: MessageId;
   /** The conversation waits for an approval or an answer. */
   readonly needsYou: boolean;
+  /** What keeps a message this device still holds; null once it is on its way. */
+  readonly held?: "offline" | "rejected" | null;
 }): ArtifactAskState {
-  const run = input.projection?.runs.find(
-    (candidate) => candidate.userMessageId === input.messageId,
-  );
-  if (input.projection === null || run === undefined) return { phase: "sending" };
+  const run =
+    input.projection === null ? undefined : answeringRun(input.projection, input.messageId);
+  if (input.projection === null || run === undefined) {
+    return { phase: input.held ?? "sending", runId: null };
+  }
   const rows = input.projection.visibleTurnItems;
+  const runId = run.id;
   switch (run.status) {
     case "queued":
-      return { phase: "queued" };
+      // What it waits behind may itself wait for the user.
+      return { phase: input.needsYou ? "needs-you" : "queued", runId };
     case "preparing":
     case "starting":
     case "running":
     case "waiting":
       return input.needsYou
-        ? { phase: "needs-you" }
-        : { phase: "working", runId: run.id, step: deriveTurnWork(rows, run.id).step };
+        ? { phase: "needs-you", runId }
+        : { phase: "working", runId, step: deriveTurnWork(rows, runId).step };
     case "completed": {
       const reply = rows.findLast(
         ({ item }) =>
-          item.runId === run.id && item.type === "assistant_message" && item.text.trim() !== "",
+          item.runId === runId && item.type === "assistant_message" && item.text.trim() !== "",
       )?.item;
       return {
         phase: "replied",
+        runId,
         text:
           reply?.type === "assistant_message" ? messagePreview(reply.text, REPLY_MAX_LENGTH) : null,
+        completedAt: run.completedAt === null ? null : DateTime.formatIso(run.completedAt),
       };
     }
     case "failed":
-      return { phase: "failed" };
+      return { phase: "failed", runId };
     case "interrupted":
     case "cancelled":
     case "rolled_back":
-      return { phase: "stopped" };
+      return { phase: "stopped", runId };
   }
 }
 
@@ -72,6 +107,10 @@ export function artifactAskLine(
   switch (state.phase) {
     case "sending":
       return "Sending…";
+    case "offline":
+      return `Sends once ${input.name} is reachable`;
+    case "rejected":
+      return "Couldn’t send. It’s back in your draft";
     case "queued":
       return `${input.name} will get to this next`;
     case "working":

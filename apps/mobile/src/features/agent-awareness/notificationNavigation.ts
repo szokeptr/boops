@@ -21,16 +21,21 @@ import { consumeLastAgentNotificationResponse } from "./notificationResponseCons
 let deepLinkOnScreen: string | null = null;
 /** A conversation whose reply shows on another screen, such as the artifact it was asked about. */
 let deepLinkAnsweredInPlace: string | null = null;
+let answeredInPlaceHold = 0;
+/** The push for a reply can arrive this long after the reply itself. */
+const LATE_PUSH_MS = 10_000;
 
-/** Keeps a conversation's banners off the screen that shows its reply; returns the release. */
+/** Keeps the banner for a reply off the screen that shows it; release it once the reply is there. */
 export function answerConversationInPlace(pathname: string): () => void {
-  const deepLink = threadDeepLinkOnScreen(pathname);
-  deepLinkAnsweredInPlace = deepLink;
-  setAndroidThreadOnScreen(deepLink);
+  const hold = ++answeredInPlaceHold;
+  deepLinkAnsweredInPlace = threadDeepLinkOnScreen(pathname);
+  setAndroidThreadOnScreen(deepLinkOnScreen ?? deepLinkAnsweredInPlace);
   return () => {
-    if (deepLinkAnsweredInPlace !== deepLink) return;
-    deepLinkAnsweredInPlace = null;
-    setAndroidThreadOnScreen(deepLinkOnScreen);
+    setTimeout(() => {
+      if (hold !== answeredInPlaceHold) return;
+      deepLinkAnsweredInPlace = null;
+      setAndroidThreadOnScreen(deepLinkOnScreen);
+    }, LATE_PUSH_MS);
   };
 }
 
@@ -38,7 +43,7 @@ export function answerConversationInPlace(pathname: string): () => void {
 export function setAgentNotificationPathname(pathname: string): void {
   const previous = deepLinkOnScreen;
   deepLinkOnScreen = threadDeepLinkOnScreen(pathname);
-  setAndroidThreadOnScreen(deepLinkAnsweredInPlace ?? deepLinkOnScreen);
+  setAndroidThreadOnScreen(deepLinkOnScreen ?? deepLinkAnsweredInPlace);
   if (deepLinkOnScreen !== previous && AppState.currentState === "active") {
     dismissThreadNotifications(deepLinkOnScreen);
   }
@@ -73,7 +78,7 @@ export function installAgentNotificationNavigation(navigate: (href: string) => v
   Notifications.setNotificationHandler({
     handleNotification: (notification) =>
       Promise.resolve(
-        foregroundNotificationBehavior(notification, deepLinkAnsweredInPlace ?? deepLinkOnScreen),
+        foregroundNotificationBehavior(notification, deepLinkOnScreen ?? deepLinkAnsweredInPlace),
       ),
   });
 

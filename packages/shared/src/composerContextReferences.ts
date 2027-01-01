@@ -374,7 +374,7 @@ function formatComposerContextProviderPayload(record: KnownComposerContextRecord
         `title: ${record.artifact.title}`,
         `artifact_id: ${record.artifact.artifactId}`,
         `version on screen: ${record.artifact.version}`,
-        `The user wrote this while looking at this artifact of yours, so "this", "here" and "the page" mean it. To change it, call Boops' ${ARTIFACT_TOOL_NAME} tool with action "read" and this artifact_id, edit the file it names, and publish that with the same artifact_id. Their open view then shows the new version, and your reply appears under it: one or two sentences, without describing the page.`,
+        `The user wrote this while looking at this artifact of yours, so "this", "here" and "the page" mean it. To change it, call Boops' ${ARTIFACT_TOOL_NAME} tool with action "read" and this artifact_id, edit the file it names, and publish that with the same artifact_id. If the newest version is not the one on screen and they mean that one, pass its version to "read". Their open view then shows the new version, and your reply appears under it: one or two sentences, without describing the page.`,
       ].join("\n");
     case "environment":
       return [

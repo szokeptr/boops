@@ -9,15 +9,22 @@ const messageId = MessageId.make("message");
 const projection = (
   status: string,
   items: ReadonlyArray<{ readonly runId: string; readonly text: string }> = [],
+  joined?: string,
 ) =>
   ({
     runs: [
       { id: "earlier", userMessageId: "other", status: "completed" },
-      { id: "run", userMessageId: messageId, status },
+      { id: "run", userMessageId: messageId, status, completedAt: null },
+      { id: "active", userMessageId: "another", status: "running" },
     ],
-    visibleTurnItems: items.map((item) => ({
-      item: { ...item, type: "assistant_message", status: "completed" },
-    })),
+    visibleTurnItems: [
+      ...(joined === undefined
+        ? []
+        : [{ item: { type: "user_message", runId: joined, messageId, status: "completed" } }]),
+      ...items.map((item) => ({
+        item: { ...item, type: "assistant_message", status: "completed" },
+      })),
+    ],
   }) as unknown as Projection;
 
 describe("deriveArtifactAsk", () => {
@@ -26,11 +33,28 @@ describe("deriveArtifactAsk", () => {
     ["behind another turn", projection("queued"), false, "queued"],
     ["while it runs", projection("running"), false, "working"],
     ["when the bot asks back", projection("running"), true, "needs-you"],
-    ["when an old question waits behind it", projection("queued"), true, "queued"],
+    ["when what it waits behind asks the user", projection("queued"), true, "needs-you"],
+    [
+      "once sent ahead into the active turn",
+      projection("cancelled", [], "active"),
+      false,
+      "working",
+    ],
+    ["when taken back from the queue", projection("cancelled"), false, "stopped"],
     ["after a stop", projection("interrupted"), false, "stopped"],
     ["after a failure", projection("failed"), false, "failed"],
   ])("%s", (_, value, needsYou, phase) => {
     expect(deriveArtifactAsk({ projection: value, messageId, needsYou }).phase).toBe(phase);
+  });
+
+  it("says why a message is still on this device", () => {
+    const state = deriveArtifactAsk({
+      projection: null,
+      messageId,
+      needsYou: false,
+      held: "offline",
+    });
+    expect(state.phase).toBe("offline");
   });
 
   it("answers with the run's last words, not an earlier or a later turn's", () => {
@@ -43,6 +67,8 @@ describe("deriveArtifactAsk", () => {
     ]);
     expect(deriveArtifactAsk({ projection: value, messageId, needsYou: false })).toEqual({
       phase: "replied",
+      runId: "run",
+      completedAt: null,
       text: "Made the header smaller.",
     });
   });

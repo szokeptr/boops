@@ -20,7 +20,7 @@ import {
 } from "../../state/artifacts";
 import { HtmlRenderPage } from "../threads/HtmlRenderWebView";
 import { Toolbar } from "../../components/ui/Toolbar";
-import { ArtifactAskBar, useArtifactAskTarget } from "./ArtifactAskBar";
+import { ArtifactAskBar, useArtifactAskTarget, useArtifactKeyboardInset } from "./ArtifactAskBar";
 
 type ArtifactRouteScreenProps = StaticScreenProps<{
   readonly environmentId: string;
@@ -38,6 +38,8 @@ function ArtifactPages(props: {
   readonly title: string;
   readonly pointing: boolean;
   readonly picked: boolean;
+  /** Room the keyboard takes, so all of the page can still be scrolled to. */
+  readonly keyboardInset: number;
   readonly onPointReady: (attachmentId: string, ready: boolean) => void;
   readonly onPointPick: (attachmentId: string, pick: ArtifactPointPick) => void;
 }) {
@@ -47,7 +49,7 @@ function ArtifactPages(props: {
   const pages = shown === attachmentId ? [shown] : [shown, attachmentId];
   return (
     // Its own stacking context: the pages' order must not lift them over the bar on the keyboard.
-    <View className="flex-1" style={{ zIndex: 0 }}>
+    <View className="flex-1" style={{ zIndex: 0, marginBottom: props.keyboardInset }}>
       {pages.map((id) => (
         <View
           key={id}
@@ -101,7 +103,12 @@ export function ArtifactRouteScreen(props: ArtifactRouteScreenProps) {
   // Attachments whose page has its picker installed; a new version loads while the old one shows.
   const [pointReady, setPointReady] = useState<string | null>(null);
   const [pointMode, setPointMode] = useState(false);
-  const [pointPick, setPointPick] = useState<{ on: string; pick: ArtifactPointPick } | null>(null);
+  const [pointPick, setPointPick] = useState<{
+    /** The version it was made on, by its page. */
+    readonly on: string;
+    readonly version: number;
+    readonly pick: ArtifactPointPick;
+  } | null>(null);
   const askInput = useRef<TextInputInstance>(null);
   const goBack = () => {
     if (navigation.canGoBack()) navigation.goBack();
@@ -112,11 +119,10 @@ export function ArtifactRouteScreen(props: ArtifactRouteScreenProps) {
   // Opened at what was the newest version, so it goes on following it.
   if (latest !== undefined && picked === latest.version) setPicked(null);
   const shown = artifactVersionOnScreen(versions, picked, askedAt) ?? undefined;
+  const keyboardInset = useArtifactKeyboardInset();
   const askTarget = useArtifactAskTarget(environmentId, artifact?.projectId ?? null);
   const canPoint = askTarget !== null && shown !== undefined && pointReady === shown.attachmentId;
   const pointing = canPoint && pointMode;
-  // A pick belongs to the version it was made on.
-  const pick = pointing && pointPick?.on === shown.attachmentId ? pointPick.pick : null;
 
   const openConversation = () => {
     const state = navigation.getState();
@@ -314,14 +320,16 @@ export function ArtifactRouteScreen(props: ArtifactRouteScreenProps) {
           attachmentId={shown.attachmentId}
           title={artifact.title}
           pointing={pointing}
-          picked={pick !== null}
+          // The page shows the pick only where it was made; the message keeps it through a new version.
+          picked={pointPick?.on === shown.attachmentId}
+          keyboardInset={keyboardInset}
           onPointReady={(attachmentId, ready) =>
             setPointReady((current) =>
               ready ? attachmentId : current === attachmentId ? null : current,
             )
           }
           onPointPick={(on, next) => {
-            setPointPick({ on, pick: next });
+            setPointPick({ on, version: shown.version, pick: next });
             askInput.current?.focus();
           }}
         />
@@ -329,14 +337,18 @@ export function ArtifactRouteScreen(props: ArtifactRouteScreenProps) {
       {artifact !== null && shown !== undefined && askTarget !== null ? (
         <ArtifactAskBar
           target={askTarget}
-          artifact={{ artifactId: artifact.id, title: artifact.title, version: shown.version }}
+          artifact={{
+            artifactId: artifact.id,
+            title: artifact.title,
+            version: pointPick?.version ?? shown.version,
+          }}
           canPoint={canPoint}
           pointing={pointing}
           onPointingChange={(next) => {
             setPointMode(next);
             setPointPick(null);
           }}
-          pick={pick}
+          pick={pointPick?.pick ?? null}
           onClearPick={() => setPointPick(null)}
           onSent={() => {
             setPointMode(false);

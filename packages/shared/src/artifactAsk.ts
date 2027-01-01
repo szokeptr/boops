@@ -53,19 +53,26 @@ export interface MessageArtifact {
   readonly source: string;
 }
 
+/** Splits off the artifact reference a message opens with, by its text alone. */
+export function splitLeadingArtifact(text: string) {
+  const [first] = text.startsWith("[") ? collectComposerContextReferences(text) : [];
+  return first?.start === 0 && first.kind === "artifact"
+    ? {
+        about: { ...first, source: text.slice(0, first.end) },
+        text: text.slice(first.end).trimStart(),
+      }
+    : { about: null, text };
+}
+
 /** Splits off the artifact a message opens with, so clients can show it over the words. */
 export function splitMessageArtifact(
   text: string,
   records: ReadonlyArray<ComposerContextRecord> | undefined,
 ): { readonly about: MessageArtifact | null; readonly text: string } {
-  const [first] = text.startsWith("[") ? collectComposerContextReferences(text) : [];
-  if (first?.start !== 0 || first.kind !== "artifact") return { about: null, text };
-  const record = records?.find((candidate) => candidate.contextId === first.contextId);
-  return record !== undefined && isArtifactContextRecord(record)
-    ? {
-        about: { artifact: record.artifact, source: text.slice(0, first.end) },
-        text: text.slice(first.end).trimStart(),
-      }
+  const split = splitLeadingArtifact(text);
+  const record = records?.find((candidate) => candidate.contextId === split.about?.contextId);
+  return split.about !== null && record !== undefined && isArtifactContextRecord(record)
+    ? { about: { artifact: record.artifact, source: split.about.source }, text: split.text }
     : { about: null, text };
 }
 

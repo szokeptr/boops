@@ -1,3 +1,4 @@
+import { splitLeadingArtifact } from "@t3tools/shared/artifactAsk";
 import type { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts";
 import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
 import {
@@ -42,7 +43,10 @@ export function resolveThreadQueueRowControls(input: {
     displayText: isAttachmentOnlyBootstrapPrompt(input.text)
       ? ""
       : assistantCitationsToPlainText(
-          replaceComposerContextReferences(input.text, (reference) => reference.label),
+          replaceComposerContextReferences(
+            splitLeadingArtifact(input.text).text,
+            (reference) => reference.label,
+          ),
         ).trim(),
     isEditing,
   };

@@ -179,7 +179,8 @@ export function startThreadNotifications(
       document.hasFocus() &&
       (active.environmentId !== environmentId || active.threadId !== thread.id)
     ) {
-      if (isAnsweredInPlace({ environmentId, threadId: thread.id })) return;
+      if (isAnsweredInPlace({ environmentId, threadId: thread.id }, thread.latestRun?.runId))
+        return;
       const toastKey = threadKey({ environmentId, threadId: thread.id });
       const toastId: ToastId = toastManager.add({
         onRemove: (): void => forgetToast(toastKey, toastId),

@@ -1,4 +1,8 @@
-import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  scopedThreadKey,
+  scopeProjectRef,
+  scopeThreadRef,
+} from "@t3tools/client-runtime/environment";
 import { artifactAskLine, deriveArtifactAsk } from "@t3tools/client-runtime/state/artifact-ask";
 import type { BotRow } from "@t3tools/client-runtime/state/bot-list";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
@@ -14,21 +18,21 @@ import {
 import { artifactAskMessage } from "@t3tools/shared/artifactAsk";
 import { type ArtifactPointPick, artifactPointLabel } from "@t3tools/shared/artifactPoint";
 import { toKindScopedComposerContextId } from "@t3tools/shared/composerContextReferences";
-import { ArrowUpIcon, ChevronRightIcon, MousePointerClickIcon, XIcon } from "lucide-react";
-import { type Ref, useEffect, useState } from "react";
+import { ArrowUpIcon, MousePointerClickIcon, XIcon } from "lucide-react";
+import { type Ref, useEffect, useEffectEvent, useState } from "react";
 
 import { answerInPlace } from "~/lib/answeredInPlace";
 import { newMessageId, randomUUID } from "~/lib/utils";
 import { useEnvironmentScope } from "~/state/session";
 import { useProject, useQuietThreadShell, useThreadProjection } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
+import { useAtomCommand } from "~/state/use-atom-command";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
+import { useUiStateStore } from "~/uiStateStore";
 
 import { BotAvatar } from "../bots/BotAvatar";
-import { useOpenBot } from "../bots/useBotRoster";
 import { useBotRow } from "../bots/useBotRow";
 import { useSettledStep } from "../chat/pill/useTurn";
-import { ThreadVisitWatermark } from "../chat/ThreadVisitWatermark";
 import { Button } from "../ui/button";
 import { Textarea } from "../ui/textarea";
 import { toastManager } from "../ui/toast";
@@ -78,6 +82,7 @@ export function useArtifactAsk() {
       text,
     });
     setSending(true);
+    setText("");
     const result = await startTurn({
       environmentId: thread.environmentId,
       input: {
@@ -90,10 +95,11 @@ export function useArtifactAsk() {
     });
     setSending(false);
     if (result._tag === "Success") {
-      setText("");
       setAsked(messageId);
       return true;
     }
+    // Words written since then stay; the ones that were not sent come back before them.
+    setText((current) => (current === "" ? text : `${text}\n${current}`));
     const error = squashAtomCommandFailure(result);
     toastManager.add({
       type: "error",
@@ -112,45 +118,55 @@ export type ArtifactAsk = ReturnType<typeof useArtifactAsk>;
 function AskAnswer(props: {
   readonly target: ArtifactAskTarget;
   readonly messageId: MessageId;
+  readonly onOpen: () => void;
   readonly onDismiss: () => void;
 }) {
   const { bot, thread } = props.target;
   const threadRef = scopeThreadRef(thread.environmentId, thread.id);
-  const openBot = useOpenBot();
+  const visit = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
+  const markVisited = useUiStateStore((store) => store.markThreadVisited);
   const state = deriveArtifactAsk({
     projection: useThreadProjection(threadRef)?.projection ?? null,
     messageId: props.messageId,
     needsYou: bot.waiting?.threadId === thread.id,
   });
   const working = state.phase === "working";
-  const step = useSettledStep(working ? state.runId : "", working ? state.step : null);
+  const step = useSettledStep(state.runId ?? "", working ? state.step : null);
   const line = artifactAskLine(state, { name: bot.name, step });
   const { environmentId, id: threadId } = thread;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the app-wide notifier that this conversation's reply shows here
-  useEffect(() => answerInPlace({ environmentId, threadId }), [environmentId, threadId]);
+  const { runId } = state;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the app-wide notifier that this turn's reply shows here
+  useEffect(
+    () => (runId === null ? undefined : answerInPlace({ environmentId, threadId }, runId)),
+    [environmentId, threadId, runId],
+  );
+  const readAt = state.phase === "replied" ? state.completedAt : null;
+  const read = useEffectEvent((visitedAt: string) => {
+    markVisited(scopedThreadKey(threadRef), visitedAt);
+    void visit({ environmentId, input: { threadId, visitedAt } });
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a reply read here is read, and nothing the bot says after it
+  useEffect(() => {
+    if (readAt !== null) read(readAt);
+  }, [readAt]);
   return (
     <div className="flex max-w-full items-start self-start rounded-2xl rounded-bl-md bg-message-reply text-message-foreground text-sm transition-[translate,opacity] duration-150 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:transition-none">
-      {state.phase === "replied" ? <ThreadVisitWatermark threadRef={threadRef} /> : null}
       <button
         type="button"
         aria-label={`${line} Open the conversation with ${bot.name}`}
-        className="group/answer flex min-w-0 cursor-pointer items-end gap-1 rounded-[inherit] py-2 ps-3.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-        onClick={() => void openBot(bot)}
+        className="min-w-0 cursor-pointer rounded-[inherit] py-2 ps-3.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        onClick={props.onOpen}
       >
         <span
           aria-live="polite"
           className={
             state.phase === "replied"
-              ? "line-clamp-4 min-w-0 wrap-break-word"
-              : "min-w-0 truncate text-muted-foreground"
+              ? "line-clamp-4 wrap-break-word"
+              : "block truncate text-muted-foreground"
           }
         >
           {line}
         </span>
-        <ChevronRightIcon
-          aria-hidden
-          className="mb-0.5 size-3.5 shrink-0 text-muted-foreground opacity-60 transition-opacity group-hover/answer:opacity-100"
-        />
       </button>
       <div className="p-1.5">
         <Button variant="ghost-muted" size="icon-xs" aria-label="Dismiss" onClick={props.onDismiss}>
@@ -177,6 +193,7 @@ export function ArtifactAskBar({
   readonly pick: ArtifactPointPick | null;
   readonly onClearPick: () => void;
   readonly onSent: () => void;
+  readonly onOpenConversation: () => void;
   readonly inputRef: Ref<HTMLTextAreaElement>;
 }) {
   const { target, ask, pick, pointing } = props;
@@ -201,6 +218,7 @@ export function ArtifactAskBar({
               key={ask.asked}
               target={target}
               messageId={ask.asked}
+              onOpen={props.onOpenConversation}
               onDismiss={ask.dismiss}
             />
           ) : null}

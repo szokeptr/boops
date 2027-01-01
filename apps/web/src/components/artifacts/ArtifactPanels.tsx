@@ -13,14 +13,17 @@ import {
 import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { useBotRows } from "~/hooks/useBotRows";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
 import { cn } from "~/lib/utils";
 import { ensureLocalApi } from "~/localApi";
+import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "~/rightPanelLayout";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 import { useArtifact, useArtifactCommands, useArtifacts } from "~/state/artifacts";
 import { useQuietThreadShell } from "~/state/entities";
 
 import { isElectron } from "../../env";
+import { useOpenBot } from "../bots/useBotRoster";
 import { HtmlRenderDialog } from "../chat/HtmlRenderDialog";
 import { HtmlRenderDocument } from "../files/BrowserDocumentFrame";
 import { Button } from "../ui/button";
@@ -140,6 +143,13 @@ function ViewerBar(props: {
   );
 }
 
+interface ArtifactPagePick {
+  /** The version it was made on, by its page. */
+  readonly on: string;
+  readonly version: number;
+  readonly pick: ArtifactPointPick;
+}
+
 /** One artifact, filling the pane. A null version follows the newest. */
 export function ArtifactViewerPanel(props: {
   readonly environmentId: EnvironmentId;
@@ -164,13 +174,17 @@ export function ArtifactViewerPanel(props: {
   const [expanded, setExpanded] = useState(false);
   const ask = useArtifactAsk();
   const askTarget = useArtifactAskTarget(environmentId, artifact?.projectId ?? null);
+  const openBot = useOpenBot();
   const maximized = useRightPanelStore(
     (store) => selectThreadRightPanelState(store.byThreadKey, props.threadRef ?? null).maximized,
   );
+  // Too narrow for both, the panel is a sheet over the conversation.
+  const sheet = useMediaQuery(RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY);
   // Only pages served with the point script report ready.
   const [pointReady, setPointReady] = useState<string | null>(null);
   const [pointing, setPointing] = useState(false);
-  const [pick, setPick] = useState<{ on: string; pick: ArtifactPointPick } | null>(null);
+  const [pick, setPick] = useState<ArtifactPagePick | null>(null);
+  const scroll = useRef(0);
   const askInputRef = useRef<HTMLTextAreaElement>(null);
 
   if (artifact === null) {
@@ -268,8 +282,8 @@ export function ArtifactViewerPanel(props: {
   );
   const attachmentId = version?.attachmentId ?? null;
   const canPoint = attachmentId !== null && pointReady === attachmentId && askTarget !== null;
-  // A pick belongs to the version it was made on.
-  const picked = canPoint && pointing && pick?.on === attachmentId ? pick.pick : null;
+  // The page shows the pick only where it was made; the message keeps it through a new version.
+  const pickShown = pick !== null && pick.on === attachmentId;
   const setPointMode = (enabled: boolean) => {
     setPointing(enabled);
     setPick(null);
@@ -282,29 +296,42 @@ export function ArtifactViewerPanel(props: {
         attachmentId={attachmentId}
         title={artifact.title}
         threadRef={props.threadRef}
-        point={!canPoint || !pointing ? "off" : picked === null ? "picking" : "picked"}
+        point={!canPoint || !pointing ? "off" : pickShown ? "picked" : "picking"}
+        scroll={scroll}
         onPointReady={setPointReady}
         onPointPick={(on, next) => {
-          setPick({ on, pick: next });
+          setPick({ on, version: version?.version ?? 1, pick: next });
           askInputRef.current?.focus();
         }}
       />
     );
+  const besideTarget = askTarget !== null && isBesideTarget(askTarget, props.threadRef);
   const askBar =
     askTarget === null || version === null ? null : (
       <ArtifactAskBar
         target={askTarget}
         ask={ask}
-        artifact={{ artifactId: artifact.id, title: artifact.title, version: version.version }}
-        beside={!expanded && maximized !== true && isBesideTarget(askTarget, props.threadRef)}
+        artifact={{
+          artifactId: artifact.id,
+          title: artifact.title,
+          version: pick?.version ?? version.version,
+        }}
+        beside={!expanded && maximized !== true && !sheet && besideTarget}
         canPoint={canPoint}
         pointing={pointing}
         onPointingChange={setPointMode}
-        pick={picked}
+        pick={pick?.pick ?? null}
         onClearPick={() => setPick(null)}
         onSent={() => {
           setPointMode(false);
           setAskedAt(latest?.version ?? null);
+        }}
+        onOpenConversation={() => {
+          setExpanded(false);
+          if (!besideTarget || props.threadRef === undefined) return void openBot(askTarget.bot);
+          const panels = useRightPanelStore.getState();
+          if (sheet) panels.close(props.threadRef);
+          else panels.setMaximized(props.threadRef, false);
         }}
         inputRef={askInputRef}
       />
@@ -361,21 +388,21 @@ export function ArtifactViewerPanel(props: {
 }
 
 /** The artifact's page, where a new version takes over once it has loaded, not before. */
-function ArtifactFrames(
-  props: Omit<ArtifactFrameProps, "shown" | "onSettled" | "scroll" | "onScrolled"> & {
-    readonly attachmentId: string;
-  },
-) {
+function ArtifactFrames({
+  scroll,
+  ...props
+}: Omit<ArtifactFrameProps, "shown" | "onSettled" | "onScrolled"> & {
+  readonly attachmentId: string;
+}) {
   const { attachmentId } = props;
   const [shown, setShown] = useState(attachmentId);
-  const scroll = useRef(0);
   return (shown === attachmentId ? [shown] : [shown, attachmentId]).map((id) => (
     <ArtifactFrame
       {...props}
+      scroll={scroll}
       key={id}
       attachmentId={id}
       shown={id === shown}
-      scroll={scroll}
       onScrolled={(y) => {
         if (id === shown) scroll.current = y;
       }}

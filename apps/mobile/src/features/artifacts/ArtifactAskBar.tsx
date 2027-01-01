@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { artifactAskLine, deriveArtifactAsk } from "@t3tools/client-runtime/state/artifact-ask";
 import type { BotRow } from "@t3tools/client-runtime/state/bot-list";
 import {
@@ -15,8 +16,15 @@ import { type ArtifactPointPick, artifactPointLabel } from "@t3tools/shared/arti
 import * as Haptics from "expo-haptics";
 import * as Option from "effect/Option";
 import { type Ref, useEffect, useEffectEvent, useState } from "react";
-import { Keyboard, Pressable, type TextInputInstance, View } from "react-native";
-import { KeyboardStickyView } from "react-native-keyboard-controller";
+import {
+  AccessibilityInfo,
+  Keyboard,
+  Platform,
+  Pressable,
+  type TextInputInstance,
+  View,
+} from "react-native";
+import { KeyboardStickyView, useKeyboardState } from "react-native-keyboard-controller";
 import Animated, { FadeIn, FadeInDown, FadeOut, ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -24,16 +32,27 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
 import { cn } from "../../lib/cn";
+import { scopedThreadKey } from "../../lib/scopedEntities";
 import { uuidv4 } from "../../lib/uuid";
 import { useThreadShell } from "../../state/entities";
 import { useEnvironmentScope } from "../../state/session";
+import { useEnvironmentPresentation } from "../../state/presentation";
+import { threadComposerErrorsAtom } from "../../state/thread-composer-error";
 import { enqueueThreadOutboxMessage } from "../../state/thread-outbox";
 import { threadEnvironment, useEnvironmentThread } from "../../state/threads";
+import { useThreadOutboxMessages } from "../../state/use-thread-outbox";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { answerConversationInPlace } from "../agent-awareness/notificationNavigation";
 import { BotAvatarSlot } from "../bots/BotAvatarSlot";
 import { useBotRows } from "../bots/useBotRows";
 import { useSettledStep } from "../threads/pill/useTurn";
+
+/** How far the keyboard covers what sits over the bar; the page gives up as much. */
+export function useArtifactKeyboardInset(): number {
+  const insets = useSafeAreaInsets();
+  const height = useKeyboardState((state) => state.height);
+  return Math.max(0, height - Math.max(insets.bottom, BAR_BOTTOM) + BAR_BOTTOM);
+}
 
 const BAR_TOP = 8;
 /** Over the keyboard the bar needs no room for the home indicator. */
@@ -98,30 +117,41 @@ function AskAnswer(props: {
 }) {
   const { bot, environmentId, threadId } = props.target;
   const visit = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
+  const connection = useEnvironmentPresentation(environmentId).presentation?.connection.phase;
+  const queued = (useThreadOutboxMessages()[scopedThreadKey(environmentId, threadId)] ?? []).some(
+    (message) => message.messageId === props.messageId,
+  );
+  const rejected =
+    useAtomValue(threadComposerErrorsAtom)[scopedThreadKey(environmentId, threadId)]?.messageId ===
+    props.messageId;
   const state = deriveArtifactAsk({
     projection: Option.getOrNull(useEnvironmentThread(environmentId, threadId).data),
     messageId: props.messageId,
     needsYou: bot.waiting?.threadId === threadId,
+    held: rejected ? "rejected" : queued && connection !== "connected" ? "offline" : null,
   });
   const working = state.phase === "working";
   const replied = state.phase === "replied";
-  const step = useSettledStep(working ? state.runId : "", working ? state.step : null);
+  const step = useSettledStep(state.runId ?? "", working ? state.step : null);
   const line = artifactAskLine(state, { name: bot.name, step });
+  const expected = state.phase === "working" || state.phase === "sending";
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds the system's banner for a reply that shows here
-  useEffect(
-    () =>
-      answerConversationInPlace(
-        `/threads/${encodeURIComponent(environmentId)}/${encodeURIComponent(threadId)}`,
-      ),
-    [environmentId, threadId],
-  );
-  const read = useEffectEvent(() => {
-    void visit({ environmentId, input: { threadId, visitedAt: new Date().toISOString() } });
-  });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a reply read here is read, so the bot's row does not call it new
   useEffect(() => {
-    if (replied) read();
-  }, [replied]);
+    if (!expected) return;
+    return answerConversationInPlace(
+      `/threads/${encodeURIComponent(environmentId)}/${encodeURIComponent(threadId)}`,
+    );
+  }, [environmentId, threadId, expected]);
+  const readAt = state.phase === "replied" ? state.completedAt : null;
+  const read = useEffectEvent((visitedAt: string) => {
+    // iOS has no live regions.
+    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(line);
+    void visit({ environmentId, input: { threadId, visitedAt } });
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a reply read here is read, and nothing the bot says after it
+  useEffect(() => {
+    if (readAt !== null) read(readAt);
+  }, [readAt]);
   return (
     <Animated.View
       entering={FadeInDown.duration(180).reduceMotion(ReduceMotion.System)}
@@ -134,20 +164,14 @@ function AskAnswer(props: {
         accessibilityHint={`Opens the conversation with ${bot.name}`}
         accessibilityLiveRegion="polite"
         onPress={props.onOpenConversation}
-        className="min-w-0 shrink flex-row items-center gap-1.5 py-2.5 pl-3.5 active:opacity-60"
+        className="min-w-0 shrink py-2.5 pl-3.5 active:opacity-60"
       >
         <Text
           numberOfLines={replied ? 4 : 1}
-          className={cn("shrink text-base", !replied && "text-foreground-muted")}
+          className={cn("text-base", !replied && "text-foreground-muted")}
         >
           {line}
         </Text>
-        <SymbolView
-          name="chevron.right"
-          size={11}
-          weight="semibold"
-          tintColorClassName="accent-icon-subtle"
-        />
       </Pressable>
       <Pressable
         accessibilityRole="button"
