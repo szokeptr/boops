@@ -1604,7 +1604,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
           : directMessage
             ? cn(
                 row.kind === "message" && row.marksTime && "pt-1",
-                row.kind === "message" && row.groupedWithNext
+                (row.kind === "message" || row.kind === "sent-message") && row.groupedWithNext
                   ? "pb-1"
                   : row.kind === "routine-runs" ||
                       row.kind === "time-marker" ||

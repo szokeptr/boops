@@ -683,6 +683,9 @@ type MessagesTimelineRowContent =
       id: string;
       createdAt: string;
       text: string;
+      /** Another of the bot's bubbles follows or precedes directly, as on a message row. */
+      groupedWithNext?: boolean;
+      groupedWithPrevious?: boolean;
     }
   | {
       kind: "mcp-app";
@@ -2534,7 +2537,9 @@ function directMessageRows(
     });
   const side = (row: MessagesTimelineRow | undefined) =>
     row?.kind !== "message"
-      ? null
+      ? row?.kind === "sent-message"
+        ? "assistant"
+        : null
       : row.message.role === "assistant"
         ? "assistant"
         : resolveUserMessagePresentation(row.message).attribution === null
@@ -2568,15 +2573,19 @@ function directMessageRows(
   });
   return withTimeMarkers(
     folded.map((row, index): MessagesTimelineRow => {
-      if (row.kind !== "message") return row;
+      if (row.kind !== "message" && row.kind !== "sent-message") return row;
       const own = side(row);
+      const grouping = {
+        groupedWithPrevious: own !== null && side(folded[index - 1]) === own,
+        groupedWithNext: own !== null && side(folded[index + 1]) === own,
+      };
+      if (row.kind === "sent-message") return { ...row, ...grouping };
       const reactions = reactionsByMessageId.get(row.message.id);
       return {
         ...row,
+        ...grouping,
         ...(reactions === undefined ? {} : { reactions }),
         showAssistantMeta: false,
-        groupedWithPrevious: own !== null && side(folded[index - 1]) === own,
-        groupedWithNext: own !== null && side(folded[index + 1]) === own,
         continuesSteer: false,
       };
     }),
@@ -3098,7 +3107,12 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
 
     case "sent-message": {
       const bs = b as typeof a;
-      return a.createdAt === bs.createdAt && a.text === bs.text;
+      return (
+        a.createdAt === bs.createdAt &&
+        a.text === bs.text &&
+        a.groupedWithNext === bs.groupedWithNext &&
+        a.groupedWithPrevious === bs.groupedWithPrevious
+      );
     }
 
     case "mcp-app": {

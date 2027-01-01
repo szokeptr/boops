@@ -224,11 +224,14 @@ export function SentMessageTimelineRow({
 
   return (
     <div
+      data-message-bubble={ctx.directMessage ? "" : undefined}
       className={cn(
         "min-w-0",
         ctx.directMessage
-          ? "w-fit max-w-[88%] rounded-2xl bg-message-reply px-3.5 py-2 text-message-foreground has-[pre,table]:max-w-full"
+          ? "w-fit max-w-[88%] rounded-2xl bg-message-reply px-3.5 py-2 text-message-foreground has-[pre,table]:max-w-[calc(100%-4.75rem)]"
           : "px-1 py-0.5",
+        row.groupedWithPrevious && "rounded-tl-md",
+        row.groupedWithNext && "rounded-bl-md",
       )}
     >
       <MessageAuthorHeading>{ctx.assistantName}</MessageAuthorHeading>
