@@ -220,7 +220,7 @@ export function ArtifactAskBar({
               </div>
             ) : null}
             <div className="flex items-end gap-1 p-1">
-              <div className="flex min-w-0 flex-1">
+              <div className="min-w-0 flex-1 [&_textarea]:block">
                 <Textarea
                   ref={inputRef}
                   unstyled
